@@ -4,7 +4,7 @@ status: ativo
 area: pessoal
 prioridade: alta
 resumo: Painéis Herdr para tarefas de projetos, progresso das sessões e arquivos criados pela IA
-atualizado: 2026-11-26
+atualizado: 2026-11-27
 motivo:
 ---
 
@@ -24,6 +24,16 @@ O brainstorm foi encerrado na spec anterior. Em 25/11, Vini retirou do escopo a 
 Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado depois do `/to-tickets`).
 
 ## Em andamento
+- [ ] T24 (#46) Tasks só sai com Ctrl-Q, com confirmação sim/não
+  ID: 0c8b784e-dccc-40bd-a86e-77bf96c55961
+  Resumo:
+    Esc e q não fecham mais o Tasks; só Ctrl-Q (tecla ou botão [Quit Ctrl-Q]) sai, depois de confirmar sim/não.
+  Origem: pedido-humano
+  Referência: spec #45 e issue #46 (docs/issues/46-t24-tasks-sai-so-com-ctrl-q.md)
+  Execução:
+    Executor Claude Haiku (claude-haiku-5-5) aberto pelo kit em 2026-11-27: pane w0:pC (aba w0:t8), branch watchdog/6977c39c/T24, grupo teste-haiku-2026-11-27. Teste real do kit com --harness claude.
+  Aceite:
+    Os critérios da issue #46.
 
 ## Próximo
 - [ ] [Bug #29] Prévia do despacho classifica errado dependências em texto solto
@@ -197,6 +207,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: O teste com modelo real já ocorreu. Falta o aceite do Vini previsto na tarefa.
 
 ## Feito
+- [x] 2026-11-27 [Feature] Kit abre executor Claude ou Codex
+  ID: ec768bf3-4e5d-419c-895a-e897549a60bb
+  Resumo:
+    `watchdog kit abrir` aceita --harness claude|codex e --modelo; padrão pela linha opcional "Harness dos executores" do Dispatch, senão codex.
+  Origem: pedido-humano
+  Referência: docs/dispatch.md (CLI do kit do líder)
+  Execução:
+    Feito direto pelo líder Claude (w0:p1) na worktree kit-harness, commit b2e0ad9, integrado em 02de226. Exemplos do dispatch sem w11. Testes: 777 por modo, 7 ignorados. Teste real pendente: abrir T24 com Haiku.
+  Aceite:
+    Com --harness claude --modelo claude-haiku-5-5, o kit inicia Claude Haiku no pane, confirma o harness e o contrato informa o par; Codex continua o padrão.
 - [x] 2026-11-26 T20 (#42) Preparar projeto novo com a regra e o gatilho do TODO
   ID: e6ae5354-2679-462f-94b0-0983ece6b9dc
   Resumo:
