@@ -193,6 +193,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Run 7aa353c2-9f6d-4e2f-b038-886a7fd92115, candidato b1b75b3 integrado naquela branch. O guia de lá é docs/interface-languages.md e o fechamento do P9 está em d45b935. Este checkout ainda tem rótulos em inglês e não contém o catálogo do P9. Resta conferir o reaproveitamento nos quatro painéis e o idioma inicial. O P9 inicia em inglês.
   Aceite:
     Demonstrar com evidência verificável o resultado já solicitado: apresentar primeiro os painéis Tarefas, Progresso, Arquivos e Agentes em português para facilitar o uso.
+- [ ] T25 (#48) Progress mostra os executores do checkout de integração
+  ID: c00475cc-d266-4fb6-b8cd-31c2dc3219b7
+  Resumo:
+    O Progress lê também o .watchdog/executors.json do "Checkout de integração:" do Dispatch; hoje o T24 (Haiku) não aparece em AGENTES.
+  Origem: pedido-humano
+  Referência: spec #47 e issue #48 (docs/issues/48-t25-progress-executores-da-integracao.md)
+  Execução:
+    Pronto para despacho pelo Tasks (treino do Watchdog).
+  Aceite:
+    Os critérios da issue #48.
 
 ## Bloqueado
 - [ ] [Verificação] Dar aceite ao modo Para um agente
