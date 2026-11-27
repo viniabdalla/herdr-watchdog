@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "b2c92feb-b25a-47cd-a458-caa4eb61f90a",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "/home/tropico/Projects/herdr-watchdog/.worktrees/tasks-somente-leitura/workflow/archify/ciclo-triagem.json",
+  "output": "/home/tropico/Projects/herdr-watchdog/.worktrees/tasks-somente-leitura/workflow/archify/ciclo-triagem.html",
+  "specification": {
+    "sha256": "2e7f4b72142ef7f3bf7916b9812849a3d9a154db52655854f78c19a667e666ee",
+    "bytes": 5488
+  },
+  "artifact": {
+    "sha256": "145301b8e35987851e88f64915cb4d36c6f6bbe28a020a3854e363c3d0f37dcc",
+    "bytes": 765446
+  }
+}

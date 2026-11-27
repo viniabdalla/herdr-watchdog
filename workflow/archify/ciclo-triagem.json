@@ -1,0 +1,265 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Ciclo do Watchdog com triagem",
+    "subtitle": "Todo pedido entra na Triagem do Tasks e volta para ela pelo teste e pela retro",
+    "output": "workflow/archify/ciclo-triagem.html",
+    "quality_profile": "showcase",
+    "visual_preset": "signal-flow"
+  },
+  "lanes": [
+    {
+      "id": "entrada",
+      "label": "Entrada e triagem"
+    },
+    {
+      "id": "planejamento",
+      "label": "Planejamento (só o que é grande)"
+    },
+    {
+      "id": "execucao",
+      "label": "Execução e revisão"
+    },
+    {
+      "id": "fechamento",
+      "label": "Fechamento"
+    }
+  ],
+  "mainPath": [
+    "entrada",
+    "triagem",
+    "decide",
+    "grill",
+    "spec",
+    "tickets"
+  ],
+  "nodes": [
+    {
+      "id": "entrada",
+      "lane": "entrada",
+      "col": 0,
+      "type": "external",
+      "label": "Pedido",
+      "sublabel": "Vini, teste ou retro",
+      "width": 150
+    },
+    {
+      "id": "triagem",
+      "lane": "entrada",
+      "col": 1,
+      "type": "frontend",
+      "label": "Triagem",
+      "sublabel": "Grupo no Tasks",
+      "width": 150
+    },
+    {
+      "id": "decide",
+      "lane": "entrada",
+      "col": 2,
+      "type": "security",
+      "label": "Vini classifica",
+      "sublabel": "Pequeno ou grande",
+      "width": 150
+    },
+    {
+      "id": "grill",
+      "lane": "planejamento",
+      "col": 2,
+      "type": "frontend",
+      "label": "Grill",
+      "sublabel": "Decisões com o Vini",
+      "width": 150
+    },
+    {
+      "id": "spec",
+      "lane": "planejamento",
+      "col": 3,
+      "type": "database",
+      "label": "Spec",
+      "sublabel": "Issue com aceite",
+      "width": 150
+    },
+    {
+      "id": "tickets",
+      "lane": "planejamento",
+      "col": 4,
+      "type": "database",
+      "label": "Tickets",
+      "sublabel": "TODO Próximo",
+      "width": 150
+    },
+    {
+      "id": "executar",
+      "lane": "execucao",
+      "col": 4,
+      "type": "backend",
+      "label": "Executores",
+      "sublabel": "Despachar ou aqui",
+      "width": 150
+    },
+    {
+      "id": "review",
+      "lane": "execucao",
+      "col": 3,
+      "type": "backend",
+      "label": "Code review",
+      "sublabel": "Standards e Spec",
+      "width": 150
+    },
+    {
+      "id": "correcao",
+      "lane": "execucao",
+      "col": 2,
+      "type": "backend",
+      "label": "Correção",
+      "sublabel": "Após ok do Vini",
+      "width": 150
+    },
+    {
+      "id": "retro",
+      "lane": "execucao",
+      "col": 1,
+      "type": "frontend",
+      "label": "Retro",
+      "sublabel": "Lições e achados",
+      "width": 150
+    },
+    {
+      "id": "teste",
+      "lane": "fechamento",
+      "col": 1,
+      "type": "security",
+      "label": "Teste do Vini",
+      "sublabel": "Aceite manual",
+      "width": 150
+    },
+    {
+      "id": "merge",
+      "lane": "fechamento",
+      "col": 2,
+      "type": "security",
+      "label": "merge-danger",
+      "sublabel": "Main e push",
+      "width": 150
+    },
+    {
+      "id": "instalar",
+      "lane": "fechamento",
+      "col": 3,
+      "type": "cloud",
+      "label": "Instalar",
+      "sublabel": "Todas as máquinas",
+      "width": 150
+    }
+  ],
+  "edges": [
+    {
+      "id": "entrada-triagem",
+      "from": "entrada",
+      "to": "triagem",
+      "label": "na hora"
+    },
+    {
+      "id": "triagem-decide",
+      "from": "triagem",
+      "to": "decide"
+    },
+    {
+      "id": "decide-grill",
+      "from": "decide",
+      "to": "grill",
+      "label": "grande"
+    },
+    {
+      "id": "grill-spec",
+      "from": "grill",
+      "to": "spec"
+    },
+    {
+      "id": "spec-tickets",
+      "from": "spec",
+      "to": "tickets"
+    },
+    {
+      "id": "decide-tickets",
+      "from": "decide",
+      "to": "tickets",
+      "role": "branch",
+      "label": "pequeno: direto"
+    },
+    {
+      "id": "tickets-executar",
+      "from": "tickets",
+      "to": "executar"
+    },
+    {
+      "id": "executar-review",
+      "from": "executar",
+      "to": "review"
+    },
+    {
+      "id": "review-correcao",
+      "from": "review",
+      "to": "correcao"
+    },
+    {
+      "id": "correcao-retro",
+      "from": "correcao",
+      "to": "retro"
+    },
+    {
+      "id": "retro-teste",
+      "from": "retro",
+      "to": "teste",
+      "label": "achados juntos"
+    },
+    {
+      "id": "teste-merge",
+      "from": "teste",
+      "to": "merge",
+      "label": "ok"
+    },
+    {
+      "id": "merge-instalar",
+      "from": "merge",
+      "to": "instalar"
+    },
+    {
+      "id": "teste-entrada",
+      "from": "teste",
+      "to": "entrada",
+      "role": "return",
+      "label": "achados da retro e do teste",
+      "fromSide": "left",
+      "toSide": "left",
+      "route": "return-left"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Quando vira tarefa",
+      "items": [
+        "No momento em que o Vini pede, o pedido entra na Triagem.",
+        "Não espera commit, spec nem fim da rodada."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Triagem dentro do Tasks",
+      "items": [
+        "Um grupo Triagem no topo da lista, lido do TODO.md.",
+        "O Vini classifica: pequeno vai para Próximo, grande vai para o grill."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "O ciclo fecha",
+      "items": [
+        "Achados da retro e do teste voltam para a Triagem.",
+        "Instalar nas máquinas é etapa, não lembrança."
+      ]
+    }
+  ]
+}
