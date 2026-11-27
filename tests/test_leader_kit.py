@@ -60,6 +60,10 @@ elif args[:2]==['agent','prompt']:
  result={'status':'working'}
 elif args[:2] in (['agent','start'],['pane','send-text'],['pane','send-keys']):
  if os.environ.get('KIT_FAIL_START') and args[:2]==['agent','start']:sys.exit('startup uncertain')
+ if args[:2]==['agent','start']:
+  target=args[args.index('--pane')+1]
+  for p in panes:
+   if p['pane_id']==target:p['agent']=os.environ.get('KIT_FORCE_AGENT') or args[args.index('--kind')+1]
  result={}
 else:sys.exit('Unexpected command: '+repr(args))
 path.write_text(json.dumps(panes));print(json.dumps({'result':result}))
@@ -170,6 +174,60 @@ p.write_text(json.dumps(v));print(json.dumps(v))
             self.assertIn(text,contract)
         self.assertEqual(self.git('check-ignore',str(tree)),str(tree))
         self.assertEqual(self.git('check-ignore',result['contract']),result['contract'])
+
+    def test_claude_harness_starts_claude_with_chosen_model(self):
+        # Spec #45 follow-up (kit provider): --harness claude --modelo X starts Claude with X,
+        # full access as skipped permissions, Claude effort, and the contract names the real model.
+        result=json.loads(self.open('A','--harness','claude','--modelo','claude-haiku-5-5').stdout)
+        calls=[json.loads(s) for s in (self.root/'herdr.jsonl').read_text().splitlines()]
+        start=next(c for c in calls if c[:2]==['agent','start'])
+        self.assertEqual(start[start.index('--kind')+1],'claude')
+        args=start[start.index('--')+1:]
+        self.assertEqual(args[args.index('--model')+1],'claude-haiku-5-5')
+        self.assertIn('--dangerously-skip-permissions',args)
+        self.assertEqual(args[args.index('--effort')+1],'medium')
+        for codex_only in ('--no-daemon','--sandbox','--ask-for-approval'):
+            self.assertNotIn(codex_only,args)
+        self.assertEqual((result['harness'],result['model']),('claude','claude-haiku-5-5'))
+        self.assertEqual(result['state'],'ready')
+        self.assertIn('Harness e modelo deste executor: claude · claude-haiku-5-5',
+                      Path(result['contract']).read_text())
+
+    def test_codex_remains_default_harness(self):
+        # Without --harness or AGENTS line, the kit keeps opening Codex with the Dispatch model.
+        result=json.loads(self.open().stdout)
+        calls=[json.loads(s) for s in (self.root/'herdr.jsonl').read_text().splitlines()]
+        start=next(c for c in calls if c[:2]==['agent','start'])
+        self.assertEqual(start[start.index('--kind')+1],'codex')
+        self.assertEqual((result['harness'],result['model']),('codex','gpt-6.1-sol'))
+        self.assertIn('Harness e modelo deste executor: codex · gpt-6.1-sol',
+                      Path(result['contract']).read_text())
+
+    def test_agents_md_harness_line_selects_claude(self):
+        # "Harness dos executores: claude" in Dispatch picks Claude; the model still comes from Dispatch.
+        (self.repo/'AGENTS.md').write_text('## Dispatch\nBranch de integração: `integration`\n'
+            'Harness dos executores: claude\nModelo dos executores: `claude-sonnet-5-5`\n'
+            'Esforço dos executores: alto\nPermissões dos executores: full access\n')
+        result=json.loads(self.open().stdout)
+        self.assertEqual((result['harness'],result['model']),('claude','claude-sonnet-5-5'))
+        calls=[json.loads(s) for s in (self.root/'herdr.jsonl').read_text().splitlines()]
+        start=next(c for c in calls if c[:2]==['agent','start'])
+        self.assertEqual(start[start.index('--kind')+1],'claude')
+        self.assertEqual(start[start.index('--effort')+1],'high')
+
+    def test_claude_with_codex_model_is_refused_before_resources(self):
+        # A GPT model on Claude would start a broken executor: refuse before worktree or pane.
+        self.open('A','--harness','claude',ok=False)
+        self.assertFalse((self.repo/'.worktrees/A').exists())
+        self.assertFalse((self.root/'herdr.jsonl').exists())
+
+    def test_wrong_harness_in_pane_fails(self):
+        # Pane reports another agent than the one started: opening is not confirmed.
+        env=dict(self.env)
+        self.env['KIT_FORCE_AGENT']='codex'
+        self.open('A','--harness','claude','--modelo','claude-haiku-5-5',ok=False)
+        self.env=env
+        self.assertEqual(self.records()[0]['state'],'failed')
 
     def test_later_dependency_uses_same_tab_until_capacity(self):
         # L74, L173: ignoring dependency leva or capacity opens the wrong tab.

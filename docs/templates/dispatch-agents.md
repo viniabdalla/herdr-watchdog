@@ -11,6 +11,7 @@ Watchdog indicado na mensagem e os ponteiros de aceite de cada tarefa.
 
 Branch de integração: `substitua-pela-branch-local`
 Checkout de integração: `<caminho absoluto>`
+Harness dos executores: `codex` (ou `claude`)
 Modelo dos executores: `<modelo>`
 Esforço dos executores: `<esforço>`
 Permissões dos executores: `<perfil autorizado>`
