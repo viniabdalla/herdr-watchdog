@@ -43,8 +43,30 @@ def configuration(repo):
         raise RuntimeError('Esforço dos executores inválido')
     if values['permissions'].lower() not in ('full access','danger-full-access','workspace-write','read-only'):
         raise RuntimeError('Permissões dos executores não reconhecidas')
+    harness = re.search(r'^Harness dos executores:\s*([^\n]+)', section, re.M)
+    values['harness'] = harness[1].strip().strip('`<>').lower() if harness else 'codex'
+    if values['harness'] not in HARNESSES:
+        raise RuntimeError('Harness dos executores deve ser codex ou claude')
     values['dispatch'] = section.strip()
     return values
+
+
+HARNESSES = ('codex', 'claude')
+
+
+def agent_arguments(harness, model, effort, permissions):
+    """Command line for the executor CLI; only the start differs between providers."""
+    permissions = permissions.lower()
+    if harness == 'claude':
+        mode = {'full access': ['--dangerously-skip-permissions'],
+                'danger-full-access': ['--dangerously-skip-permissions'],
+                'workspace-write': ['--permission-mode', 'acceptEdits'],
+                'read-only': ['--permission-mode', 'plan']}[permissions]
+        effort = {'minimal': 'low'}.get(effort, effort)
+        return ['--model', model, '--effort', effort, *mode]
+    sandbox = {'full access': 'danger-full-access'}.get(permissions, permissions)
+    return ['--no-daemon', '--model', model, '--sandbox', sandbox, '--ask-for-approval', 'never',
+            '-c', 'model_reasoning_effort='+json.dumps(effort)]
 
 
 def ignored_directories(repo):
@@ -155,6 +177,7 @@ def contract(record, config):
                 f"Dúvida não decidida: {notice} BLOQUEIO --duvida TEXTO\n")
     footer = DISPATCH.read_text().split('## Rodapé comum do contrato\n',1)[1].split('### CLI de aviso',1)[0]
     return (f"Executor {record['ticket']} · grupo {record['group']}\n"
+            f"Harness e modelo deste executor: {record.get('harness', 'codex')} · {record['model']}\n"
             f"Projeto: {record['project']}\nWorktree: {record['worktree']}\nBranch: {record['branch']}\n"
             f"Pane próprio: {record['pane']}\nPane líder: {record['leader']}\n"
             f"Aceite: {record['acceptance']}\nSpec/plano: {record['spec']}\n"
@@ -168,13 +191,19 @@ def contract(record, config):
 
 def open_executor(repo, *, ticket, group, leader, workspace, leva, acceptance, spec,
                   dependencies=(), capacity=4, session=None, review_axis=None,
-                  review_base=None, review_head=None):
+                  review_base=None, review_head=None, harness=None, model=None):
     repo = Path(repo).resolve()
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,39}', ticket):
         raise RuntimeError('Ticket deve ser um identificador simples')
     if capacity < 1:
         raise RuntimeError('Capacidade deve ser positiva')
     config = configuration(repo)
+    harness = (harness or config['harness']).lower()
+    if harness not in HARNESSES:
+        raise RuntimeError('Harness deve ser codex ou claude')
+    model = model or config['model']
+    if harness == 'claude' and not model.startswith(('claude', 'opus', 'sonnet', 'haiku', 'fable')):
+        raise RuntimeError('Modelo '+model+' não é do Claude; informe --modelo')
     base = git(repo, 'rev-parse', '--verify', 'refs/heads/'+config['integration'])
     if any((review_axis, review_base, review_head)):
         if review_axis not in ('Standards', 'Spec') or not review_base or not review_head:
@@ -200,7 +229,7 @@ def open_executor(repo, *, ticket, group, leader, workspace, leva, acceptance, s
         record = dict(id=identity, project=str(repo), group=group, ticket=ticket, leader=leader,
                       workspace=workspace, leva=leva, dependencies=list(dependencies),
                       branch=branch, integration=config['integration'], base=base, worktree=str(tree),
-                      acceptance=acceptance, spec=spec, model=config['model'], effort=config['effort'],
+                      acceptance=acceptance, spec=spec, harness=harness, model=model, effort=config['effort'],
                       herdr_session=session, pane=None, terminal=None, session=None, tab=None,
                       contract=str(run_dir/(ticket+'-'+identity[:8]+'-contrato.md')),
                       state='preparing', operation='worktree', created=date.today().isoformat(),
@@ -239,13 +268,11 @@ def open_executor(repo, *, ticket, group, leader, workspace, leva, acceptance, s
             record.update(pane=pane['pane_id'], terminal=pane['terminal_id'], tab=pane['tab_id'], operation='start')
             save()
             Path(record['contract']).write_text(contract(record,config))
-            permissions = config['permissions'].lower()
-            sandbox = {'full access':'danger-full-access'}.get(permissions, permissions)
-            api.call('agent','start','wd-'+identity[:12], '--kind','codex','--pane',record['pane'],
-                     '--timeout','15000','--','--no-daemon','--model',config['model'],'--sandbox',sandbox,'--ask-for-approval','never',
-                     '-c','model_reasoning_effort='+json.dumps(config['effort']))
+            api.call('agent','start','wd-'+identity[:12], '--kind',harness,'--pane',record['pane'],
+                     '--timeout','15000','--',*agent_arguments(harness, model, config['effort'],
+                                                               config['permissions']))
             live = api.checked(pane)
-            if live.get('agent') != 'codex':
+            if live.get('agent') != harness:
                 raise RuntimeError('Harness do executor não confirmado')
             native = live.get('agent_session') or {}
             record['session'] = native.get('value') if native.get('kind') == 'id' else None
@@ -254,7 +281,7 @@ def open_executor(repo, *, ticket, group, leader, workspace, leva, acceptance, s
                 api.call('agent','prompt',record['pane'],Path(record['contract']).read_text(),
                          '--wait','--until','working','--timeout','15000')
             live = api.checked(pane)
-            if live.get('agent') != 'codex':
+            if live.get('agent') != harness:
                 raise RuntimeError('Harness mudou após submissão do contrato')
             native = live.get('agent_session') or {}
             record['session'] = native.get('value') if native.get('kind') == 'id' else None
@@ -333,6 +360,9 @@ def main(argv=None):
     opening.add_argument('--revisor', choices=('Standards', 'Spec'))
     opening.add_argument('--base')
     opening.add_argument('--fim')
+    opening.add_argument('--harness', choices=HARNESSES,
+                         help='codex ou claude; padrão: Harness dos executores no Dispatch, senão codex')
+    opening.add_argument('--modelo', help='modelo do executor; padrão: Modelo dos executores no Dispatch')
     listing = actions.add_parser('listar')
     listing.add_argument('--grupo')
     closing = actions.add_parser('fechar')
@@ -360,7 +390,8 @@ def main(argv=None):
             result = open_executor(args.repo,ticket=args.ticket,group=args.grupo,leader=args.lider,
                                    workspace=args.workspace,leva=args.leva,acceptance=args.aceite,spec=args.spec,
                                    dependencies=args.depende,capacity=args.capacidade,session=args.session,
-                                   review_axis=args.revisor,review_base=args.base,review_head=args.fim)
+                                   review_axis=args.revisor,review_base=args.base,review_head=args.fim,
+                                   harness=args.harness,model=args.modelo)
         elif args.action == 'checar':
             result = record_check(args.repo,group=args.grupo,ticket=args.ticket,step=args.etapa,summary=args.resumo)
         elif args.action == 'desbloquear':

@@ -29,7 +29,7 @@ local e o acompanhamento, escrevendo "Tn concluído: commit, testes" na conversa
 1. Leia os aceites e suas dependências. Abra somente tarefas liberadas.
    A base da revisão é a ponta da branch de integração anotada pelo Watchdog
    no primeiro despacho confirmado; preserve-a ao somar tarefas ao grupo.
-2. Use `watchdog kit abrir` (CLI abaixo) para abrir um Codex novo por tarefa
+2. Use `watchdog kit abrir` (CLI abaixo) para abrir um executor novo (Codex ou Claude) por tarefa
    no Herdr, em branch e worktree persistentes
    próprias, criadas a partir da branch de integração. Use `.worktrees/<ticket>`
    dentro do checkout de integração. Modelo e esforço vêm do projeto.
@@ -64,8 +64,8 @@ local e o acompanhamento, escrevendo "Tn concluído: commit, testes" na conversa
 ### CLI de aviso (kit T6, usada por T7/T8)
 
 ```bash
-/caminho/do/watchdog aviso --lider w11:p8 --pane w11:pE --ticket T6 pronto --commit abc1234 --testes '12 testes OK' --resumo 'Trava por pane pronta'
-/caminho/do/watchdog aviso --lider w11:p8 --pane w11:pE --ticket T6 BLOQUEIO --duvida 'Qual critério decide este caso?'
+/caminho/do/watchdog aviso --lider PANE_DO_LIDER --pane "$HERDR_PANE_ID" --ticket T6 pronto --commit abc1234 --testes '12 testes OK' --resumo 'Trava por pane pronta'
+/caminho/do/watchdog aviso --lider PANE_DO_LIDER --pane "$HERDR_PANE_ID" --ticket T6 BLOQUEIO --duvida 'Qual critério decide este caso?'
 ```
 
 Substitua pane do líder, pane próprio e ticket pelos valores do contrato. O
@@ -151,8 +151,8 @@ os valores BASE_SHA e FIM_SHA pelos hashes já resolvidos e os demais dados
 pelos do contrato do líder:
 
 ```bash
-/caminho/do/watchdog kit abrir --repo /projeto --grupo ID-DO-GRUPO --ticket R1-Standards --lider w11:p8 --workspace w11 --leva 'Code Review' --aceite docs/issues/tarefa.md --spec docs/issues/spec.md --revisor Standards --base BASE_SHA --fim FIM_SHA
-/caminho/do/watchdog kit abrir --repo /projeto --grupo ID-DO-GRUPO --ticket R1-Spec --lider w11:p8 --workspace w11 --leva 'Code Review' --aceite docs/issues/tarefa.md --spec docs/issues/spec.md --revisor Spec --base BASE_SHA --fim FIM_SHA
+/caminho/do/watchdog kit abrir --repo /projeto --grupo ID-DO-GRUPO --ticket R1-Standards --lider "$HERDR_PANE_ID" --workspace "$HERDR_WORKSPACE_ID" --leva 'Code Review' --aceite docs/issues/tarefa.md --spec docs/issues/spec.md --revisor Standards --base BASE_SHA --fim FIM_SHA
+/caminho/do/watchdog kit abrir --repo /projeto --grupo ID-DO-GRUPO --ticket R1-Spec --lider "$HERDR_PANE_ID" --workspace "$HERDR_WORKSPACE_ID" --leva 'Code Review' --aceite docs/issues/tarefa.md --spec docs/issues/spec.md --revisor Spec --base BASE_SHA --fim FIM_SHA
 ```
 
 O kit usa os modelos abaixo em vez do rodapé de executor. Salva contratos e
@@ -250,14 +250,19 @@ de integração do projeto acompanhado. Leia o aceite antes de abrir: o kit rece
 a tarefa liberada pelo líder e não decide dependências nem inicia outras tarefas.
 
 ```bash
-/caminho/do/watchdog kit abrir --repo /projeto --grupo ID-DO-GRUPO --ticket T8 --lider w11:p8 --workspace w11 --leva 'Kit · T8 T9' --aceite docs/issues/9-ticket.md --spec docs/issues/1-spec.md
-/caminho/do/watchdog kit abrir --repo /projeto --grupo ID-DO-GRUPO --ticket T9 --lider w11:p8 --workspace w11 --leva 'Kit · T8 T9' --depende T8 --aceite docs/issues/10-ticket.md --spec docs/issues/1-spec.md
+/caminho/do/watchdog kit abrir --repo /projeto --grupo ID-DO-GRUPO --ticket T8 --lider "$HERDR_PANE_ID" --workspace "$HERDR_WORKSPACE_ID" --leva 'Kit · T8 T9' --aceite docs/issues/9-ticket.md --spec docs/issues/1-spec.md
+/caminho/do/watchdog kit abrir --repo /projeto --grupo ID-DO-GRUPO --ticket T10 --lider "$HERDR_PANE_ID" --workspace "$HERDR_WORKSPACE_ID" --leva 'Kit · T10' --aceite docs/issues/11-ticket.md --spec docs/issues/1-spec.md --harness claude --modelo claude-haiku-5-5
+/caminho/do/watchdog kit abrir --repo /projeto --grupo ID-DO-GRUPO --ticket T9 --lider "$HERDR_PANE_ID" --workspace "$HERDR_WORKSPACE_ID" --leva 'Kit · T8 T9' --depende T8 --aceite docs/issues/10-ticket.md --spec docs/issues/1-spec.md
 /caminho/do/watchdog kit listar --repo /projeto --grupo ID-DO-GRUPO
 /caminho/do/watchdog kit fechar --repo /projeto --issue 9 --copia docs/issues/9-ticket.md --comentario 'T8 concluído: commit SHA, testes RESULTADO. Evidências.'
 ```
 
 `abrir` lê branch de integração, modelo, esforço e permissões do Dispatch do
-projeto. Cria `.worktrees/<ticket>` a partir da ponta da integração, com branch
+projeto. O harness vem da linha opcional `Harness dos executores: codex|claude`
+(padrão `codex`). `--harness claude --modelo claude-haiku-5-5` troca o provedor e
+o modelo só deste executor; o contrato informa o par usado. Com Claude, `full access`
+vira `--dangerously-skip-permissions`. `--lider` e `--workspace` são os do pane que
+chama o kit (`$HERDR_PANE_ID` e `$HERDR_WORKSPACE_ID`), salvo pedido explícito do Vini. Cria `.worktrees/<ticket>` a partir da ponta da integração, com branch
 própria; mantém `.watchdog/` e `.worktrees/` fora do git por exclusões locais.
 Cria uma aba nomeada pela leva ou divide a aba existente. `--depende` pode ser
 repetido para reaproveitar a leva de uma dependência do mesmo grupo; a ocupação
