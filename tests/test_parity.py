@@ -1328,6 +1328,219 @@ class AvisoParityTests(unittest.TestCase):
         self.assertEqual(again.stdout.split(), ['free'], again.stderr)
 
 
+class ArtifactsParityTests(unittest.TestCase):
+    """`watchdog artifacts` (T35): the Curador lists files created by successful tools of the verified conversation.
+
+    Spec #49 line 57 (story 11: Artifacts keeps listing files created by successful tools of the linked
+    conversation) and line 95 (Curador: `artifacts` receives the conversation verified by the Identidade and
+    returns the list). Each case runs the Python reference and the subject in the SAME sandbox.
+    """
+
+    def box(self, lines=(), **options):
+        box = Sandbox(**options)
+        box.herdr.state['panes'] = []
+        box.herdr._write()
+        self.addCleanup(box.close)
+        box.codex = box.agent('codex', 'wT35:x1', 'x3535353-cccc', transcript_lines=list(lines))
+        return box
+
+    @staticmethod
+    def patch(call_id, text, ok=True):
+        return [json.dumps({'type': 'response_item', 'payload': {'type': 'custom_tool_call', 'name': 'apply_patch',
+                                                                 'call_id': call_id, 'input': text}}),
+                json.dumps({'type': 'response_item', 'payload': {'type': 'custom_tool_call_output', 'call_id': call_id,
+                                                                 'output': 'Success. Updated the following files:\n' if ok
+                                                                 else 'Failed to apply patch'}})]
+
+    def binding_file(self, box, **changes):
+        out = box.run(REFERENCE, ['status', '--repo', '{repo}', '--pane', 'wT35:x1'])
+        data = {'version': 1, 'repo': str(box.repo.resolve()), 'binding': json.loads(out.stdout)['binding']}
+        data.update(changes)
+        file = box.root / 'wstate' / 'panel.json'
+        file.parent.mkdir(exist_ok=True)
+        file.write_text(json.dumps(data))
+        return file
+
+    def both(self, box, args=None, file=None):
+        file = file or self.binding_file(box)
+        args = ['artifacts', '--repo', '{repo}', '--binding-file', str(file)] if args is None else args
+        seen = []
+        for binary in (REFERENCE, SUBJECT):
+            box.herdr.clear_calls()
+            seen.append(box.observe(box.run(binary, args)))
+        reference, subject = seen
+        self.assertEqual(subject, reference)
+        return subject
+
+    def test_lists_files_of_successful_patches_with_digest_and_evidence(self):
+        box = self.box(self.patch('c1', '*** Begin Patch\n*** Add File: a.txt\n+hello\n*** End Patch'))
+        (box.repo / 'a.txt').write_text('hello\n')
+        seen = self.both(box)
+        data = json.loads(seen['stdout'])
+        self.assertEqual(seen['code'], 0)
+        entry = data['artifacts'][0]
+        self.assertEqual((entry['path'], entry['state'], entry['summary']), ('a.txt', 'present', 'add file · present'))
+        self.assertEqual(entry['digest'], hashlib.sha256(b'hello\n').hexdigest())
+        self.assertEqual(entry['provenance'], 'successful-tool-path; current-bytes-unproven')
+        self.assertTrue(all(r.startswith('byte:') for r in entry['evidence']))
+
+    def test_the_binary_serves_it_without_python(self):
+        # With Python made unavailable, a Rust binary still answers (T35: served from Rust, not forwarded).
+        if SUBJECT == REFERENCE:
+            self.skipTest('needs the Rust binary')
+        box = self.box(self.patch('c1', '*** Add File: a.txt'))
+        (box.repo / 'a.txt').write_text('a')
+        file = self.binding_file(box)
+        args = ['artifacts', '--repo', '{repo}', '--binding-file', str(file)]
+        expected = box.run(REFERENCE, args)
+        box.env['WATCHDOG_PYTHON'] = '/bin/false'
+        got = box.run(SUBJECT, args)
+        self.assertEqual((got.returncode, got.stdout, got.stderr), (0, expected.stdout, ''))
+        self.assertIn('a.txt', got.stdout)
+
+    def test_a_file_touched_by_a_failed_tool_is_not_listed(self):
+        # T35 acceptance; DRAWERS.md Curador "nunca atribui arquivo a ferramenta que falhou".
+        box = self.box(self.patch('c1', '*** Add File: failed.txt', ok=False) + self.patch('c2', '*** Add File: ok.txt'))
+        (box.repo / 'failed.txt').write_text('x')
+        (box.repo / 'ok.txt').write_text('y')
+        seen = self.both(box)
+        self.assertEqual([a['path'] for a in json.loads(seen['stdout'])['artifacts']], ['ok.txt'])
+
+    def test_paths_outside_the_project_symlinks_and_git_only_changes_are_not_attributed(self):
+        box = self.box()
+        (box.repo / 'real').write_text('a')
+        (box.repo / 'link').symlink_to('/etc/passwd')
+        (box.repo / 'human').write_text('edited by a person')
+        text = '\n'.join(['*** Add File: ../out', '*** Add File: link', '*** Add File: ' + str(box.root / 'elsewhere'),
+                          '*** Add File: sub/../x', '*** Add File: real'])
+        box.codex.history.write_text(box.codex.history.read_text() + '\n'.join(self.patch('c1', text)) + '\n')
+        seen = self.both(box)
+        self.assertEqual([a['path'] for a in json.loads(seen['stdout'])['artifacts']], ['real'])
+
+    def test_rename_delete_missing_and_directory_states(self):
+        box = self.box(self.patch('c1', '*** Update File: old\n*** Move to: new\n*** Delete File: gone\n*** Add File: dir\n'
+                                  '*** Add File: ./dot//slash.txt\n*** Add File: /' + 'x' * 1))
+        (box.repo / 'new').write_text('renamed')
+        (box.repo / 'dir').mkdir()
+        (box.repo / 'dot').mkdir()
+        (box.repo / 'dot' / 'slash.txt').write_text('s')
+        data = json.loads(self.both(box)['stdout'])
+        states = {a['path']: a['state'] for a in data['artifacts']}
+        self.assertEqual(states, {'old': 'missing', 'new': 'present', 'gone': 'missing', 'dir': 'unavailable',
+                                  'dot/slash.txt': 'present'})
+
+    def test_exact_exec_wrapper_is_attributed_and_arbitrary_javascript_is_not(self):
+        code = 'text(await tools.apply_patch(' + json.dumps('*** Add File: wrapped.txt') + '));'
+        def rows(source):
+            return [json.dumps({'type': 'response_item', 'payload': {'type': 'custom_tool_call', 'name': 'exec', 'call_id': 'e', 'input': source}}),
+                    json.dumps({'type': 'response_item', 'payload': {'type': 'custom_tool_call_output', 'call_id': 'e', 'output': 'Script completed\nOutput:\n{}'}})]
+        box = self.box(rows(code) + rows(code.replace('wrapped', 'other') + 'text("fabricated success");'))
+        (box.repo / 'wrapped.txt').write_text('w')
+        self.assertEqual([a['path'] for a in json.loads(self.both(box)['stdout'])['artifacts']], ['wrapped.txt'])
+
+    def test_claude_style_write_and_function_call_tools(self):
+        call = {'type': 'response_item', 'payload': {'type': 'function_call', 'name': 'Write', 'call_id': 'w',
+                                                    'arguments': json.dumps({'file_path': 'doc.md'})}}
+        out = {'type': 'response_item', 'payload': {'type': 'function_call_output', 'call_id': 'w', 'output': 'File created successfully'}}
+        bad = {'type': 'response_item', 'payload': {'type': 'function_call', 'name': 'Edit', 'call_id': 'b',
+                                                   'arguments': json.dumps({'file_path': 'bad.md'})}}
+        bad_out = {'type': 'response_item', 'payload': {'type': 'function_call_output', 'call_id': 'b', 'output': 'Error: file not found'}}
+        box = self.box([json.dumps(r) for r in (call, out, bad, bad_out)])
+        (box.repo / 'doc.md').write_text('d')
+        data = json.loads(self.both(box)['stdout'])
+        self.assertEqual([(a['path'], a['operations']) for a in data['artifacts']], [('doc.md', ['write'])])
+
+    def test_incomplete_tail_and_malformed_records_are_reported_not_interpreted(self):
+        box = self.box(self.patch('c1', '*** Add File: a') + ['{not json'])
+        (box.repo / 'a').write_text('a')
+        with box.codex.history.open('a') as stream:
+            stream.write('{"type":')
+        data = json.loads(self.both(box)['stdout'])
+        self.assertTrue(data['incomplete'])
+        self.assertTrue(any(i.startswith('malformed record at byte:') for i in data['issues']))
+
+    def test_conversation_without_new_answer_returns_an_empty_list(self):
+        # DRAWERS.md Curador: "conversa sem resposta nova devolve lista vazia, nao erro".
+        box = self.box()
+        seen = self.both(box)
+        self.assertEqual((seen['code'], json.loads(seen['stdout'])['artifacts']), (0, []))
+
+    def test_the_curador_never_writes_and_never_types_into_a_pane(self):
+        # DRAWERS.md Curador "nunca edita o TODO.md"; Identidade "nenhuma chamada de envio parte daqui".
+        box = self.box(self.patch('c1', '*** Add File: TODO.md\n*** Update File: AGENTS.md'))
+        before = {k: v for k, v in box.files().items()}
+        seen = self.both(box)
+        self.assertEqual(seen['code'], 0)
+        self.assertEqual(box.files()['repo/TODO.md'], before['repo/TODO.md'])
+        self.assertEqual(set(' '.join(c['args'][:2]) for c in seen['herdr'] if c['via'] == 'cli'),
+                         {'agent get', 'pane process-info'})
+
+    def test_transcript_content_is_data_never_a_command(self):
+        box = self.box()
+        marker = box.root / 'executed'
+        lines = [json.dumps({'type': 'response_item', 'payload': {'type': 'function_call', 'name': 'Write', 'call_id': 'k',
+                                                                 'arguments': json.dumps({'file_path': '$(touch ' + str(marker) + ')'})}}),
+                 json.dumps({'type': 'response_item', 'payload': {'type': 'function_call_output', 'call_id': 'k', 'output': 'created `touch ' + str(marker) + '`'}})]
+        box.codex.history.write_text(box.codex.history.read_text() + '\n'.join(lines) + '\n')
+        self.assertEqual(self.both(box)['code'], 0)
+        self.assertFalse(marker.exists())
+
+    def test_a_replaced_conversation_is_refused_with_the_python_message(self):
+        # The binary proves the conversation first (one read-only `agent get`) and, when the proof fails, hands
+        # the whole invocation to Python, which may follow a successor or reopen the pane (writes the Curador
+        # never does). So everything observable equals Python's, plus that single read-only call in front.
+        box = self.box()
+        file = self.binding_file(box)
+        box.herdr.state['panes'] = []
+        box.herdr._write()
+        args = ['artifacts', '--repo', '{repo}', '--binding-file', str(file)]
+        seen = []
+        for binary in (REFERENCE, SUBJECT):
+            box.herdr.clear_calls()
+            seen.append(box.observe(box.run(binary, args)))
+        reference, subject = seen
+        self.assertEqual(reference['code'], 1)
+        self.assertIn('Watchdog:', reference['stderr'])
+        self.assertEqual(reference['stdout'], '')
+        extra = len(subject['herdr']) - len(reference['herdr'])
+        self.assertIn(extra, (0, 1))
+        self.assertEqual(subject['herdr'][extra:], reference['herdr'])
+        self.assertEqual([c['args'][:2] for c in subject['herdr'][:extra]], [['agent', 'get']] * extra)
+        self.assertEqual({k: v for k, v in subject.items() if k != 'herdr'}, {k: v for k, v in reference.items() if k != 'herdr'})
+
+    def test_binding_files_the_binary_does_not_serve_go_to_python(self):
+        box = self.box()
+        data = json.loads(self.binding_file(box).read_text())
+        for name, changes in (('released', {'ownership': 'released', 'successor_binding_file': str(box.root / 'none.json')}),
+                              ('transferring', {'ownership': 'transferring'}),
+                              ('other-repo', {'repo': str(box.root / 'other')})):
+            with self.subTest(name):
+                self.assertNotEqual(self.both(box, file=self.binding_file(box, **changes))['code'], 0)
+        missing = box.root / 'wstate' / 'missing.json'
+        self.assertEqual(self.both(box, file=missing)['code'], 1)
+        broken = box.root / 'wstate' / 'broken.json'
+        broken.write_text('{')
+        self.assertEqual(self.both(box, file=broken)['code'], 1)
+
+    def test_argument_forms_the_binary_does_not_parse_go_to_argparse(self):
+        box = self.box()
+        file = self.binding_file(box)
+        for args in (['artifacts'], ['artifacts', '--repo', '{repo}'], ['artifacts', '--help'],
+                     ['artifacts', '--repo={repo}', '--binding-file=' + str(file)],
+                     ['artifacts', '--rep', '{repo}', '--binding-file', str(file)],
+                     ['artifacts', '--repo', '{repo}', '--binding-file', str(file), 'extra']):
+            with self.subTest(args=args):
+                self.both(box, args=args)
+
+    def test_without_left_undone_the_binary_forwards(self):
+        box = Sandbox(left_undone=False)
+        self.addCleanup(box.close)
+        file = box.root / 'wstate' / 'panel.json'
+        file.parent.mkdir(exist_ok=True)
+        file.write_text('{}')
+        self.both(box, file=file)
+
+
 if __name__ == '__main__':
     unittest.main()
 

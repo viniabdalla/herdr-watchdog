@@ -9,6 +9,7 @@ use std::io::Write;
 use std::path::Path;
 use watchdog_todo::cli::Outcome;
 
+pub mod artifacts;
 pub mod env;
 pub mod list_status;
 pub mod pane_recovery;
@@ -23,7 +24,7 @@ pub enum Routed {
 }
 
 /// Subcomandos servidos por Rust. Tudo o mais e encaminhado.
-pub const SERVED: [&str; 7] = ["todo", "project-instructions", "project-plan", "list", "status", "aviso", "pane"];
+pub const SERVED: [&str; 8] = ["todo", "project-instructions", "project-plan", "list", "status", "aviso", "pane", "artifacts"];
 
 /// Subcomando escondido: o vigia em segundo plano da Entrega (o binario se reinvoca com ele).
 pub const HIDDEN: [&str; 1] = [watchdog_entrega::WATCH_COMMAND];
@@ -104,6 +105,16 @@ pub fn route_env(args: &[OsString], prog: &str, env: &Env, cwd: &Path) -> Routed
             }
             None => Routed::ForwardToPython,
         },
+        Some("artifacts") => {
+            let mut out = std::io::stdout().lock();
+            match artifacts::run(&strings[1..], &env::Env::from_process(), &mut out) {
+                list_status::Outcome::Exit(code) => {
+                    let _ = out.flush();
+                    Routed::Handled(code)
+                }
+                list_status::Outcome::Forward => Routed::ForwardToPython,
+            }
+        }
         Some(watchdog_entrega::WATCH_COMMAND) if strings.len() == 2 => {
             watchdog_base::disk::set_private_umask();
             Routed::Handled(watchdog_entrega::watch(&env.entrega(), Path::new(&strings[1])))
