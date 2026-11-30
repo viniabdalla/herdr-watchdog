@@ -1,5 +1,6 @@
-//! Binario `watchdog`. Neste ticket (T26) nenhum subcomando esta em Rust:
-//! toda invocacao e repassada ao Watchdog Python com os mesmos argumentos,
+//! Binario `watchdog`. Serve `list` e `status` (T29, via `watchdog-ui`); toda
+//! outra invocacao, e todo caminho que ainda so existe no Python, e repassada
+//! ao Watchdog Python com os mesmos argumentos,
 //! ambiente, stdin/stdout/stderr e codigo de saida (o processo Python
 //! substitui este via exec, entao nada e copiado nem reinterpretado).
 //!
@@ -39,6 +40,22 @@ fn find_entry() -> Option<PathBuf> {
 }
 
 fn main() -> ExitCode {
+    let argv: Vec<String> = match env::args_os().skip(1).map(|a| a.into_string()).collect() {
+        Ok(argv) => argv,
+        Err(_) => return forward(),
+    };
+    let environment = watchdog_ui::env::Env::from_process();
+    let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
+    match watchdog_ui::run(&argv, &environment, &mut out, &mut err) {
+        watchdog_ui::Outcome::Exit(code) => {
+            let _ = std::io::Write::flush(&mut out);
+            ExitCode::from(code as u8)
+        }
+        watchdog_ui::Outcome::Forward => forward(),
+    }
+}
+
+fn forward() -> ExitCode {
     let Some(entry) = find_entry() else {
         eprintln!("watchdog: Python Watchdog nao encontrado; defina WATCHDOG_PY_ENTRY");
         return ExitCode::from(127);

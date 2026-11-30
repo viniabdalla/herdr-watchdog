@@ -40,10 +40,10 @@ class HerdrDouble:
 
     # scripting -------------------------------------------------------
     def add_pane(self, pane_id, terminal_id='term1', workspace_id='w1', tab_id='t1', agent='codex',
-                 status='idle', session='s-1', draft='', screen='', cwd=None):
+                 status='idle', session='s-1', draft='', screen='', cwd=None, pids=(), session_kind='id'):
         pane = dict(pane_id=pane_id, terminal_id=terminal_id, workspace_id=workspace_id, tab_id=tab_id,
                     agent=agent, agent_status=status, session=session, draft=draft, screen=screen,
-                    cwd=cwd, submitted=[])
+                    cwd=cwd, submitted=[], pids=list(pids), session_kind=session_kind)
         self._edit(lambda s: s['panes'].append(pane))
 
     def update_pane(self, pane_id, **fields):
@@ -68,6 +68,10 @@ class HerdrDouble:
     def change_identity_on_send(self, terminal_id):
         self._edit(lambda s: s.update(change_identity_on_send=terminal_id))
 
+    def delay(self, group_verb, seconds):
+        """Answer `<group> <verb>` only after `seconds` (the call is logged first)."""
+        self._edit(lambda s: s.setdefault('delay', {}).update({group_verb: seconds}))
+
     def fail(self, group_verb, message):
         self._edit(lambda s: s.setdefault('fail', {}).update({group_verb: message}))
 
@@ -75,6 +79,9 @@ class HerdrDouble:
     def calls(self):
         lines = (self.root / 'calls.jsonl').read_text().splitlines()
         return [json.loads(x) for x in lines]
+
+    def clear_calls(self):
+        (self.root / 'calls.jsonl').write_text('')
 
     def pane(self, pane_id):
         return next(p for p in json.loads((self.root / 'state.json').read_text())['panes']
