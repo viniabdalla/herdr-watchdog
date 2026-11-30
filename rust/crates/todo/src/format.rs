@@ -235,7 +235,7 @@ mod tests {
     #[test]
     fn canonical_ids_are_lowercase_hyphenated() {
         assert!(canonical_id(ID));
-        assert!(!canonical_id(&ID.to_uppercase()));
+        assert!(!canonical_id("613821EB-e1d7-4ae6-9f71-88534c73c843"));
         assert!(!canonical_id(&ID.replace('-', "")));
     }
 
