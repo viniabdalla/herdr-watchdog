@@ -99,7 +99,7 @@ fn preset_number(value: &str) -> Option<i64> {
         "right-column" | "1" => Some(1),
         "column-bottom" | "2" => Some(2),
         "separate-tab" | "3" => Some(3),
-        "slim-column" | "4" => Some(4),
+        "conversation-tasks-progress" | "4" => Some(4),
         _ => None,
     }
 }
@@ -291,14 +291,14 @@ fn apply(herdr: &Herdr, motor: &engine::Engine, binding: &Binding, repo: &Path, 
     let save = |state: &Value| store.save(&key, state);
     // O painel do Left Undone ao lado nunca chega aqui: esse caso ja foi encaminhado ao Python.
     state["panes"].as_object_mut().ok_or("'panes'")?.remove("left_undone");
-    let mut roles: Vec<&str> = vec!["tasks", "progress", "artifacts"];
-    if env.which("yazi").is_some() {
+    let mut roles: Vec<&str> = if preset == 4 { vec!["tasks", "progress"] } else { vec!["tasks", "progress", "artifacts"] };
+    if env.which("yazi").is_some() && preset != 4 {
         roles.push("files");
     }
     // A posse e conferida antes de criar ou mover qualquer terminal.
     let names: Vec<String> = state["panes"].as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default();
     for role in names {
-        if role == "files" && !roles.contains(&"files") {
+        if (role == "artifacts" || role == "files") && !roles.contains(&role.as_str()) {
             continue;
         }
         let refreshed = layouts::panel(herdr, &state["panes"][role.as_str()], repo)?;
@@ -312,8 +312,10 @@ fn apply(herdr: &Herdr, motor: &engine::Engine, binding: &Binding, repo: &Path, 
     state["operation"] = json!("arranging");
     save(&state)?;
     let mut panes: Panes = state["panes"].as_object().cloned().unwrap_or_default();
-    if !roles.contains(&"files") {
-        panes.remove("files");
+    for role in ["artifacts", "files"] {
+        if !roles.contains(&role) {
+            panes.remove(role);
+        }
     }
     let mut conversation = state["conversation"].clone();
     let tab = {

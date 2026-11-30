@@ -11,7 +11,7 @@ pub const PRESETS: [(i64, &str, &str); 4] = [
     (1, "Right column", "conversation     | tasks\n                 | progress\n                 | artifacts\n                 | files"),
     (2, "Column + bottom strip", "conversation     | tasks\n                 | progress\n-----------------+---------\nartifacts | files"),
     (3, "Separate Watchdog tab", "TAB 1: conversation\n\nTAB 2:\ntasks     | progress\n----------+---------\nartifacts | files"),
-    (4, "Slim column + tab", "TAB 1:\nconversation | tasks\n             | progress\n\nTAB 2:\nartifacts | files"),
+    (4, "Conversation + Tasks + Progress", "conversation     | tasks\n                 | progress"),
 ];
 
 pub fn preset(number: i64) -> Option<(&'static str, &'static str)> {
@@ -127,7 +127,8 @@ pub fn arrange(
     if preset(preset_number).is_none() {
         return Err("Choose layout 1, 2, 3 or 4".into());
     }
-    if !["tasks", "progress", "artifacts"].iter().all(|k| panes.contains_key(*k)) {
+    let required: &[&str] = if preset_number == 4 { &["tasks", "progress"] } else { &["tasks", "progress", "artifacts"] };
+    if !required.iter().all(|k| panes.contains_key(*k)) {
         return Err("Watchdog panel set is incomplete".into());
     }
     let mut ids = vec![field(conversation, "pane_id")?];
@@ -222,12 +223,8 @@ pub fn arrange(
         _ => {
             let tasks = mv!("tasks", Some(&target), Some(&live_pane), "right", 0.7, None);
             mv!("progress", Some(&target), Some(&tasks), "down", 0.5, None);
-            let artifacts = mv!("artifacts", None, None, "right", 0.5, Some("Watchdog files"));
+            // Artifacts e Files nao fazem parte deste preset: nao sao criados nem tocados.
             focus = target.clone();
-            if has(panes, "files") {
-                let tab = field(&panes["artifacts"], "tab_id")?;
-                mv!("files", Some(&tab), Some(&artifacts), "right", 0.4, None);
-            }
         }
     }
     if has(panes, "agents") {

@@ -2268,13 +2268,42 @@ class LauncherParityTests(unittest.TestCase):
             self.assertEqual(seen['code'], 0, seen['stderr'])
             self.assertIn('layout ' + number, seen['stdout'])
             created = [c for c in seen['herdr'] if c['args'][:2] in (['tab', 'create'], ['pane', 'split'])]
-            self.assertEqual(len(created), 3 + bool(shutil.which('yazi')), 'one terminal per panel, none for the conversation')
+            self.assertEqual(len(created), 2 if number == '4' else 3 + bool(shutil.which('yazi')), 'one terminal per panel, none for the conversation')
         self.assertTrue(any(f.endswith('preferences.json') for f in seen['files']))
+
+    def test_layout_4_is_conversation_tasks_and_progress_in_one_tab(self):
+        # Vini (via the leader, 2026-11-30): preset 4 replaces "Slim column + tab"; no Artifacts, no Files.
+        box = self.box()
+        seen = self.both(box, ['layout', '4', '--repo', '{repo}'])
+        self.assertIn('layout 4: Conversation + Tasks + Progress', seen['stdout'])
+        state = json.loads(next(v for k, v in seen['files'].items() if k.startswith('wstate/') and k.endswith('.json') and 'preferences' not in k))
+        self.assertEqual(sorted(state['panes']), ['progress', 'tasks'])
+        moves = [c['args'] for c in seen['herdr'] if c['args'][:2] == ['pane', 'move']]
+        self.assertEqual(sum('--new-tab' in m for m in moves), 1, 'only the staging tab is new')
+        self.assertEqual(sum('--label' in m and 'Watchdog files' in m for m in moves), 0)
+
+    def test_layout_4_leaves_existing_artifacts_and_files_untouched(self):
+        box = self.box()
+        results = []
+        for binary in (REFERENCE, SUBJECT):
+            self.reset(box)
+            box.run(binary, ['layout', '2', '--repo', '{repo}'])
+            state = json.loads(next(f for f in (box.root / 'wstate').glob('*.json') if f.name != 'preferences.json').read_text())
+            kept = [state['panes'][r]['pane_id'] for r in ('artifacts', 'files') if r in state['panes']]
+            self.assertTrue(kept)
+            box.herdr.clear_calls()
+            run = box.run(binary, ['layout', '4', '--repo', '{repo}'])
+            seen = self.normal(box.observe(run))
+            self.assertEqual(seen['code'], 0, seen['stderr'])
+            touched = [c['args'] for c in seen['herdr'] if any(k in c['args'] for k in kept)]
+            self.assertEqual(touched, [], 'no get, move, close or run on Artifacts or Files')
+            results.append(seen)
+        self.assertEqual(results[1], results[0])
 
     def test_layout_names_and_the_environment_layout(self):
         box = self.box()
         self.both(box, ['layout', 'separate-tab', '--repo', '{repo}'])
-        self.both(box, ['--layout', 'slim-column', '--repo', '{repo}'])
+        self.both(box, ['--layout', 'conversation-tasks-progress', '--repo', '{repo}'])
         self.both(box, ['pick', '--repo', '{repo}'], env={'WATCHDOG_LAYOUT': '1'})
 
     def test_changing_layout_reuses_the_running_terminals(self):
@@ -2312,7 +2341,7 @@ class LauncherParityTests(unittest.TestCase):
 
     def test_list_option_prints_the_presets(self):
         seen = self.both(self.box(), ['--list'])
-        self.assertIn('4. Slim column + tab', seen['stdout'])
+        self.assertIn('4. Conversation + Tasks + Progress', seen['stdout'])
 
     def test_a_layout_that_does_not_exist_keeps_the_python_usage_error(self):
         seen = self.both(self.box(), ['layout', '9', '--repo', '{repo}'])
@@ -2340,6 +2369,11 @@ class LauncherParityTests(unittest.TestCase):
     def test_q_in_the_layout_picker_also_cancels(self):
         seen = self.both(self.box(), ['--repo', '{repo}'], tty_keys=['q'])
         self.assertEqual(self.mutations(seen), [])
+
+    def test_picker_option_4_applies_conversation_tasks_progress(self):
+        seen = self.both(self.box(), ['--repo', '{repo}'], tty_keys=['4', '\r'])
+        self.assertEqual(seen['code'], 0, seen['stderr'])
+        self.assertEqual(json.loads([v for k, v in seen['files'].items() if k.endswith('preferences.json')][0]), {'layout': 4})
 
     def test_enter_in_the_layout_picker_applies_the_chosen_layout(self):
         seen = self.both(self.box(), ['--repo', '{repo}'], tty_keys=['3', '\r'])

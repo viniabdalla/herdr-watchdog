@@ -113,6 +113,21 @@ fn an_unknown_preset_is_refused_before_anything_moves() {
 }
 
 #[test]
+fn preset_4_neither_moves_nor_checks_artifacts_and_files() {
+    // Vini (2026-11-30): preset 4 = conversation | tasks over progress; Artifacts e Files ficam como estao.
+    let _g = SERIAL.lock().unwrap();
+    let double = Double::new("preset4", world());
+    let mut set = panes(&[]);
+    set.remove("artifacts");
+    let mut conversation = pane("w1:leader", "t1");
+    arrange(&Herdr::new(double_bin(), None), &mut conversation, &mut set, 4, &mut |_, _| Ok(())).unwrap();
+    let calls = std::fs::read_to_string(double.0.join("calls.jsonl")).unwrap();
+    for kept in ["w1:artifacts", "w1:files"] {
+        assert!(!calls.contains(kept), "{kept} was touched: {calls}");
+    }
+}
+
+#[test]
 fn every_preset_moves_the_existing_terminals_and_creates_none() {
     // spec #49 linha 48: nenhum terminal novo; so `pane move` (e `swap`), nunca `split` nem `tab create`.
     let _g = SERIAL.lock().unwrap();
