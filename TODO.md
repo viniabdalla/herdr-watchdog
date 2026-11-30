@@ -203,16 +203,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Pronto para despacho pelo Tasks (treino do Watchdog).
   Aceite:
     Os critérios da issue #48.
-- [ ] T27 (#51) Serve `watchdog todo` from Rust (Base disk, TODO drawer)
-  ID: 91a29ac2-9f3a-47b4-8264-a8cbe89143bd
-  Resumo:
-    Port the TODO drawer and the disk part of the Base so `watchdog todo` (read, validate, migration preview, render and apply) is served by Rust.
-  Origem: pedido-humano
-  Referência: spec #49 and issue #51 (docs/issues/51-t27-todo-em-rust.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T26 (#50).
-  Aceite:
-    The criteria of issue #51.
 - [ ] T28 (#52) Serve `project-instructions` and `project-plan` from Rust
   ID: fa1b416f-e29f-4db0-9ec2-6603106ed685
   Resumo:
@@ -367,6 +357,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: O teste com modelo real já ocorreu. Falta o aceite do Vini previsto na tarefa.
 
 ## Feito
+- [x] 2026-11-30 T27 (#51) Serve `watchdog todo` from Rust (Base disk, TODO drawer)
+  ID: 91a29ac2-9f3a-47b4-8264-a8cbe89143bd
+  Resumo:
+    Port the TODO drawer and the disk part of the Base so `watchdog todo` (read, validate, migration preview, render and apply) is served by Rust.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #51 (docs/issues/51-t27-todo-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Sonnet subagent in .worktrees/T27, commit 215685c, integrated into drawers in e628f57. Rust serves todo validate/render; todo preview/apply stay forwarded to Python (they read the generation-1 run store). rust/check.sh OK (parity 24/24 both modes); Python suites 807 tests per mode OK. Issue #51 still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #51.
 - [x] 2026-11-30 T26 (#50) Rust skeleton: forwarding binary, Herdr double, parity suite, architecture test
   ID: 57cb6f6f-fe1b-46c3-80c0-c61bb97459ea
   Resumo:
