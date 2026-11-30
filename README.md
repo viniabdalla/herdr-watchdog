@@ -203,9 +203,10 @@ que o Rust nao le igual ao Python e valores de tipo inesperado no plano ou na pr
 
 **`watchdog aviso` em Rust (T30).** O Despacho (`rust/crates/despacho`: `aviso`, `registry`) monta o texto do aviso,
 marca o registro `.watchdog/executors.json` (versao 1, mesmo formato e mesma trava `kit:<pasta>` do Python) e chama a
-Entrega (`rust/crates/entrega`), que faz a maquina de estados inteira de `pane_delivery.py`: trava do pane, compositor
-vazio, colar, conferir o texto inteiro, Enter, confirmar consumo, segundo Enter ou Tab (so aviso simples ao Codex
-ocupado, nunca `/...` ou `$...`) e os registros `*.pending.json`, `*.queued.*.json`, `*.stalled.json` com o mesmo JSON.
+Entrega (`rust/crates/entrega`), que faz a sequencia inteira de `pane_delivery.py` (spec #66): trava do pane, o pane
+existe com Claude ou Codex, espera o compositor vazio, colar, pausa, Enter, consumida quando o compositor esvazia, Enter de
+novo (ate duas vezes) ou entrega parada; sem Tab e sem comparar a tela com o texto; e os registros `*.pending.json` e
+`*.queued.*.json` com o mesmo JSON.
 A trava e o arquivo `pane-locks/<sha256>.lock` do Python (`flock`; Base `panelock`), entao Python e Rust se esperam.
 So a forma canonica dos argumentos e servida; ajuda, erro de uso, `--opcao=valor` e abreviacoes voltam ao Python.
 Depois de 30 s o comando sai com codigo 2 e a continuacao roda em segundo plano: onde o Python reexecuta
@@ -214,12 +215,14 @@ Depois de 30 s o comando sai com codigo 2 e a continuacao roda em segundo plano:
 `<registro>.log`, o mesmo vigia duravel do Python (`watch`). Um registro escrito por um lado e retomado pelo outro
 (`pane resume/watch` do Python le o que o Rust gravou, e `__entrega-watch` termina o que o Python gravou).
 
-**`watchdog pane <recuperacao>` em Rust (T31).** `watchdog pane resume|watch|reconcile|queue-snapshot|resolve-queue|recover-notice`
-(os mesmos argumentos de `python -m watchdog_app.pane_delivery <comando>`, que continua valendo) destravam uma fila sobre os
+**`watchdog pane <recuperacao>` em Rust (T31, T43).** `watchdog pane resume|watch|queue-snapshot`
+(os mesmos argumentos de `python -m watchdog_app.pane_delivery <comando>`, que continua valendo) retomam uma fila sobre os
 registros gravados por qualquer um dos lados; o Rust e a Entrega (`rust/crates/entrega/src/recovery.rs`), o `ui` so analisa
 a forma canonica dos argumentos. Erro de uso, ajuda, `--opcao=valor` e abreviacoes voltam ao Python. Nos dois lados uma falha
-sai como `Watchdog: <mensagem>` no stderr e codigo 1 (o Python nao mostra mais traceback nesses comandos). `resume` consumido
-nao toca no pane; `reconcile`, `resolve-queue` e `recover-notice` so arquivam, reabrem ou fecham registros e nunca digitam.
+sai como `Watchdog: <mensagem>` no stderr e codigo 1. `reconcile`, `resolve-queue` e `recover-notice` sairam com o estado
+incerto que tratavam (spec #66): a Entrega pergunta so se o compositor esta vazio, cola, da Enter e, se o texto ficar no
+compositor, a entrega fica **parada** e fecha sozinha quando ele esvaziar; nada e digitado no pane alem das entregas.
+Na primeira execucao, registros incertos ou travados de versoes antigas vao para `archived-deliveries/`, sem reenvio.
 
 **`watchdog religar <ref>` em Rust (T34).** A Identidade (`rust/crates/identidade`: `relink`, `store`) guarda o pedido em
 `<estado>/relink/<ref>.json` (o mesmo JSON, campo a campo, e o mesmo indice `origin-<sha256>.json` do Python), devolve o

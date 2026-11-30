@@ -76,6 +76,32 @@ fn rows_of(screen: &str) -> Result<Vec<Vec<Cell>>, String> {
 /// Exige um compositor vazio e visivel; texto esmaecido e placeholder, nao rascunho.
 /// `Ok(None)`: layout desconhecido (falha fechada). `Ok(Some(vec![]))`: vazio.
 pub fn composer(screen: &str) -> Result<Option<Vec<String>>, String> {
+    Ok(read(screen)?.0)
+}
+
+/// What the composer shows to the delivery, and the only answer it asks for (spec #66): `Empty`, `Busy`
+/// or `Unknown`; `Unknown` counts as busy. Same rule as `watchdog_app/composer.py::state`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    Empty,
+    Busy,
+    Unknown,
+}
+
+pub fn state(screen: &str) -> Result<State, String> {
+    let (rows, closed) = read(screen)?;
+    Ok(match rows {
+        None => State::Unknown,
+        _ if !closed => State::Unknown,
+        Some(rows) if rows.is_empty() => State::Empty,
+        Some(_) => State::Busy,
+    })
+}
+
+/// The rows of the composer and whether the layout is one the reader knows how to close: a coloured
+/// composer, or Claude's, which a rule closes (a permission dialog, a trust screen or a pane too short
+/// to show the rule are not closed).
+pub fn read(screen: &str) -> Result<(Option<Vec<String>>, bool), String> {
     let rows = rows_of(screen)?;
     let mut candidates: Vec<(usize, usize)> = vec![];
     for (n, row) in rows.iter().enumerate() {
@@ -85,7 +111,7 @@ pub fn composer(screen: &str) -> Result<Option<Vec<String>>, String> {
             }
         }
     }
-    let Some(&(last_row, last_col)) = candidates.last() else { return Ok(None) };
+    let Some(&(last_row, last_col)) = candidates.last() else { return Ok((None, false)) };
     let (mut n, mut i) = (last_row, last_col);
     let bg = rows[n][i].2.clone();
     if bg.is_some() {
@@ -97,6 +123,7 @@ pub fn composer(screen: &str) -> Result<Option<Vec<String>>, String> {
         (n, i) = found.unwrap_or((n, i));
     }
     let mut content: Vec<Vec<Cell>> = vec![rows[n][i + 1..].to_vec()];
+    let mut closed = bg.is_some();
     let mut rest: &[Vec<Cell>] = &rows[n + 1..];
     if bg.is_none() {
         // O Claude nao pinta o fundo do compositor: as linhas seguintes repetem a margem e uma
@@ -105,6 +132,7 @@ pub fn composer(screen: &str) -> Result<Option<Vec<String>>, String> {
         let margin = i + 2;
         if let Some(rule) = (n + 1..rows.len()).find(|&k| is_rule(&rows[k])) {
             if rows[n + 1..rule].iter().all(|row| row.iter().take(margin).all(|c| is_space(c.0))) {
+                closed = true;
                 content.extend(rows[n + 1..rule].iter().map(|row| row.get(margin..).unwrap_or(&[]).to_vec()));
                 while content.len() > 1 && !content.last().unwrap().iter().any(|c| !is_blank(c.0)) {
                     content.pop();
@@ -131,7 +159,7 @@ pub fn composer(screen: &str) -> Result<Option<Vec<String>>, String> {
         content.push(row);
     }
     if content.iter().all(|row| row.iter().all(|(c, dim, _)| is_blank(*c) || *dim)) {
-        return Ok(Some(vec![]));
+        return Ok((Some(vec![]), closed));
     }
     let mut text: Vec<String> = content.iter().map(|row| rstrip(&row.iter().map(|c| c.0).collect::<String>()).to_string()).collect();
     if let Some(first) = text.first_mut() {
@@ -139,7 +167,7 @@ pub fn composer(screen: &str) -> Result<Option<Vec<String>>, String> {
             *first = rest.to_string();
         }
     }
-    Ok(Some(text))
+    Ok((Some(text), closed))
 }
 
 /// Uma regua horizontal de caixa (a linha que o Claude desenha sob o compositor).
@@ -253,5 +281,44 @@ mod claude_capture_tests {
     fn composer_cut_by_a_short_pane_never_confirms() {
         let rows = composer(&fixture("claude-composer-cut-by-short-pane.ansi")).unwrap();
         assert!(!matches(&rows, &fixture("claude-composer-wrapped.txt")));
+    }
+}
+
+#[cfg(test)]
+mod state_tests {
+    //! `state` over the real captures of T42 (spec #66: `vazio`, `ocupado` or `nao sei`; unknown counts as busy).
+    use super::{state, State};
+    fn capture(name: &str) -> String {
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tests/fixtures/composer/").to_string() + name).unwrap()
+    }
+
+    #[test]
+    fn the_dim_hint_is_empty_in_ansi_and_a_draft_in_plain_text() {
+        assert_eq!(state(&capture("claude-ghost.ansi")), Ok(State::Empty));
+        assert_eq!(state(&capture("claude-ghost.txt")), Ok(State::Busy));
+    }
+
+    #[test]
+    fn a_slash_command_with_its_menu_open_is_busy() {
+        assert_eq!(state(&capture("claude-slash-copy.ansi")), Ok(State::Busy));
+    }
+
+    #[test]
+    fn dialogs_and_short_panes_are_unknown_and_drafts_are_never_empty() {
+        for name in ["claude-permission.txt", "claude-trust.txt", "claude-short.txt"] {
+            assert_eq!(state(&capture(name)), Ok(State::Unknown), "{name}");
+        }
+        for name in ["claude-draft.txt", "claude-wrapped.txt", "claude-pasted.txt", "codex-draft.txt", "codex-wrapped.txt"] {
+            assert_ne!(state(&capture(name)), Ok(State::Empty), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_claude_composer_needs_its_closing_rule() {
+        let rule = format!("\x1b[0m\x1b[38;2;136;136;136m{}\x1b[0m", "─".repeat(30));
+        let closed = format!("{rule}\n❯\u{a0}\x1b[0m\x1b[2mTry \"x\"\x1b[0m\n{rule}\n  auto mode\n");
+        assert_eq!(state(&closed), Ok(State::Empty));
+        assert_eq!(state(&format!("{rule}\n❯\u{a0}texto\n{rule}\n")), Ok(State::Busy));
+        assert_eq!(state(&format!("{rule}\n❯\u{a0}texto\n")), Ok(State::Unknown));
     }
 }

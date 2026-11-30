@@ -1,15 +1,17 @@
 //! Gaveta `entrega` (DRAWERS.md, secao 2, L2): fazer uma mensagem chegar inteira ao pane de outro
 //! agente e confirmar que foi lida. Porta de `watchdog_app/pane_delivery.py`.
 //!
-//! Maquina de estados: trava do pane -> espera compositor vazio -> cola -> confere o texto inteiro
-//! -> Enter -> confere consumo -> solta a trava. O segundo Enter vira Tab so para aviso simples ao
-//! Codex ocupado (nunca `/...` ou `$...`). Os registros `*.pending.json`, `*.queued.*.json`,
-//! `*.stalled.json` sao os do Python, campo a campo: um registro escrito aqui pode ser retomado pelo
-//! `pane resume/watch` do Python e o contrario.
+//! A entrega faz ao compositor uma pergunta so, "esta vazio?" (`vazio`, `ocupado`, `nao sei`; `nao sei`
+//! conta como ocupado): trava do pane -> o pane existe e tem Claude ou Codex -> espera `vazio` -> cola ->
+//! pausa de 300 ms -> Enter -> consumida quando `vazio` de novo -> Enter outra vez (duas repeticoes) ->
+//! senao fica parada, e fecha sozinha quando o compositor esvaziar. Nada compara a tela com o texto
+//! enviado e nao existe estado incerto. Os registros `*.pending.json` e `*.queued.*.json` sao os do
+//! Python, campo a campo: um registro escrito aqui pode ser retomado pelo `pane resume/watch` do Python e
+//! o contrario.
 //!
-//! Nunca faz: reenviar uma entrega incerta; apagar ou sobrescrever rascunho de pessoa; seguir quando a
-//! identidade do pane mudou; conhecer o kit, o lider, o grupo, o TODO ou `.watchdog/executors.json`;
-//! mandar texto e Enter separados do mesmo estado (cada passo e gravado antes de agir).
+//! Nunca faz: reenviar uma entrega; apagar ou sobrescrever rascunho de pessoa; digitar um aviso de fila
+//! no pane; conferir sessao, terminal, conta ou processo; conhecer o kit, o lider, o grupo, o TODO ou
+//! `.watchdog/executors.json`.
 //!
 //! Continuacao em segundo plano (depois de 30 s): o vigia e o proprio binario `watchdog` chamado
 //! com o subcomando escondido [`WATCH_COMMAND`]; quem chama diz qual programa e quais argumentos
