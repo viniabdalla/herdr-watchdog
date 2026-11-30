@@ -147,6 +147,7 @@ dependencies = [
 name = "watchdog-curador"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "watchdog-base",
  "watchdog-identidade",
  "watchdog-todo",

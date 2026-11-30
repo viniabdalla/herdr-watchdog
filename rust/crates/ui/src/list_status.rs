@@ -65,7 +65,7 @@ fn context_value(env: &Env, key: &str) -> Option<Value> {
     parsed.get(key).cloned()
 }
 
-fn lu_roots(env: &Env, ctx_home: &Path) -> Vec<PathBuf> {
+pub(crate) fn lu_roots(env: &Env, ctx_home: &Path) -> Vec<PathBuf> {
     let mut roots = vec![];
     if let Some(root) = env.get("WATCHDOG_LEFT_UNDONE_ROOT") {
         roots.push(pathx::expanduser(Path::new(root), ctx_home));
@@ -77,7 +77,7 @@ fn lu_roots(env: &Env, ctx_home: &Path) -> Vec<PathBuf> {
     roots
 }
 
-fn lu_state(env: &Env, home: &Path) -> PathBuf {
+pub(crate) fn lu_state(env: &Env, home: &Path) -> PathBuf {
     if let Some(dir) = env.get("LEFT_UNDONE_STATE_DIR") {
         return PathBuf::from(dir);
     }
