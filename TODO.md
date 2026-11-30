@@ -4,7 +4,7 @@ status: ativo
 area: pessoal
 prioridade: alta
 resumo: Painéis Herdr para tarefas de projetos, progresso das sessões e arquivos criados pela IA
-atualizado: 2026-11-29
+atualizado: 2026-11-30
 motivo:
 ---
 
@@ -203,16 +203,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Pronto para despacho pelo Tasks (treino do Watchdog).
   Aceite:
     Os critérios da issue #48.
-- [ ] T26 (#50) Rust skeleton: forwarding binary, Herdr double, parity suite, architecture test
-  ID: 57cb6f6f-fe1b-46c3-80c0-c61bb97459ea
-  Resumo:
-    Create the Cargo workspace with one crate per drawer (base, todo, identidade, entrega, despacho, curador, ui) plus the `watchdog` binary.
-  Origem: pedido-humano
-  Referência: spec #49 and issue #50 (docs/issues/50-t26-esqueleto-rust-encaminha-python.md); architecture in DRAWERS.md
-  Execução:
-    Ready to dispatch from Tasks.
-  Aceite:
-    The criteria of issue #50.
 - [ ] T27 (#51) Serve `watchdog todo` from Rust (Base disk, TODO drawer)
   ID: 91a29ac2-9f3a-47b4-8264-a8cbe89143bd
   Resumo:
@@ -377,6 +367,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: O teste com modelo real já ocorreu. Falta o aceite do Vini previsto na tarefa.
 
 ## Feito
+- [x] 2026-11-30 T26 (#50) Rust skeleton: forwarding binary, Herdr double, parity suite, architecture test
+  ID: 57cb6f6f-fe1b-46c3-80c0-c61bb97459ea
+  Resumo:
+    Create the Cargo workspace with one crate per drawer (base, todo, identidade, entrega, despacho, curador, ui) plus the `watchdog` binary.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #50 (docs/issues/50-t26-esqueleto-rust-encaminha-python.md); architecture in DRAWERS.md
+  Execução:
+    Sonnet subagent in .worktrees/T26 (branch watchdog/T26), commit 4a61dbc, integrated into drawers in f907fa5. rust/check.sh OK (parity 9/9 with Python and Rust); Python suites 792 tests per mode OK. Issue #50 still open: closing on GitHub waits for Vini.
+  Aceite:
+    The criteria of issue #50.
 - [x] 2026-11-27 [Feature] Kit abre executor Claude ou Codex
   ID: ec768bf3-4e5d-419c-895a-e897549a60bb
   Resumo:
