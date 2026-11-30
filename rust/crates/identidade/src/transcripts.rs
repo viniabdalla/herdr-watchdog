@@ -2,7 +2,7 @@
 //! executado: cada linha e so interpretada como JSON (ficha da Identidade,
 //! "nunca executa conteudo de um transcript"). Porta de `transcripts.py`.
 use crate::error::{os_error, runtime, IdentityError};
-use crate::sha256;
+use watchdog_base::sha256::sha256_hex;
 use serde_json::Value;
 use std::fs::OpenOptions;
 use std::io::{Read, Seek, SeekFrom};
@@ -211,7 +211,7 @@ pub fn evidence_tail(path: &Path, limit: u64) -> Result<Evidence, IdentityError>
             end += if raw[end] == b'\r' && raw.get(end + 1) == Some(&b'\n') { 2 } else { 1 };
         }
         let line = &raw[at..end];
-        let reference = format!("byte:{offset}:sha256:{}", sha256::hex(line));
+        let reference = format!("byte:{offset}:sha256:{}", sha256_hex(line));
         offset += line.len() as u64;
         at = end;
         if !line.ends_with(b"\n") {
@@ -222,5 +222,5 @@ pub fn evidence_tail(path: &Path, limit: u64) -> Result<Evidence, IdentityError>
             None => issues.push(format!("malformed record at {reference}")),
         }
     }
-    Ok(Evidence { records, incomplete, issues, digest: sha256::hex(&raw), start, identity: (info.dev(), info.ino()), size: info.len() })
+    Ok(Evidence { records, incomplete, issues, digest: sha256_hex(&raw), start, identity: (info.dev(), info.ino()), size: info.len() })
 }

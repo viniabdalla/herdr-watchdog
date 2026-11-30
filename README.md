@@ -185,6 +185,15 @@ Um crate so depende de camada menor (o teste de arquitetura confere).
 `WATCHDOG_PY_ENTRY` (caminho do launcher `watchdog`), senao sobe a partir do executavel e da pasta da
 compilacao ate uma pasta com `watchdog` ao lado de `watchdog_app/`. Interpretador: `WATCHDOG_PYTHON` ou `python3`.
 
+**`watchdog todo` em Rust (T27).** O binario serve `todo validate` e `todo render` (e toda a leitura de argumentos,
+`-h` e erros de uso, como o `argparse`). Encaminha ao Python `todo preview` e `todo apply`, porque a lista
+`blocked_runs` e a recusa por execucoes inacabadas vem do registro da geracao 1 (`RunStore`), que o Rust nunca abre;
+tambem encaminha `todo render` quando o arquivo da proposta nao e JSON valido para o Rust (a mensagem de erro e a do
+`json` do Python). A biblioteca (`rust/crates/todo`: gramatica, fotos, edicoes, historico, migracao, grupo e
+classificacao de "Bloqueado por") e o disco da Base (`rust/crates/base`: leitura limitada, gravacao atomica, `flock` e
+troca atomica compativeis com o Python) ja ficam prontos para Despacho e Tasks. O oraculo Python
+`tests/support/todo_reference.py` alimenta `rust/crates/todo/tests/python_parity.rs`.
+
 **Dubla do Herdr.** `tests/support/herdr_double/`: um `herdr` falso (CLI no PATH e servidor de socket) que registra
 cada chamada em `$HERDR_DOUBLE_DIR/calls.jsonl` e simula lista de panes, tela, compositor vazio ou com rascunho,
 consumo apos Enter e troca de identidade do pane. Em Python: `from support.herdr_double import HerdrDouble`.

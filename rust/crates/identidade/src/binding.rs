@@ -1,4 +1,4 @@
-use crate::sha256;
+use watchdog_base::sha256::sha256_hex;
 use serde_json::{json, Value};
 
 /// Uma conversa provada: agente, sessao nativa, conta, pane e terminal.
@@ -18,7 +18,7 @@ pub struct Binding {
 impl Binding {
     /// Mesma chave do Python: sha256(kind NUL account NUL session).
     pub fn key(&self) -> String {
-        sha256::hex(format!("{}\0{}\0{}", self.kind, self.account, self.session).as_bytes())
+        sha256_hex(format!("{}\0{}\0{}", self.kind, self.account, self.session).as_bytes())
     }
 
     /// `dataclasses.asdict`, na ordem dos campos.

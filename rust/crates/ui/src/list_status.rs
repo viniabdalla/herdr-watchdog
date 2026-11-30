@@ -5,17 +5,24 @@
 //! ajuda), fora do Herdr (`HERDR_ENV` != 1, o Python recupera o contexto pela
 //! sessao do Codex), motor portatil (sem Left Undone, so existe no Python) e a
 //! escolha em terminal interativo (curses).
-use crate::{env::Env, Outcome};
+use crate::env::Env;
 use serde_json::{json, Value};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use watchdog_base::herdr::Herdr;
-use watchdog_base::pyjson::dumps;
+use watchdog_base::pyjson::{dumps, COMPACT, STATE};
 use watchdog_identidade::{
     discover, engine, pathx,
     select::{select, Selection},
     verify, Binding, Context, IdentityError,
 };
+
+pub enum Outcome {
+    /// Servido aqui: codigo de saida (stdout e stderr ja escritos).
+    Exit(i32),
+    /// Nao e (ainda) daqui: repassar ao Python, sem ter escrito nada.
+    Forward,
+}
 
 struct Args {
     command: String,
@@ -120,7 +127,7 @@ pub fn run(argv: &[String], env: &Env, out: &mut dyn Write, err: &mut dyn Write)
         if args.command == "list" {
             let sessions: Vec<Value> = candidates.iter().map(Binding::to_json).collect();
             let value = json!({"sessions": sessions, "unavailable": errors});
-            writeln!(out, "{}", dumps(&value, Some(2))).ok();
+            writeln!(out, "{}", dumps(&value, STATE)).ok();
             return Ok(Outcome::Exit(0));
         }
         let selected = select(&candidates, pane.as_deref(), session.as_deref(), env.raw("CODEX_THREAD_ID"))?;
@@ -151,13 +158,13 @@ pub fn run(argv: &[String], env: &Env, out: &mut dyn Write, err: &mut dyn Write)
                     open.extend(["--env".into(), format!("WATCHDOG_SESSION={s}")]);
                 }
                 let answer = herdr.call(&open).map_err(|e| IdentityError::Runtime(e.to_string()))?;
-                writeln!(out, "{}", dumps(&answer, None)).ok();
+                writeln!(out, "{}", dumps(&answer, COMPACT)).ok();
                 return Ok(Outcome::Exit(0));
             }
         };
         verify(&motor, &binding)?;
         let value = json!({"project": repo.display().to_string(), "binding": binding.to_json()});
-        writeln!(out, "{}", dumps(&value, Some(2))).ok();
+        writeln!(out, "{}", dumps(&value, STATE)).ok();
         Ok(Outcome::Exit(0))
     })();
     match result {

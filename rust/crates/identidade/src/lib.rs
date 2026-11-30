@@ -15,7 +15,6 @@ pub mod error;
 pub mod pathx;
 pub mod repository;
 pub mod select;
-pub mod sha256;
 pub mod sqlite;
 pub mod transcripts;
 

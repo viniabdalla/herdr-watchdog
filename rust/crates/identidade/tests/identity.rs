@@ -1,13 +1,13 @@
 //! Identidade (DRAWERS.md, ficha): "Nunca faz" e leitura limitada. Spec #49, Testing Decisions
 //! (linha 104): cada "nunca faz" vira teste; (linha 102) o comportamento ponta a ponta fica na suite de paridade.
 use serde_json::json;
+use watchdog_base::sha256::sha256_hex;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use watchdog_identidade::{
     engine::{Engine, ProcInfo},
     repository,
     select::{select, Selection},
-    sha256,
     transcripts::{evidence_tail, Reader},
     Binding, Context,
 };
@@ -211,7 +211,7 @@ fn evidence_tail_refs_issues_and_symlink_refusal() {
     assert_eq!(all.records.len(), 2);
     assert!(all.incomplete);
     // a primeira linha e "parcial-cortado\n" (16 bytes): o registro `{"a":1}` comeca no byte 16
-    assert_eq!(all.records[0].1, format!("byte:16:sha256:{}", sha256::hex(b"{\"a\":1}\n")));
+    assert_eq!(all.records[0].1, format!("byte:16:sha256:{}", sha256_hex(b"{\"a\":1}\n")));
     assert!(all.issues.iter().any(|i| i.starts_with("malformed record at byte:")));
     // corte: a linha parcial inicial some e o aviso aparece
     let cut = evidence_tail(&file, 30).unwrap();

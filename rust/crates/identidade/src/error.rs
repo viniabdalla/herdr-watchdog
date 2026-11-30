@@ -27,13 +27,7 @@ pub fn runtime(message: impl Into<String>) -> IdentityError {
     IdentityError::Runtime(message.into())
 }
 
-/// `OSError` como o Python escreve: `[Errno 2] No such file or directory: 'x'`.
+/// `OSError` como o Python escreve (a formatacao e a da Base).
 pub fn os_error(error: &std::io::Error, path: &str) -> IdentityError {
-    let text = error.to_string();
-    let reason = text.split(" (os error").next().unwrap_or(&text).to_string();
-    let reason = match error.kind() {
-        std::io::ErrorKind::NotFound => "No such file or directory".to_string(),
-        _ => reason,
-    };
-    IdentityError::Os(format!("[Errno {}] {}: '{}'", error.raw_os_error().unwrap_or(0), reason, path))
+    IdentityError::Os(watchdog_base::disk::os_error_message(error, Some(std::path::Path::new(path))))
 }

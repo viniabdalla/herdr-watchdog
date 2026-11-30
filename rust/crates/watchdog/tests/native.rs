@@ -56,7 +56,7 @@ fn status_without_a_matching_conversation_names_the_native_registry() {
 
 #[test]
 fn what_is_not_ported_is_still_forwarded() {
-    let (out, dir) = run(&["todo", "validate"], &[]);
+    let (out, dir) = run(&["kit", "listar"], &[]);
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("/nonexistent/watchdog"), "python3 was asked for the missing entry");
     // fora do Herdr o Python recupera o contexto: o binario encaminha

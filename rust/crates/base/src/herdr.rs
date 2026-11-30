@@ -149,7 +149,7 @@ pub fn request(socket: &Path, method: &str, params: Value) -> Result<Value, Herd
     let mut stream = UnixStream::connect(socket).map_err(fail)?;
     stream.set_read_timeout(Some(SOCKET_TIMEOUT)).map_err(fail)?;
     stream.set_write_timeout(Some(SOCKET_TIMEOUT)).map_err(fail)?;
-    let id = request_id();
+    let id = crate::disk::uuid4();
     let line = json!({"id": id, "method": method, "params": params}).to_string() + "\n";
     stream.write_all(line.as_bytes()).map_err(fail)?;
     let mut answer = String::new();
@@ -159,15 +159,4 @@ pub fn request(socket: &Path, method: &str, params: Value) -> Result<Value, Herd
     })?;
     let value: Value = serde_json::from_str(&answer).map_err(|e| HerdrError::Failed(e.to_string()))?;
     reply(value)
-}
-
-fn request_id() -> String {
-    let mut bytes = [0u8; 16];
-    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
-        let _ = std::io::Read::read_exact(&mut f, &mut bytes);
-    }
-    bytes[6] = bytes[6] & 0x0f | 0x40;
-    bytes[8] = bytes[8] & 0x3f | 0x80;
-    let h: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
 }
