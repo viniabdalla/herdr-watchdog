@@ -4,7 +4,7 @@ status: ativo
 area: pessoal
 prioridade: alta
 resumo: Painéis Herdr para tarefas de projetos, progresso das sessões e arquivos criados pela IA
-atualizado: 2026-11-27
+atualizado: 2026-11-29
 motivo:
 ---
 
@@ -203,6 +203,166 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Pronto para despacho pelo Tasks (treino do Watchdog).
   Aceite:
     Os critérios da issue #48.
+- [ ] T26 (#50) Rust skeleton: forwarding binary, Herdr double, parity suite, architecture test
+  ID: 57cb6f6f-fe1b-46c3-80c0-c61bb97459ea
+  Resumo:
+    Create the Cargo workspace with one crate per drawer (base, todo, identidade, entrega, despacho, curador, ui) plus the `watchdog` binary.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #50 (docs/issues/50-t26-esqueleto-rust-encaminha-python.md); architecture in DRAWERS.md
+  Execução:
+    Ready to dispatch from Tasks.
+  Aceite:
+    The criteria of issue #50.
+- [ ] T27 (#51) Serve `watchdog todo` from Rust (Base disk, TODO drawer)
+  ID: 91a29ac2-9f3a-47b4-8264-a8cbe89143bd
+  Resumo:
+    Port the TODO drawer and the disk part of the Base so `watchdog todo` (read, validate, migration preview, render and apply) is served by Rust.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #51 (docs/issues/51-t27-todo-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T26 (#50).
+  Aceite:
+    The criteria of issue #51.
+- [ ] T28 (#52) Serve `project-instructions` and `project-plan` from Rust
+  ID: fa1b416f-e29f-4db0-9ec2-6603106ed685
+  Resumo:
+    Move the managed-instructions preview/check/apply and the JSON plan reader into the TODO drawer in Rust, sharing the snapshot/hash rule of the TODO.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #52 (docs/issues/52-t28-project-instructions-plan-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T27 (#51).
+  Aceite:
+    The criteria of issue #52.
+- [ ] T29 (#53) Serve `watchdog list` and `status` from Rust (Base Herdr, Identity drawer)
+  ID: 7b4c4a89-dbb1-49a4-a1b7-fb8da19a577c
+  Resumo:
+    Port the Herdr part of the Base and the Identity drawer far enough to serve `watchdog list` and `watchdog status`: candidate conversations, the verified conversation (account, session, pane) proven from pane, terminal, harness and native session, using Left Undone's identity engine read-only.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #53 (docs/issues/53-t29-list-status-identidade-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T26 (#50).
+  Aceite:
+    The criteria of issue #53.
+- [ ] T30 (#54) Serve `watchdog aviso` from Rust, with the full pane delivery and lock interop
+  ID: 53ef05ec-a2e0-4abb-884c-6fe1790ba88a
+  Resumo:
+    Tracer bullet through Base, Entrega and Despacho.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #54 (docs/issues/54-t30-aviso-entrega-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T29 (#53).
+  Aceite:
+    The criteria of issue #54.
+- [ ] T31 (#55) Serve `watchdog pane` recovery commands from Rust
+  ID: 57ae6ce2-8bd1-4193-a026-7d0bc9ab4379
+  Resumo:
+    Serve `pane resume`, `watch`, `reconcile`, `queue-snapshot`, `resolve-queue` and `recover-notice` from Rust over the delivery records written by either implementation, so the leader can unstick a queue the same way as today.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #55 (docs/issues/55-t31-pane-recuperacao-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T30 (#54).
+  Aceite:
+    The criteria of issue #55.
+- [ ] T32 (#56) Serve `kit abrir`, `listar`, `checar` and `encerrar` from Rust
+  ID: c40da07f-8689-4938-9fa0-5cc5643da555
+  Resumo:
+    Port the executor side of the leader kit into the Despacho: create the worktree and branch from the integration branch, open the executor pane in the wave tab, deliver the contract (own pane and leader pane) through the Entrega, retain it under the run folder, and keep `.watchdog/executors.json` version 1 unchanged.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #56 (docs/issues/56-t32-kit-abrir-listar-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T30 (#54), T27 (#51).
+  Aceite:
+    The criteria of issue #56.
+- [ ] T33 (#57) Serve `kit fechar`, `perguntar`, `responder` and `desbloquear` from Rust
+  ID: d3b22aea-c7a1-48e7-9c84-50b37643582a
+  Resumo:
+    Port the rest of the kit: closing an issue only with an evidence comment and then updating the local copy, leader questions and answers, and the unblock request, with the same notices that Progress reads.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #57 (docs/issues/57-t33-kit-fechar-perguntar-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T32 (#56).
+  Aceite:
+    The criteria of issue #57.
+- [ ] T34 (#58) Serve `watchdog religar` from Rust (Identity proves, Despacho sends)
+  ID: 6d32f48b-8f91-41ee-8cc3-5a8c86d4d73e
+  Resumo:
+    Port the Religar end to end with the new split: Identity persists the request and returns the command text, the Despacho sends it through the Entrega, and Identity confirms only when the marker comes back.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #58 (docs/issues/58-t34-religar-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T30 (#54).
+  Aceite:
+    The criteria of issue #58.
+- [ ] T35 (#59) Serve `watchdog artifacts` from Rust (Curator drawer)
+  ID: b6f4b217-2ad1-41cc-84a5-26b62e6ce649
+  Resumo:
+    Port the artifact listing into the Curator: it receives the conversation already verified by Identity and returns the files created by successful tools in that conversation.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #59 (docs/issues/59-t35-artifacts-curador-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T29 (#53).
+  Aceite:
+    The criteria of issue #59.
+- [ ] T36 (#60) Serve the launcher, `layout N` and the picker from Rust
+  ID: d657c7ef-5b3a-4193-8b4b-1c37012da59f
+  Resumo:
+    Port `watchdog` with no arguments, `layout N`, `pick` and `panel` with a ratatui/crossterm picker and the four layout presets, reusing terminals instead of recreating them.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #60 (docs/issues/60-t36-lancador-layouts-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T29 (#53).
+  Aceite:
+    The criteria of issue #60.
+- [ ] T37 (#61) Serve the Progress panel from Rust
+  ID: 6a1c682f-9ff7-4628-a2d0-ccc99b7300fa
+  Resumo:
+    Port Progress: group bar, project bar and the AGENTES section with BLOQUEIO executors in red at the top and queued ones with a yellow dot, plus the Unblock button that asks the leader.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #61 (docs/issues/61-t37-progress-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T36 (#60), T32 (#56), T27 (#51).
+  Aceite:
+    The criteria of issue #61.
+- [ ] T38 (#62) Serve Tasks list, selection, preview and dispatch from Rust
+  ID: 52d3cb1f-c258-4353-a399-bfca5b267e1d
+  Resumo:
+    Port the first two Tasks screens: the task list with Space selection, and the send preview with the exact text and the leader pane for Despachar (p), Implementar aqui (h) and Verify Leader (v).
+  Origem: pedido-humano
+  Referência: spec #49 and issue #62 (docs/issues/62-t38-tasks-lista-previa-despacho-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T36 (#60), T30 (#54), T27 (#51).
+  Aceite:
+    The criteria of issue #62.
+- [ ] T39 (#63) Serve Tasks actions from Rust: curator suggestions, checkpoint, Matt skills, Religar
+  ID: b9b36be2-8ce7-4c44-a238-e3ac4e5d8b80
+  Resumo:
+    Port the third Tasks screen.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #63 (docs/issues/63-t39-tasks-acoes-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T38 (#62), T34 (#58).
+  Aceite:
+    The criteria of issue #63.
+- [ ] T40 (#64) Serve the Artifacts panel and the native plugin panel from Rust
+  ID: db656234-3098-4158-bb1a-7a9ef21eb9aa
+  Resumo:
+    Port the Artifacts panel and the native plugin pane entry (choose and persist the conversation link before opening the screen), and point `herdr-plugin.toml` actions and panels at the binary.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #64 (docs/issues/64-t40-artifacts-plugin-panel-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T35 (#59), T37 (#61), T38 (#62).
+  Aceite:
+    The criteria of issue #64.
+- [ ] T41 (#65) Build or download the binary per platform in the plugin and installer
+  ID: 7b48d3ba-a57b-4c8c-8aa4-06695e4de6d4
+  Resumo:
+    The plugin build compiles or downloads the `watchdog` binary for Linux, macOS and Windows, and the installer keeps offering Herdr, Yazi and herdr-pane-ids.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #65 (docs/issues/65-t41-build-plugin-instalador.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T40 (#64).
+  Aceite:
+    The criteria of issue #65.
 
 ## Bloqueado
 - [ ] [Verificação] Dar aceite ao modo Para um agente
