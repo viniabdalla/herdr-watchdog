@@ -20,7 +20,11 @@ from pathlib import Path
 
 
 def root():
-    return Path(os.environ['HERDR_DOUBLE_DIR'])
+    # The Religar runs Herdr with only the server it captured (HERDR_* of the process are dropped), so the
+    # double also finds its folder from the socket path, which lives inside it.
+    if 'HERDR_DOUBLE_DIR' in os.environ:
+        return Path(os.environ['HERDR_DOUBLE_DIR'])
+    return Path(os.environ['HERDR_SOCKET_PATH']).parent
 
 
 def load():
@@ -69,11 +73,56 @@ def screen(p, fmt):
     return (body + '\n' if body else '') + composer + '\n'
 
 
-def option(rest, name):
+def kit_verb(state, g, v, rest):
+    """What the leader kit (T32) needs: a new tab or split pane, an agent started in it, a contract prompted.
+
+    A new pane has no agent until `agent start`; `start_as` makes the double start another harness than
+    the one asked for (a launch that cannot be confirmed). Scripted failures win over everything."""
+    if state.get('fail', {}).get(g + ' ' + v):
+        return '', 1, state['fail'][g + ' ' + v]
+
+    def new_pane(workspace, tab_id=None):
+        n = state['next_pane'] = state.get('next_pane', 100) + 1
+        pane = dict(pane_id=workspace + ':p' + str(n), terminal_id='term-new-' + str(n), workspace_id=workspace,
+                    tab_id=tab_id or workspace + ':t' + str(n), agent=None, agent_status='idle', session='',
+                    draft='', screen='', cwd=None, submitted=[], pids=[], session_kind='id')
+        state['panes'].append(pane)
+        return pane
+
+    def option(name):
+        return rest[rest.index(name) + 1]
+    if (g, v) == ('tab', 'create'):
+        pane = new_pane(option('--workspace'))
+        pane['cwd'] = option('--cwd')
+        pane['tab_label'] = option('--label')
+        save(state)
+        return json.dumps({'result': {'tab': {'tab_id': pane['tab_id']}, 'root_pane': pane}}), 0, ''
+    if (g, v) == ('pane', 'split'):
+        anchor = pane_of(state, rest[0])
+        pane = new_pane(anchor['workspace_id'], anchor['tab_id'])
+        pane['cwd'] = option('--cwd')
+        save(state)
+        return json.dumps({'result': {'pane': pane}}), 0, ''
+    if (g, v) == ('agent', 'start'):
+        pane = pane_of(state, option('--pane'))
+        pane['agent'] = state.get('start_as') or option('--kind')
+        pane['session'] = 'native-' + pane['pane_id']
+        pane['agent_session'] = dict(kind='id', value=pane['session'])  # what `pane get` reports for a started agent
+        pane['started'] = rest[rest.index('--') + 1:]
+        save(state)
+        return json.dumps({'result': {}}), 0, ''
+    pane = pane_of(state, rest[0])  # agent prompt PANE TEXT --wait ...
+    pane.setdefault('prompts', []).append(rest[1])
+    pane['agent_status'] = 'working'
+    save(state)
+    return json.dumps({'result': {'status': 'working'}}), 0, ''
+
+
+def layout_layout_option(rest, name):
     return rest[rest.index(name) + 1] if name in rest else None
 
 
-def new_pane(state, tab_id, workspace_id, cwd):
+def layout_layout_new_pane(state, tab_id, workspace_id, cwd):
     state['next'] = state.get('next', 100) + 1
     n = state['next']
     pane = dict(pane_id='%s:n%d' % (workspace_id, n), terminal_id='term-n%d' % n, workspace_id=workspace_id,
@@ -89,17 +138,17 @@ def layout_call(state, g, v, rest):
     if (g, v) == ('tab', 'create'):
         state['next'] = state.get('next', 100) + 1
         tab = 't-new%d' % state['next']
-        return {'tab': {'tab_id': tab}, 'root_pane': new_pane(state, tab, option(rest, '--workspace'), option(rest, '--cwd'))}
+        return {'tab': {'tab_id': tab}, 'root_pane': layout_new_pane(state, tab, layout_option(rest, '--workspace'), layout_option(rest, '--cwd'))}
     if (g, v) == ('pane', 'split'):
         target = pane_of(state, rest[0])
-        return {'pane': new_pane(state, target['tab_id'], target['workspace_id'], option(rest, '--cwd'))}
+        return {'pane': layout_new_pane(state, target['tab_id'], target['workspace_id'], layout_option(rest, '--cwd'))}
     if (g, v) == ('pane', 'move'):
         pane = pane_of(state, rest[0])
         if '--new-tab' in rest:
             state['next'] = state.get('next', 100) + 1
             tab = 't-new%d' % state['next']
         else:
-            tab = option(rest, '--tab')
+            tab = layout_option(rest, '--tab')
         changed = pane['tab_id'] != tab
         pane['tab_id'] = tab
         return {'move_result': {'changed': changed, 'pane': dict(pane)}}
@@ -132,6 +181,8 @@ def cli(args):
             return json.dumps({'result': {'process_info': {'shell_pid': 1, 'foreground_processes': foreground}}}), 0, ''
         if (g, v) == ('plugin', 'pane'):  # `plugin pane open ...`
             return json.dumps({'result': {'pane_id': 'w1:picker', 'entrypoint': 'picker', 'focused': True}}), 0, ''
+        if (g, v) in (('tab', 'create'), ('pane', 'split'), ('agent', 'start'), ('agent', 'prompt')):
+            return kit_verb(state, g, v, rest)
         if (g, v) == ('pane', 'get'):
             return json.dumps({'result': {'pane': pane_of(state, rest[0])}}), 0, ''
         if (g, v) == ('agent', 'get'):
@@ -158,9 +209,17 @@ def cli(args):
                 p['draft'] = ''
             save(state)
             return json.dumps({'result': {}}), 0, ''
+        if (g, v) == ('pane', 'report-agent-session'):
+            # Like Herdr: the pane now announces this native session (unless a test says the report is ignored).
+            if not state.get('ignore_session_report'):
+                p = pane_of(state, rest[0])
+                p['session'] = rest[rest.index('--agent-session-id') + 1]
+                p['session_kind'] = 'id'
+                save(state)
+            return json.dumps({'result': {}}), 0, ''
         if state.get('fail', {}).get(g + ' ' + v):
             return '', 1, state['fail'][g + ' ' + v]
-        layout = layout_call(state, g, v, rest)  # T36: split / move / tab / rename / run, used by the launcher
+        layout = layout_call(state, g, v, rest)  # T36: move / rename / run, used by the launcher
         if layout is not None:
             save(state)
             return json.dumps({'result': layout}), 0, ''

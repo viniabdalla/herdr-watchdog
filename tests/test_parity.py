@@ -23,7 +23,7 @@ import threading
 import time
 import unittest
 
-from support.fake_agents import FAKE_LEFT_UNDONE, FakeAgent
+from support.fake_agents import FAKE_LEFT_UNDONE, FAKE_PSUTIL, FakeAgent
 from support.herdr_double import HerdrDouble
 from test_todo_format import TEXT as STABLE_IDS
 from test_todo_migrate import LEGACY
@@ -1328,6 +1328,851 @@ class AvisoParityTests(unittest.TestCase):
         self.assertEqual(again.stdout.split(), ['free'], again.stderr)
 
 
+BEGIN_RELINK = """
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from watchdog_app import bindings, relink
+from watchdog_app.store import Store
+repo, pane = Path(sys.argv[1]).resolve(), sys.argv[2]
+found = bindings.discover(repo)
+old = next((b for b in found[0] if b.pane == pane), None)
+if old is None:
+    raise SystemExit("no candidate: %r" % (found,))
+store = Store()
+store.save(old, store.load(old, repo))
+session = SimpleNamespace(binding=old, file=store.root / (old.key + '.json'), repo=repo, runtime=bindings.engine())
+print(relink.begin(session, old))
+"""
+TIME = re.compile(r'\b1\d{9}\.\d+\b')
+NANOS = re.compile(r'\b\d{19}\b')
+
+
+class ReligarParityTests(unittest.TestCase):
+    """`watchdog religar <ref>` (T34; spec #49 story 27): same outcome, files and Herdr calls as the Python.
+
+    The request is opened by the Python (`relink.begin`), which is the Identity side of the split;
+    the marker comes back from the pane and the transcript. Each case runs the reference and the
+    subject, each in its own sandbox with its own fake Codex process, and compares everything.
+    """
+    OLD = '0aaaaaaa-0000-4000-8000-000000000001'
+    NEW = '12345678-1234-4234-8234-123456789abc'
+    PANE = 'wR:x1'
+
+    def build(self, *, history_marker=True, screen_marker=True, stuck=False, other_pane_with_marker=False, starter=None,
+              transcript_lines=()):
+        box = Sandbox()
+        self.addCleanup(box.close)
+        box.herdr.state['panes'] = []
+        box.herdr._write()
+        agent = box.agent('codex', self.PANE, self.OLD)
+        env = dict(box.env, PYTHONPATH=os.pathsep.join([str(ROOT), str(FAKE_PSUTIL)]))
+        (agent.account / 'skills/religar').mkdir(parents=True)
+        (agent.account / 'skills/religar/SKILL.md').write_text('religar')
+        if starter:  # the Rust side opens the request (Despacho `start`, which asks the Identity for it)
+            begun = subprocess.run([starter, str(box.repo), self.PANE], env=box.env, cwd=ROOT, capture_output=True,
+                                   text=True, timeout=60)
+        else:
+            begun = subprocess.run([sys.executable, '-c', BEGIN_RELINK, str(box.repo), self.PANE], env=env, cwd=ROOT,
+                                   capture_output=True, text=True, timeout=60)
+        self.assertEqual(begun.returncode, 0, begun.stderr)
+        ref = begun.stdout.strip()
+        history = agent.account / 'sessions/2026/11/30' / ('rollout-2026-11-30T10-00-00-' + self.NEW + '.jsonl')
+        history.parent.mkdir(parents=True, exist_ok=True)
+        from datetime import datetime, timezone
+        rows = [{'type': 'session_meta', 'payload': {'id': self.NEW, 'cwd': str(box.repo)}},
+                {'type': 'response_item', 'timestamp': datetime.now(timezone.utc).isoformat(),
+                 'payload': {'type': 'message', 'role': 'assistant', 'phase': 'commentary',
+                             'content': [{'type': 'output_text',
+                                          'text': 'LU-' + ref if history_marker else 'sem marcador'}]}}]
+        history.write_text(''.join(json.dumps(r) + '\n' for r in rows) + ''.join(l + '\n' for l in transcript_lines))
+        if screen_marker:
+            box.herdr.set_screen(self.PANE, 'LU-' + ref)
+        if other_pane_with_marker:
+            box.herdr.add_pane('wR:x2', terminal_id='T-x2', agent='codex', session='other', screen='LU-' + ref)
+        if stuck:
+            box.herdr.ignore_session_report()
+        box.herdr.clear_calls()
+        box.env.update(PYTHONPATH=env['PYTHONPATH'], CODEX_THREAD_ID=self.NEW)
+        return box, agent, ref
+
+    def normalized(self, box, agent, p, ref):
+        started = (Path('/proc') / str(agent.pid) / 'stat').read_text().split(') ', 1)[1].split()[19]
+
+        def clean(text):
+            text = box.norm(text).replace(ref, '<REF>')
+            text = re.sub(r'\b%d\b' % agent.pid, '999999', text)
+            text = text.replace('"started": "%s"' % started, '"started": "<STARTED>"')
+            text = TIME.sub('0.0', NANOS.sub('0', text))
+            return RANDOM.sub('<RANDOM>', text)
+        files = sorted((clean(name), clean(content)) for name, content in box.files().items())
+        calls = [clean(json.dumps(c['args'])) for c in box.herdr.calls() if c['via'] == 'cli']
+        return dict(stdout=clean(p.stdout), stderr=clean(p.stderr), code=p.returncode, files=files, calls=calls)
+
+    def both(self, args=None, **options):
+        seen = []
+        for binary in (REFERENCE, SUBJECT):
+            box, agent, ref = self.build(**options)
+            if binary != REFERENCE:
+                box.env['WATCHDOG_PY_ENTRY'] = '/nonexistent'  # served by the binary itself, never forwarded
+            argv = [a.replace('<REF>', ref) for a in (args or ['religar', '<REF>'])]
+            p = box.run(binary, argv, cwd=ROOT)
+            seen.append((self.normalized(box, agent, p, ref), box, ref))
+            agent.close()  # the next sandbox reuses the pane id; two live processes would be ambiguous
+        (reference, _, _), (subject, box, ref) = seen
+        self.assertEqual(subject, reference)
+        return subject
+
+    @staticmethod
+    def verbs(seen):
+        return [' '.join(json.loads(c)[:2]) for c in seen['calls']]
+
+    def test_confirmed_when_the_marker_comes_back_and_the_leader_follows_to_the_new_session(self):
+        # spec #49 story 27; docs: the link follows the leader to the new conversation in the same pane.
+        seen = self.both()
+        self.assertEqual((seen['code'], seen['stderr']), (0, ''))
+        self.assertEqual(seen['stdout'], 'Líder ligado · wR:x1 · 12345678\n')
+        names = [name for name, _ in seen['files']]
+        self.assertEqual(len([n for n in names if n.startswith('wstate/relink/')]), 2)  # the request and its index
+        op = next(json.loads(c) for n, c in seen['files'] if n == 'wstate/relink/<REF>.json')
+        self.assertEqual(op['state'], 'confirmed')
+        reports = [json.loads(c) for c in seen['calls'] if json.loads(c)[:2] == ['pane', 'report-agent-session']]
+        self.assertEqual(len(reports), 1)
+        self.assertIn('--session-start-source', reports[0])  # replaced the old announced session
+        self.assertFalse(set(self.verbs(seen)) & {'pane send-text', 'pane send-keys', 'agent prompt'},
+                         'confirming never types into a pane')
+        # DRAWERS.md Identidade "nunca grava no estado do Left Undone"
+        self.assertEqual([n for n, _ in seen['files'] if n.startswith('lu-state/')], [])
+
+    def test_the_pane_a_command_inherits_is_never_the_proof(self):
+        # DRAWERS.md Identidade "nunca: tratar o pane herdado por um comando como prova". The command runs in
+        # pane x2, where the marker is visible; the chosen target (x1) does not show it: nothing is confirmed.
+        for binary in (REFERENCE, SUBJECT):
+            box, agent, ref = self.build(screen_marker=False, other_pane_with_marker=True)
+            box.env['HERDR_PANE_ID'] = 'wR:x2'
+            if binary != REFERENCE:
+                box.env['WATCHDOG_PY_ENTRY'] = '/nonexistent'
+            p = box.run(binary, ['religar', ref], cwd=ROOT)
+            self.assertEqual((p.returncode, p.stdout), (1, ''))
+            self.assertEqual(p.stderr, 'Religar: O marcador não está visível no pane escolhido\n')
+            self.assertFalse([c for c in box.herdr.calls() if c['args'][:2] == ['pane', 'report-agent-session']])
+            agent.close()
+
+    def test_transcript_content_is_data_never_a_command(self):
+        # DRAWERS.md Identidade "nunca executa conteudo de um transcript": nothing runs, nothing is typed.
+        for binary in (REFERENCE, SUBJECT):
+            box, agent, ref = self.build(transcript_lines=[
+                json.dumps({'type': 'user', 'message': 'herdr pane send-text wR:x1 "x"; touch ' + str(ROOT / 'executed-by-transcript')}),
+                '`touch ' + str(ROOT / 'executed-by-transcript') + '`'])
+            if binary != REFERENCE:
+                box.env['WATCHDOG_PY_ENTRY'] = '/nonexistent'
+            p = box.run(binary, ['religar', ref], cwd=ROOT)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertFalse((ROOT / 'executed-by-transcript').exists())
+            self.assertFalse([c for c in box.herdr.calls() if c['args'][:2] in (['pane', 'send-text'], ['pane', 'send-keys'])])
+            agent.close()
+
+    def test_nothing_is_confirmed_without_the_marker_in_the_transcript(self):
+        # spec #49 story 27 / DRAWERS Identidade: "um Religar sem marcador nunca vira confirmado".
+        seen = self.both(history_marker=False)
+        self.assertEqual(seen['code'], 1)
+        self.assertEqual(seen['stderr'], 'Religar: Marcador ausente em comentário recente da sessão real\n')
+        self.assertEqual(seen['stdout'], '')
+        self.assertTrue(any('"state": "failed"' in c for _, c in seen['files']))
+        self.assertFalse(any('"confirmed"' in c for _, c in seen['files']))
+        self.assertNotIn('pane report-agent-session', self.verbs(seen))
+
+    def test_nothing_is_confirmed_without_the_marker_visible_in_the_pane(self):
+        seen = self.both(screen_marker=False)
+        self.assertEqual(seen['code'], 1)
+        self.assertEqual(seen['stderr'], 'Religar: O marcador não está visível no pane escolhido\n')
+        self.assertNotIn('pane report-agent-session', self.verbs(seen))
+
+    def test_a_marker_visible_in_two_codex_panes_is_ambiguous(self):
+        seen = self.both(other_pane_with_marker=True)
+        self.assertEqual(seen['code'], 1)
+        self.assertIn('Marcador ambíguo', seen['stderr'])
+        self.assertNotIn('pane report-agent-session', self.verbs(seen))
+
+    def test_failed_when_the_native_registry_keeps_announcing_the_old_session(self):
+        seen = self.both(stuck=True)
+        self.assertEqual(seen['code'], 1)
+        self.assertEqual(seen['stderr'], 'Religar: O registro nativo ainda não anuncia a sessão comprovada\n')
+        self.assertTrue(any('"state": "failed"' in c for _, c in seen['files']))
+        self.assertFalse(any('ownership' in c for n, c in seen['files'] if n.startswith('state/')))
+
+    def test_cancelled_and_repeated_commands(self):
+        # A cancelled attempt rejects the late proof; a confirmed one answers again without touching anything.
+        seen = []
+        for binary in (REFERENCE, SUBJECT):
+            box, agent, ref = self.build()
+            if binary != REFERENCE:
+                box.env['WATCHDOG_PY_ENTRY'] = '/nonexistent'
+            cancel = subprocess.run([sys.executable, '-c', 'import sys\nfrom watchdog_app import relink\nrelink.cancel(sys.argv[1])', ref],
+                                    env=box.env, cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(cancel.returncode, 0, cancel.stderr)
+            box.herdr.clear_calls()
+            seen.append(self.normalized(box, agent, box.run(binary, ['religar', ref], cwd=ROOT), ref))
+            agent.close()
+        self.assertEqual(seen[1], seen[0])
+        self.assertEqual((seen[1]['code'], seen[1]['stderr']), (1, 'Religar: Tentativa de Religar encerrada ou substituída\n'))
+        self.assertEqual(seen[1]['calls'], [])
+
+    def test_a_confirmed_religar_answers_again_without_new_calls(self):
+        for binary in (REFERENCE, SUBJECT):
+            box, agent, ref = self.build()
+            if binary != REFERENCE:
+                box.env['WATCHDOG_PY_ENTRY'] = '/nonexistent'
+            first = box.run(binary, ['religar', ref], cwd=ROOT)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            before = (box.files(), len(box.herdr.calls()))
+            again = box.run(binary, ['religar', ref], cwd=ROOT)
+            self.assertEqual((again.returncode, again.stdout), (0, first.stdout))
+            self.assertEqual((box.files(), len(box.herdr.calls())), before)
+            agent.close()
+
+    def test_invalid_and_unknown_references_are_refused(self):
+        seen = self.both(['religar', 'not-a-reference'])
+        self.assertEqual((seen['code'], seen['stderr']), (1, 'Religar: Referência de Religar inválida\n'))
+        self.assertEqual(seen['calls'], [])
+        seen = self.both(['religar', 'f' * 32])
+        self.assertEqual(seen['code'], 1)
+        self.assertEqual(seen['stderr'], "Religar: [Errno 2] No such file or directory: '<SANDBOX>/wstate/relink/<RANDOM>.json'\n")
+        self.assertEqual(seen['calls'], [])
+
+    def test_a_religar_started_by_rust_is_confirmed_by_python_and_the_reverse_is_the_default_case(self):
+        # issue #58: "A Religar started by Python can be confirmed by Rust, and the reverse". Every other case
+        # here is the first direction (Python begins, SUBJECT confirms); this one is Rust begins, Python confirms.
+        helper = Path(SUBJECT).parent / 'examples' / 'relink_begin'
+        if SUBJECT == REFERENCE or not helper.exists():
+            self.skipTest('needs the Rust binary and its examples (cargo test builds them)')
+        box, agent, ref = self.build(starter=str(helper))
+        record = json.loads((box.root / 'wstate/relink' / (ref + '.json')).read_text())
+        self.assertEqual(record['state'], 'pending')
+        self.assertEqual(json.loads((box.root / 'wstate/relink-deliveries' / (ref + '.json')).read_text())['state'], 'waiting')
+        self.assertEqual([c['args'][:2] for c in box.herdr.calls() if c['args'][:2] in (['pane', 'send-text'], ['pane', 'send-keys'])], [])
+        p = box.run(REFERENCE, ['religar', ref], cwd=ROOT)
+        self.assertEqual((p.returncode, p.stderr, p.stdout), (0, '', 'Líder ligado · wR:x1 · 12345678\n'))
+        confirmed = json.loads((box.root / 'wstate/relink' / (ref + '.json')).read_text())
+        self.assertEqual(confirmed['state'], 'confirmed')
+        agent.close()  # the next sandbox reuses the pane id
+        # the record the Rust side wrote has the same fields, in the same order, as the one the Python writes
+        other, other_agent, other_ref = self.build()
+        python_record = json.loads((other.root / 'wstate/relink' / (other_ref + '.json')).read_text())
+        self.assertEqual(list(record), list(python_record))
+        self.assertEqual(list(record['candidate']), list(python_record['candidate']))
+        self.assertEqual(list(record['sources']), list(python_record['sources']))
+
+    def test_arguments_the_binary_does_not_parse_go_to_argparse(self):
+        box, agent, ref = self.build()
+        for args in (['religar'], ['religar', '--help'], ['religar', 'a', 'b'], ['religar', '--bogus']):
+            seen = []
+            for binary in (REFERENCE, SUBJECT):
+                p = box.run(binary, args, cwd=ROOT)
+                seen.append((p.stdout, p.stderr, p.returncode))
+            self.assertEqual(seen[1], seen[0], args)
+
+
+class ArtifactsParityTests(unittest.TestCase):
+    """`watchdog artifacts` (T35): the Curador lists files created by successful tools of the verified conversation.
+
+    Spec #49 line 57 (story 11: Artifacts keeps listing files created by successful tools of the linked
+    conversation) and line 95 (Curador: `artifacts` receives the conversation verified by the Identidade and
+    returns the list). Each case runs the Python reference and the subject in the SAME sandbox.
+    """
+
+    def box(self, lines=(), **options):
+        box = Sandbox(**options)
+        box.herdr.state['panes'] = []
+        box.herdr._write()
+        self.addCleanup(box.close)
+        box.codex = box.agent('codex', 'wT35:x1', 'x3535353-cccc', transcript_lines=list(lines))
+        return box
+
+    @staticmethod
+    def patch(call_id, text, ok=True):
+        return [json.dumps({'type': 'response_item', 'payload': {'type': 'custom_tool_call', 'name': 'apply_patch',
+                                                                 'call_id': call_id, 'input': text}}),
+                json.dumps({'type': 'response_item', 'payload': {'type': 'custom_tool_call_output', 'call_id': call_id,
+                                                                 'output': 'Success. Updated the following files:\n' if ok
+                                                                 else 'Failed to apply patch'}})]
+
+    def binding_file(self, box, **changes):
+        out = box.run(REFERENCE, ['status', '--repo', '{repo}', '--pane', 'wT35:x1'])
+        data = {'version': 1, 'repo': str(box.repo.resolve()), 'binding': json.loads(out.stdout)['binding']}
+        data.update(changes)
+        file = box.root / 'wstate' / 'panel.json'
+        file.parent.mkdir(exist_ok=True)
+        file.write_text(json.dumps(data))
+        return file
+
+    def both(self, box, args=None, file=None):
+        file = file or self.binding_file(box)
+        args = ['artifacts', '--repo', '{repo}', '--binding-file', str(file)] if args is None else args
+        seen = []
+        for binary in (REFERENCE, SUBJECT):
+            box.herdr.clear_calls()
+            seen.append(box.observe(box.run(binary, args)))
+        reference, subject = seen
+        self.assertEqual(subject, reference)
+        return subject
+
+    def test_lists_files_of_successful_patches_with_digest_and_evidence(self):
+        box = self.box(self.patch('c1', '*** Begin Patch\n*** Add File: a.txt\n+hello\n*** End Patch'))
+        (box.repo / 'a.txt').write_text('hello\n')
+        seen = self.both(box)
+        data = json.loads(seen['stdout'])
+        self.assertEqual(seen['code'], 0)
+        entry = data['artifacts'][0]
+        self.assertEqual((entry['path'], entry['state'], entry['summary']), ('a.txt', 'present', 'add file · present'))
+        self.assertEqual(entry['digest'], hashlib.sha256(b'hello\n').hexdigest())
+        self.assertEqual(entry['provenance'], 'successful-tool-path; current-bytes-unproven')
+        self.assertTrue(all(r.startswith('byte:') for r in entry['evidence']))
+
+    def test_the_binary_serves_it_without_python(self):
+        # With Python made unavailable, a Rust binary still answers (T35: served from Rust, not forwarded).
+        if SUBJECT == REFERENCE:
+            self.skipTest('needs the Rust binary')
+        box = self.box(self.patch('c1', '*** Add File: a.txt'))
+        (box.repo / 'a.txt').write_text('a')
+        file = self.binding_file(box)
+        args = ['artifacts', '--repo', '{repo}', '--binding-file', str(file)]
+        expected = box.run(REFERENCE, args)
+        box.env['WATCHDOG_PYTHON'] = '/bin/false'
+        got = box.run(SUBJECT, args)
+        self.assertEqual((got.returncode, got.stdout, got.stderr), (0, expected.stdout, ''))
+        self.assertIn('a.txt', got.stdout)
+
+    def test_a_file_touched_by_a_failed_tool_is_not_listed(self):
+        # T35 acceptance; DRAWERS.md Curador "nunca atribui arquivo a ferramenta que falhou".
+        box = self.box(self.patch('c1', '*** Add File: failed.txt', ok=False) + self.patch('c2', '*** Add File: ok.txt'))
+        (box.repo / 'failed.txt').write_text('x')
+        (box.repo / 'ok.txt').write_text('y')
+        seen = self.both(box)
+        self.assertEqual([a['path'] for a in json.loads(seen['stdout'])['artifacts']], ['ok.txt'])
+
+    def test_paths_outside_the_project_symlinks_and_git_only_changes_are_not_attributed(self):
+        box = self.box()
+        (box.repo / 'real').write_text('a')
+        (box.repo / 'link').symlink_to('/etc/passwd')
+        (box.repo / 'human').write_text('edited by a person')
+        text = '\n'.join(['*** Add File: ../out', '*** Add File: link', '*** Add File: ' + str(box.root / 'elsewhere'),
+                          '*** Add File: sub/../x', '*** Add File: real'])
+        box.codex.history.write_text(box.codex.history.read_text() + '\n'.join(self.patch('c1', text)) + '\n')
+        seen = self.both(box)
+        self.assertEqual([a['path'] for a in json.loads(seen['stdout'])['artifacts']], ['real'])
+
+    def test_rename_delete_missing_and_directory_states(self):
+        box = self.box(self.patch('c1', '*** Update File: old\n*** Move to: new\n*** Delete File: gone\n*** Add File: dir\n'
+                                  '*** Add File: ./dot//slash.txt\n*** Add File: /' + 'x' * 1))
+        (box.repo / 'new').write_text('renamed')
+        (box.repo / 'dir').mkdir()
+        (box.repo / 'dot').mkdir()
+        (box.repo / 'dot' / 'slash.txt').write_text('s')
+        data = json.loads(self.both(box)['stdout'])
+        states = {a['path']: a['state'] for a in data['artifacts']}
+        self.assertEqual(states, {'old': 'missing', 'new': 'present', 'gone': 'missing', 'dir': 'unavailable',
+                                  'dot/slash.txt': 'present'})
+
+    def test_exact_exec_wrapper_is_attributed_and_arbitrary_javascript_is_not(self):
+        code = 'text(await tools.apply_patch(' + json.dumps('*** Add File: wrapped.txt') + '));'
+        def rows(source):
+            return [json.dumps({'type': 'response_item', 'payload': {'type': 'custom_tool_call', 'name': 'exec', 'call_id': 'e', 'input': source}}),
+                    json.dumps({'type': 'response_item', 'payload': {'type': 'custom_tool_call_output', 'call_id': 'e', 'output': 'Script completed\nOutput:\n{}'}})]
+        box = self.box(rows(code) + rows(code.replace('wrapped', 'other') + 'text("fabricated success");'))
+        (box.repo / 'wrapped.txt').write_text('w')
+        self.assertEqual([a['path'] for a in json.loads(self.both(box)['stdout'])['artifacts']], ['wrapped.txt'])
+
+    def test_claude_style_write_and_function_call_tools(self):
+        call = {'type': 'response_item', 'payload': {'type': 'function_call', 'name': 'Write', 'call_id': 'w',
+                                                    'arguments': json.dumps({'file_path': 'doc.md'})}}
+        out = {'type': 'response_item', 'payload': {'type': 'function_call_output', 'call_id': 'w', 'output': 'File created successfully'}}
+        bad = {'type': 'response_item', 'payload': {'type': 'function_call', 'name': 'Edit', 'call_id': 'b',
+                                                   'arguments': json.dumps({'file_path': 'bad.md'})}}
+        bad_out = {'type': 'response_item', 'payload': {'type': 'function_call_output', 'call_id': 'b', 'output': 'Error: file not found'}}
+        box = self.box([json.dumps(r) for r in (call, out, bad, bad_out)])
+        (box.repo / 'doc.md').write_text('d')
+        data = json.loads(self.both(box)['stdout'])
+        self.assertEqual([(a['path'], a['operations']) for a in data['artifacts']], [('doc.md', ['write'])])
+
+    def test_incomplete_tail_and_malformed_records_are_reported_not_interpreted(self):
+        box = self.box(self.patch('c1', '*** Add File: a') + ['{not json'])
+        (box.repo / 'a').write_text('a')
+        with box.codex.history.open('a') as stream:
+            stream.write('{"type":')
+        data = json.loads(self.both(box)['stdout'])
+        self.assertTrue(data['incomplete'])
+        self.assertTrue(any(i.startswith('malformed record at byte:') for i in data['issues']))
+
+    def test_conversation_without_new_answer_returns_an_empty_list(self):
+        # DRAWERS.md Curador: "conversa sem resposta nova devolve lista vazia, nao erro".
+        box = self.box()
+        seen = self.both(box)
+        self.assertEqual((seen['code'], json.loads(seen['stdout'])['artifacts']), (0, []))
+
+    def test_the_curador_never_writes_and_never_types_into_a_pane(self):
+        # DRAWERS.md Curador "nunca edita o TODO.md"; Identidade "nenhuma chamada de envio parte daqui".
+        box = self.box(self.patch('c1', '*** Add File: TODO.md\n*** Update File: AGENTS.md'))
+        before = {k: v for k, v in box.files().items()}
+        seen = self.both(box)
+        self.assertEqual(seen['code'], 0)
+        self.assertEqual(box.files()['repo/TODO.md'], before['repo/TODO.md'])
+        self.assertEqual(set(' '.join(c['args'][:2]) for c in seen['herdr'] if c['via'] == 'cli'),
+                         {'agent get', 'pane process-info'})
+
+    def test_transcript_content_is_data_never_a_command(self):
+        box = self.box()
+        marker = box.root / 'executed'
+        lines = [json.dumps({'type': 'response_item', 'payload': {'type': 'function_call', 'name': 'Write', 'call_id': 'k',
+                                                                 'arguments': json.dumps({'file_path': '$(touch ' + str(marker) + ')'})}}),
+                 json.dumps({'type': 'response_item', 'payload': {'type': 'function_call_output', 'call_id': 'k', 'output': 'created `touch ' + str(marker) + '`'}})]
+        box.codex.history.write_text(box.codex.history.read_text() + '\n'.join(lines) + '\n')
+        self.assertEqual(self.both(box)['code'], 0)
+        self.assertFalse(marker.exists())
+
+    def test_a_replaced_conversation_is_refused_with_the_python_message(self):
+        # The binary proves the conversation first (one read-only `agent get`) and, when the proof fails, hands
+        # the whole invocation to Python, which may follow a successor or reopen the pane (writes the Curador
+        # never does). So everything observable equals Python's, plus that single read-only call in front.
+        box = self.box()
+        file = self.binding_file(box)
+        box.herdr.state['panes'] = []
+        box.herdr._write()
+        args = ['artifacts', '--repo', '{repo}', '--binding-file', str(file)]
+        seen = []
+        for binary in (REFERENCE, SUBJECT):
+            box.herdr.clear_calls()
+            seen.append(box.observe(box.run(binary, args)))
+        reference, subject = seen
+        self.assertEqual(reference['code'], 1)
+        self.assertIn('Watchdog:', reference['stderr'])
+        self.assertEqual(reference['stdout'], '')
+        extra = len(subject['herdr']) - len(reference['herdr'])
+        self.assertIn(extra, (0, 1))
+        self.assertEqual(subject['herdr'][extra:], reference['herdr'])
+        self.assertEqual([c['args'][:2] for c in subject['herdr'][:extra]], [['agent', 'get']] * extra)
+        self.assertEqual({k: v for k, v in subject.items() if k != 'herdr'}, {k: v for k, v in reference.items() if k != 'herdr'})
+
+    def test_binding_files_the_binary_does_not_serve_go_to_python(self):
+        box = self.box()
+        data = json.loads(self.binding_file(box).read_text())
+        for name, changes in (('released', {'ownership': 'released', 'successor_binding_file': str(box.root / 'none.json')}),
+                              ('transferring', {'ownership': 'transferring'}),
+                              ('other-repo', {'repo': str(box.root / 'other')})):
+            with self.subTest(name):
+                self.assertNotEqual(self.both(box, file=self.binding_file(box, **changes))['code'], 0)
+        missing = box.root / 'wstate' / 'missing.json'
+        self.assertEqual(self.both(box, file=missing)['code'], 1)
+        broken = box.root / 'wstate' / 'broken.json'
+        broken.write_text('{')
+        self.assertEqual(self.both(box, file=broken)['code'], 1)
+
+    def test_argument_forms_the_binary_does_not_parse_go_to_argparse(self):
+        box = self.box()
+        file = self.binding_file(box)
+        for args in (['artifacts'], ['artifacts', '--repo', '{repo}'], ['artifacts', '--help'],
+                     ['artifacts', '--repo={repo}', '--binding-file=' + str(file)],
+                     ['artifacts', '--rep', '{repo}', '--binding-file', str(file)],
+                     ['artifacts', '--repo', '{repo}', '--binding-file', str(file), 'extra']):
+            with self.subTest(args=args):
+                self.both(box, args=args)
+
+    def test_without_left_undone_the_binary_forwards(self):
+        box = Sandbox(left_undone=False)
+        self.addCleanup(box.close)
+        file = box.root / 'wstate' / 'panel.json'
+        file.parent.mkdir(exist_ok=True)
+        file.write_text('{}')
+        self.both(box, file=file)
+
+
+# -- `watchdog kit abrir|listar|checar|encerrar` (T32) ------------------------------------------------------------
+GIT_WRAPPER = (
+    '#!/usr/bin/env python3\nimport json, os, sys\n'
+    'with open(os.path.join(os.environ["KIT_DOUBLE_DIR"], "git-calls.jsonl"), "a") as f:\n'
+    '    f.write(json.dumps(sys.argv[1:]) + "\\n")\n'
+    'os.execv(os.environ["KIT_REAL_GIT"], ["git"] + sys.argv[1:])\n')
+NOTIFY_DOUBLE = (
+    '#!/usr/bin/env python3\nimport json, os, sys\n'
+    'with open(os.path.join(os.environ["KIT_DOUBLE_DIR"], "notify-calls.jsonl"), "a") as f:\n'
+    '    f.write(json.dumps(sys.argv[1:]) + "\\n")\n'
+    'raise SystemExit(int(os.environ.get("KIT_NOTIFY_EXIT", "0")))\n')
+GIT_ENV = dict(GIT_AUTHOR_NAME='Test', GIT_AUTHOR_EMAIL='test@example.invalid', GIT_COMMITTER_NAME='Test',
+               GIT_COMMITTER_EMAIL='test@example.invalid', GIT_AUTHOR_DATE='2026-01-01T00:00:00Z',
+               GIT_COMMITTER_DATE='2026-01-01T00:00:00Z', GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1')
+DISPATCH_SECTION = ('## Dispatch\n\nBranch de integração: `integration`\nModelo dos executores: `gpt-6.1-sol`\n'
+                    'Esforço dos executores: médio\nPermissões dos executores: full access\n'
+                    'Testes obrigatórios: `python3 -m unittest`\n')
+GROUP_TODO = '## Next\n- [x] T1 (#2) — Work\n- [ ] T2 (#3) — Human — Blocked: Vini\n'
+
+
+class KitSandbox(Sandbox):
+    """A sandbox whose project is a real git repository, with a git logger and a `notify-send` double on PATH."""
+
+    def __init__(self, agents=DISPATCH_SECTION, todo=GROUP_TODO):
+        super().__init__(todo=todo, left_undone=False)
+        self.bin = self.root / 'bin'
+        self.bin.mkdir()
+        for name, text in (('git', GIT_WRAPPER), ('notify-send', NOTIFY_DOUBLE)):
+            (self.bin / name).write_text(text)
+            (self.bin / name).chmod(0o755)
+        self.real_git = shutil.which('git')
+        self.env.update(PATH=str(self.bin) + os.pathsep + self.env['PATH'], KIT_DOUBLE_DIR=str(self.root),
+                        KIT_REAL_GIT=self.real_git, **GIT_ENV)
+        if agents is not None:
+            (self.repo / 'AGENTS.md').write_text('## Notas\nx\n\n' + agents + '\n## Outra\ny\n')
+        (self.repo / 'GLOSSARY.md').write_text('# Glossary\n')
+        self.git('init', '-b', 'integration')
+        self.git('add', '.')
+        self.git('commit', '-m', 'base')
+        self.git('branch', 'leader')
+
+    def git(self, *args):
+        return subprocess.run([self.real_git, '-C', str(self.repo), *args], env=dict(os.environ, **GIT_ENV),
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    def log(self, name):
+        path = self.root / name
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def registry(self):
+        path = self.repo / '.watchdog/executors.json'
+        try:
+            return json.loads(path.read_text()) if path.exists() else None
+        except ValueError:
+            return None
+
+    def group(self, members, base='a' * 40):
+        key = hashlib.sha256(str(self.repo.resolve()).encode()).hexdigest()
+        path = self.root / 'wstate/long-runs' / (key + '.json')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(dict(members=members, base=base)))
+
+
+def kit_open(ticket='T40', group='g1', *extra):
+    return ['kit', 'abrir', '--ticket', ticket, '--grupo', group, '--lider', 'w1:p1', '--workspace', 'w1',
+            '--leva', 'Tema A', '--aceite', 'docs/issues/9.md', '--spec', 'docs/spec.md', '--repo', '{repo}', *extra]
+
+
+def observe_kit(box, *results):
+    """Everything observable about a kit run, minus what differs between two runs of the same behavior:
+    ids, clocks and the paths of the sandbox. Files are the registry, the retained contracts and the group state."""
+    files = {}
+    for sub in ('repo/.watchdog', 'wstate'):
+        base = box.root / sub
+        for f in sorted(base.rglob('*')) if base.exists() else []:
+            if f.is_file():
+                files[sub + '/' + re.sub(r'[0-9a-f]{64}', '<HASH>', str(f.relative_to(base)))] = f.read_text()
+    registry = box.registry()
+    ids = [r['id'] for r in registry['executors']] if registry else []
+    seen = dict(results=[dict(stdout=box.norm(p.stdout), stderr=box.norm(p.stderr), code=p.returncode) for p in results],
+                files=files, herdr=[c['args'] for c in box.herdr.calls() if c['via'] == 'cli'],
+                git=box.log('git-calls.jsonl'), notify=box.log('notify-calls.jsonl'),
+                branches=box.git('branch', '--format=%(refname:short)').split(),
+                worktrees=sorted(p.name for p in (box.repo / '.worktrees').glob('*')) if (box.repo / '.worktrees').exists() else [],
+                panes=[dict(pane_id=p['pane_id'], agent=p.get('agent'), started=p.get('started'), cwd=p.get('cwd'),
+                            prompts=p.get('prompts'), label=p.get('tab_label')) for p in box.herdr.state_now()['panes']])
+    text = box.norm(json.dumps(seen))
+    for identity in ids:
+        for n, name in ((32, '<ID>'), (12, '<ID12>'), (8, '<ID8>')):
+            text = text.replace(identity[:n], name)
+    text = RANDOM.sub('<RANDOM>', text)
+    for pattern, replacement in VOLATILE:
+        text = pattern.sub(replacement, text)
+    seen = json.loads(text)
+    seen['branches'].sort()
+    return seen
+
+
+class KitParityTests(unittest.TestCase):
+    """`watchdog kit abrir|listar|checar|encerrar` against the Herdr double and a git logger (spec #49 stories 19 to 21;
+    docs/dispatch.md). Each case runs the Python reference and the subject, each in its own sandbox, and compares stdout,
+    stderr, exit codes, the registry and retained contracts, the git calls and the Herdr-double calls."""
+
+    def twin(self, scenario, **options):
+        boxes = {}
+        for name, binary in (('reference', REFERENCE), ('subject', SUBJECT)):
+            box = KitSandbox(**options)
+            self.addCleanup(box.close)
+            boxes[name] = (box, binary)
+        seen = {name: scenario(*pair) for name, pair in boxes.items()}
+        self.assertEqual(seen['subject'], seen['reference'])
+        return seen['subject']
+
+    @staticmethod
+    def steps(*commands):
+        def scenario(box, binary):
+            return observe_kit(box, *[box.run(binary, command) for command in commands])
+        return scenario
+
+    # -- story 19: worktree, branch, tab and pane, contract with own pane and leader pane ----------------------------
+    def test_open_creates_worktree_branch_tab_and_pane_and_delivers_the_contract(self):
+        # spec #49 story 19; docs/dispatch.md "Preparar e abrir uma leva" 2-4.
+        seen = self.twin(self.steps(kit_open()))
+        self.assertEqual(seen['results'][0]['code'], 0, seen['results'][0]['stderr'])
+        record = json.loads(seen['results'][0]['stdout'])
+        self.assertEqual((record['state'], record['operation']), ('ready', None))
+        self.assertEqual(record['branch'], 'watchdog/<ID8>/T40')
+        self.assertEqual(seen['worktrees'], ['T40'])
+        self.assertIn('watchdog/<ID8>/T40', seen['branches'])
+        verbs = [' '.join(c[:2]) for c in seen['herdr']]
+        self.assertEqual(verbs, ['tab create', 'agent start', 'pane get', 'agent prompt', 'pane get'])
+        create = seen['herdr'][0]
+        self.assertEqual(create[create.index('--label') + 1], 'Tema A')
+        self.assertEqual(seen['panes'][-1]['agent'], 'codex')
+        self.assertIn('--no-daemon', seen['panes'][-1]['started'])
+
+    def test_the_contract_is_the_one_from_dispatch_md_byte_for_byte(self):
+        # spec #49 story 19; acceptance T32: "The contract text is the one from docs/dispatch.md, byte for byte".
+        def scenario(box, binary):
+            p = box.run(binary, kit_open())
+            record = json.loads(p.stdout)
+            contract = Path(record['contract']).read_text()
+            dispatch = (ROOT / 'docs/dispatch.md').read_text()
+            footer = dispatch.split('## Rodapé comum do contrato\n', 1)[1].split('### CLI de aviso', 1)[0]
+            self.assertIn(footer, contract)
+            self.assertIn('Pane próprio: ' + record['pane'], contract)
+            self.assertIn('Pane líder: w1:p1', contract)
+            self.assertIn('git merge integration;', contract)
+            self.assertIn(str(ROOT / 'watchdog') + ' aviso --lider w1:p1 --pane ' + record['pane'] + ' --ticket T40', contract)
+            prompt = box.herdr.pane(record['pane'])['prompts'][0]
+            self.assertEqual(prompt, contract, 'the pane gets exactly the retained contract')
+            return observe_kit(box, p)
+        self.twin(scenario)
+
+    def test_the_first_executor_of_a_leva_and_a_dependent_one_share_a_tab_until_the_capacity(self):
+        # docs/dispatch.md "Preparar e abrir uma leva" 3: dependents join the tab of the leva while there is room.
+        seen = self.twin(self.steps(kit_open('T40'), kit_open('T41', 'g1', '--depende', 'T40'),
+                                    kit_open('T42', 'g1', '--depende', 'T41', '--capacidade', '2')))
+        first, second, third = (json.loads(r['stdout']) for r in seen['results'])
+        self.assertEqual(first['tab'], second['tab'])
+        self.assertNotEqual(first['tab'], third['tab'])
+        verbs = [' '.join(c[:2]) for c in seen['herdr'] if c[0] in ('tab', 'pane') and c[1] in ('create', 'split')]
+        self.assertEqual(verbs, ['tab create', 'pane split', 'tab create'])
+
+    def test_a_reviewer_gets_the_read_only_contract_and_the_pinned_interval(self):
+        # docs/dispatch.md "Contrato-modelo Standards"; spec #1 L109-115 (readers open at a fixed interval).
+        def scenario(box, binary):
+            head = box.git('rev-parse', 'HEAD')
+            p = box.run(binary, kit_open('Review', 'g1', '--revisor', 'Standards', '--base', head, '--fim', head))
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn('somente leitura', Path(json.loads(p.stdout)['contract']).read_text())
+            return observe_kit(box, p)
+        self.twin(scenario)
+
+    def test_without_the_dispatch_section_nothing_is_opened(self):
+        # acceptance T32: "Without the ## Dispatch section in AGENTS.md ... nothing is opened."
+        seen = self.twin(self.steps(kit_open()), agents='')
+        self.assertEqual(seen['results'][0]['code'], 1)
+        self.assertEqual(seen['results'][0]['stderr'], 'Watchdog kit: AGENTS.md precisa da seção Dispatch\n')
+        self.assertEqual((seen['herdr'], seen['worktrees'], seen['files']), ([], [], {}))
+        self.assertNotIn('worktree', [c[0] for c in seen['git']])
+
+    def test_each_missing_dispatch_field_is_named_and_nothing_is_opened(self):
+        for label in ('Branch de integração', 'Modelo dos executores', 'Esforço dos executores', 'Permissões dos executores'):
+            text = DISPATCH_SECTION.replace(label + ':', 'Outro:')
+            seen = self.twin(self.steps(kit_open()), agents=text)
+            self.assertEqual(seen['results'][0]['stderr'], 'Watchdog kit: Dispatch precisa de ' + label + '\n')
+            self.assertEqual(seen['herdr'], [])
+
+    def test_a_claude_harness_and_the_effort_names_reach_the_agent_command(self):
+        # docs/dispatch.md: model and effort come from the project; the harness chooses the command line.
+        text = DISPATCH_SECTION.replace('`gpt-6.1-sol`', '`sonnet`') + 'Harness dos executores: claude\n'
+        seen = self.twin(self.steps(kit_open()), agents=text)
+        self.assertEqual(seen['panes'][-1]['agent'], 'claude')
+        self.assertEqual(seen['panes'][-1]['started'][:4], ['--model', 'sonnet', '--effort', 'medium'])
+        mismatch = self.twin(self.steps(kit_open('T40', 'g1', '--modelo', 'gpt-6.1-sol')), agents=text)
+        self.assertIn('não é do Claude; informe --modelo', mismatch['results'][0]['stderr'])
+        self.assertEqual(mismatch['herdr'], [])
+
+    def test_invalid_arguments_are_refused_before_anything_is_created(self):
+        seen = self.twin(self.steps(kit_open('bad ticket'), kit_open('T40', 'g1', '--capacidade', '0')))
+        self.assertEqual([r['code'] for r in seen['results']], [1, 1])
+        self.assertEqual(seen['results'][0]['stderr'], 'Watchdog kit: Ticket deve ser um identificador simples\n')
+        self.assertEqual(seen['results'][1]['stderr'], 'Watchdog kit: Capacidade deve ser positiva\n')
+        self.assertEqual((seen['herdr'], seen['worktrees']), ([], []))
+
+    def test_a_missing_integration_branch_stops_before_anything_is_created(self):
+        seen = self.twin(self.steps(kit_open()), agents=DISPATCH_SECTION.replace('`integration`', '`nope`'))
+        self.assertEqual(seen['results'][0]['code'], 1)
+        self.assertEqual((seen['herdr'], seen['worktrees']), ([], []))
+
+    def test_no_push_and_no_text_typed_into_a_pane_ever(self):
+        # DRAWERS.md Despacho, "Nunca faz": push, deploy ou merge; digitar num pane sem passar pela Entrega.
+        seen = self.twin(self.steps(kit_open('T40'), kit_open('T41', 'g1', '--depende', 'T40')))
+        for call in seen['git']:
+            self.assertNotIn('push', call)
+            self.assertNotIn('merge', call)
+        self.assertEqual([c for c in seen['herdr'] if c[:2] in (['pane', 'send-text'], ['pane', 'send-keys'])], [])
+
+    def test_a_repeated_ticket_in_the_same_group_is_refused_and_a_taken_worktree_is_preserved(self):
+        seen = self.twin(self.steps(kit_open(), kit_open()))
+        self.assertEqual([r['code'] for r in seen['results']], [0, 1])
+        self.assertEqual(seen['results'][1]['stderr'], 'Watchdog kit: Executor já registrado; confira antes de repetir\n')
+        self.assertEqual(len([c for c in seen['herdr'] if c[:2] == ['tab', 'create']]), 1)
+
+    def test_a_harness_that_cannot_be_confirmed_leaves_a_failed_record_and_is_never_retried(self):
+        # docs/dispatch.md / leader_kit: uncertain launches keep their resources and are never repeated.
+        def scenario(box, binary):
+            box.herdr.start_as('claude')
+            p = box.run(binary, kit_open())
+            return observe_kit(box, p)
+        seen = self.twin(scenario)
+        self.assertEqual(seen['results'][0]['code'], 1)
+        self.assertIn('Abertura não confirmada; recursos preservados, sem repetição automática', seen['results'][0]['stderr'])
+        self.assertEqual(seen['worktrees'], ['T40'])
+        record = json.loads(seen['files']['repo/.watchdog/executors.json'])['executors'][0]
+        self.assertEqual((record['state'], record['error']), ('failed', 'Harness do executor não confirmado'))
+        self.assertEqual(len([c for c in seen['herdr'] if c[:2] == ['agent', 'start']]), 1)
+
+    def test_a_failed_prompt_is_recorded_once_and_the_contract_is_kept(self):
+        def scenario(box, binary):
+            box.herdr.fail('agent prompt', 'agent_prompt_stalled')
+            p = box.run(binary, kit_open())
+            return observe_kit(box, p)
+        seen = self.twin(scenario)
+        self.assertIn('agent_prompt_stalled', seen['results'][0]['stderr'])
+        self.assertEqual(len([c for c in seen['herdr'] if c[:2] == ['agent', 'prompt']]), 1)
+        self.assertTrue([k for k in seen['files'] if k.endswith('-contrato.md')])
+
+    def test_a_timed_out_mutation_is_reported_as_uncertain_and_never_retried(self):
+        # DRAWERS.md Base: "repetir uma mutacao do Herdr com resultado incerto". The kit passes it on and stops.
+        def scenario(box, binary):
+            box.herdr.delay('tab create', 25)
+            p = box.run(binary, kit_open(), timeout=90)
+            return observe_kit(box, p)
+        seen = self.twin(scenario)
+        self.assertIn('Herdr request timed out; inspect the panes before retrying', seen['results'][0]['stderr'])
+        self.assertEqual(len([c for c in seen['herdr'] if c[:2] == ['tab', 'create']]), 1)
+
+    # -- story 20: listar, checar -------------------------------------------------------------------------------
+    def test_list_all_and_by_group(self):
+        seen = self.twin(self.steps(kit_open('T40', 'g1'), kit_open('T41', 'g2'), ['kit', 'listar', '--repo', '{repo}'],
+                                    ['kit', 'listar', '--grupo', 'g2', '--repo', '{repo}'],
+                                    ['kit', 'listar', '--grupo', 'nada', '--repo', '{repo}']))
+        everything, only, none = (json.loads(r['stdout']) for r in seen['results'][2:])
+        self.assertEqual([r['ticket'] for r in everything['executors']], ['T40', 'T41'])
+        self.assertEqual([r['ticket'] for r in only['executors']], ['T41'])
+        self.assertEqual(none['executors'], [])
+
+    def test_check_records_three_ordered_steps(self):
+        # spec #21 / leader_kit.record_check: each check is registered in order, without repeating a step.
+        def check(step, summary='Revisei', ticket='T40'):
+            return ['kit', 'checar', '--grupo', 'g1', '--ticket', ticket, '--etapa', str(step), '--resumo', summary, '--repo', '{repo}']
+        seen = self.twin(self.steps(kit_open(), check(2), check(1), check(1), check(2, '  segunda  '), check(3), check(1, ' '),
+                                    check(1, 'x', 'T99')))
+        codes = [r['code'] for r in seen['results']]
+        self.assertEqual(codes, [0, 1, 0, 1, 0, 0, 1, 1])
+        self.assertEqual(seen['results'][1]['stderr'], 'Watchdog kit: Registre cada checagem em ordem, sem repetir etapas\n')
+        self.assertEqual(seen['results'][6]['stderr'], 'Watchdog kit: Checagem exige etapa 1–3 e resumo\n')
+        self.assertEqual(seen['results'][7]['stderr'], 'Watchdog kit: Executor sem correspondência única no grupo\n')
+        record = json.loads(seen['results'][5]['stdout'])
+        self.assertEqual([c['step'] for c in record['checks']], [1, 2, 3])
+        self.assertEqual(record['checks'][1]['summary'], 'segunda')
+
+    # -- story 21: the registry is the same for both implementations --------------------------------------------
+    def test_a_registry_written_by_one_implementation_is_read_and_extended_by_the_other(self):
+        # spec #49 story 21: `.watchdog/executors.json` version 1 is read unchanged by the other side, and back.
+        def run(opener, other):
+            box = KitSandbox()
+            self.addCleanup(box.close)
+            first = box.run(opener, kit_open('T40'))
+            checked = box.run(other, ['kit', 'checar', '--grupo', 'g1', '--ticket', 'T40', '--etapa', '1',
+                                      '--resumo', 'ok', '--repo', '{repo}'])
+            second = box.run(other, kit_open('T41', 'g1', '--depende', 'T40'))
+            listed = box.run(opener, ['kit', 'listar', '--repo', '{repo}'])
+            for p in (first, checked, second, listed):
+                self.assertEqual(p.returncode, 0, p.stderr)
+            return observe_kit(box, first, checked, second, listed)
+        self.assertEqual(run(SUBJECT, REFERENCE), run(REFERENCE, SUBJECT))
+
+    def test_the_registry_of_another_project_is_refused_and_left_alone(self):
+        def scenario(box, binary):
+            path = box.repo / '.watchdog/executors.json'
+            path.parent.mkdir()
+            before = json.dumps(dict(version=1, project='/outro', executors=[]))
+            path.write_text(before)
+            p = box.run(binary, ['kit', 'listar', '--repo', '{repo}'])
+            q = box.run(binary, kit_open())
+            self.assertEqual(path.read_text(), before)
+            return observe_kit(box, p, q)
+        seen = self.twin(scenario)
+        self.assertEqual([r['code'] for r in seen['results']], [1, 1])
+        self.assertEqual(seen['herdr'], [])
+
+    def test_an_unreadable_registry_is_left_to_python_to_explain(self):
+        def scenario(box, binary):
+            path = box.repo / '.watchdog/executors.json'
+            path.parent.mkdir()
+            path.write_text('{nao e json')
+            return observe_kit(box, box.run(binary, ['kit', 'listar', '--repo', '{repo}']))
+        self.assertEqual(self.twin(scenario)['results'][0]['code'], 1)
+
+    # -- encerrar -----------------------------------------------------------------------------------------------
+    def test_end_requires_each_task_once_with_evidence_and_notifies_once(self):
+        # spec #1 L97-98: the terminal summary is explicit and retained; replaying it never notifies twice.
+        def end(*extra):
+            return ['kit', 'encerrar', '--grupo', 'a' * 40, '--repo', '{repo}', *extra]
+        full = ['--concluida', 'T1|abc123, 8 testes OK', '--bloqueada', 'T2|Falta decisão|Vini escolhe destino']
+
+        def scenario(box, binary):
+            box.group(['ticket:T1#2', 'ticket:T2#3'])
+            results = [box.run(binary, end('--concluida', 'T1|so uma')), box.run(binary, end('--concluida', 'T1|ok', '--concluida', 'T1|dup',
+                                                                                          '--bloqueada', 'T2|a|b')),
+                       box.run(binary, end('--concluida', 'T1| ', '--bloqueada', 'T2|a|b')),
+                       box.run(binary, end('--concluida', 'T2|nao esta feita', '--bloqueada', 'T1|a|b')),
+                       box.run(binary, end('--concluida', 'T9|x', '--bloqueada', 'T2|a|b')),
+                       box.run(binary, end(*full)), box.run(binary, end(*full))]
+            return observe_kit(box, *results)
+        seen = self.twin(scenario)
+        codes = [r['code'] for r in seen['results']]
+        self.assertEqual(codes, [1, 1, 1, 1, 1, 0, 0])
+        self.assertEqual(seen['results'][0]['stderr'], 'Watchdog kit: Resumo deve listar cada tarefa do grupo uma única vez\n')
+        self.assertEqual(seen['results'][3]['stderr'], 'Watchdog kit: Tarefa concluída precisa estar concluída no TODO\n')
+        self.assertEqual(len(seen['notify']), 1)
+        notices = json.loads(seen['results'][5]['stdout'])
+        self.assertEqual(notices['ended']['title'].split(' · ')[:2], ['Meta encerrada', '1 de 2'])
+        self.assertEqual(seen['results'][5]['stdout'], seen['results'][6]['stdout'])
+
+    def test_end_keeps_the_banner_when_the_desktop_notification_fails(self):
+        def scenario(box, binary):
+            box.group(['ticket:T1#2', 'ticket:T2#3'])
+            box.env['KIT_NOTIFY_EXIT'] = '3'
+            p = box.run(binary, ['kit', 'encerrar', '--grupo', 'a' * 40, '--repo', '{repo}', '--concluida', 'T1|ok',
+                                 '--bloqueada', 'T2|r|n'])
+            return observe_kit(box, p)
+        seen = self.twin(scenario)
+        self.assertIn('returned non-zero exit status 3', json.loads(seen['results'][0]['stdout'])['ended']['notification_error'])
+
+    def test_end_without_a_group_or_with_another_base_is_refused(self):
+        def scenario(box, binary):
+            first = box.run(binary, ['kit', 'encerrar', '--grupo', 'x', '--repo', '{repo}', '--concluida', 'T1|ok'])
+            box.group(['ticket:T1#2'], base='b' * 40)
+            second = box.run(binary, ['kit', 'encerrar', '--grupo', 'x', '--repo', '{repo}', '--concluida', 'T1|ok'])
+            return observe_kit(box, first, second)
+        seen = self.twin(scenario)
+        self.assertEqual([r['stderr'] for r in seen['results']], ['Watchdog kit: Grupo ausente ou alterado; confira o grupo atual\n'] * 2)
+
+    def test_end_never_edits_the_todo_file(self):
+        # DRAWERS.md Despacho, "Nunca faz": editar o TODO.md sem passar pela gaveta TODO.
+        def scenario(box, binary):
+            box.group(['ticket:T1#2', 'ticket:T2#3'])
+            before = (box.repo / 'TODO.md').read_bytes()
+            box.run(binary, ['kit', 'encerrar', '--grupo', 'a' * 40, '--repo', '{repo}', '--concluida', 'T1|ok', '--bloqueada', 'T2|r|n'])
+            self.assertEqual((box.repo / 'TODO.md').read_bytes(), before)
+            return observe_kit(box)
+        self.twin(scenario)
+
+    # -- spellings only argparse decides -----------------------------------------------------------------------
+    def test_usage_errors_help_and_unusual_spellings_keep_python_output(self):
+        seen = self.twin(self.steps(['kit'], ['kit', 'listar'], ['kit', 'listar', '--repo={repo}'], ['kit', 'listar', '--rep', '{repo}'],
+                                    ['kit', 'abrir', '--repo', '{repo}'], ['kit', 'checar', '--help'], ['kit', 'bogus'],
+                                    ['kit', 'checar', '--grupo', 'g', '--ticket', 'T', '--etapa', '4', '--resumo', 'r', '--repo', '{repo}']))
+        codes = [r['code'] for r in seen['results']]
+        self.assertEqual(codes, [2, 2, 0, 0, 2, 0, 2, 2])
+        self.assertEqual(seen['herdr'], [])
+
+
 class LauncherParityTests(unittest.TestCase):
     """`watchdog`, `layout N`, `pick` and the picker (T36), against the Herdr double.
 
@@ -1562,3 +2407,525 @@ class LauncherParityTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+# -- `watchdog pane resume|watch|reconcile|queue-snapshot|resolve-queue|recover-notice` (T31) -------------
+# Spec #49 story 26: the leader unsticks a queue the same way as before, on records made by either
+# implementation. Each case builds the same saved records in two sandboxes (the Python reference and the
+# subject), runs the command, and compares stdout, stderr, exit code, state files and Herdr mutations.
+VOLATILE_RECOVERY = VOLATILE + ((re.compile(r'\.reconciled\.\d{15,}\.'), '.reconciled.<NS>.'),)
+IDENT = ['w1:p1', 'T1', 'codex', 's-1']
+OTHER = ['w1:p1', 'T9', 'codex', 's-1']
+WAITING = ['pane', 'resume']
+
+
+def lock_dir(box):
+    return box.root / 'state/herdr-watchdog/pane-locks'
+
+
+def pane_key(box, pane='w1:p1'):
+    return hashlib.sha256((str(box.herdr.socket_path) + '\0' + pane).encode()).hexdigest()
+
+
+def pending_of(box, pane='w1:p1'):
+    return lock_dir(box) / (pane_key(box, pane) + '.pending.json')
+
+
+def sidecar(box, suffix, pane='w1:p1'):
+    return lock_dir(box) / (pane_key(box, pane) + suffix)
+
+
+def make_job(text='Olá, líder', delivery_id=None, **fields):
+    job = dict(version=1, delivery_id=delivery_id or hashlib.md5(text.encode()).hexdigest(), pane='w1:p1',
+               session=None, identity=IDENT, text=text, phase='waiting', on_confirm=None, enter='Enter',
+               last_progress_at=time.time())
+    job.update(fields)
+    return job
+
+
+def save_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path.write_text(json.dumps(value, indent=2))
+    path.chmod(0o600)
+
+
+def observe_recovery(box, p=None, **extra):
+    calls = [c['args'] for c in box.herdr.calls()
+             if c['via'] == 'cli' and c['args'][:2] not in (['agent', 'get'], ['agent', 'read'])]
+    pane = box.herdr.pane('w1:p1')
+    seen = dict(stdout=box.norm(p.stdout) if p else '', stderr=box.norm(p.stderr) if p else '',
+                code=p.returncode if p else None, files=box.files(), calls=calls,
+                submitted=pane['submitted'], draft=pane['draft'], keys=pane.get('keys', []), **extra)
+    text = RANDOM.sub('<RANDOM>', json.dumps(seen))
+    for pattern, replacement in VOLATILE_RECOVERY:
+        text = pattern.sub(replacement, text)
+    return json.loads(text)
+
+
+class RecoveryParityTests(unittest.TestCase):
+    """The six recovery commands over saved delivery records (spec #49 story 26; docs/dispatch.md, R1 and "Fila travada")."""
+
+    def twin(self, scenario):
+        boxes = []
+        for binary in (REFERENCE, SUBJECT):
+            box = Sandbox()
+            self.addCleanup(box.close)
+            boxes.append((box, binary))
+        seen, failures = [None, None], []
+
+        def work(index):
+            try:
+                seen[index] = scenario(*boxes[index])
+            except BaseException as error:  # reported on the main thread
+                failures.append(error)
+        threads = [threading.Thread(target=work, args=(i,)) for i in (0, 1)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        if failures:
+            raise failures[0]
+        self.assertEqual(seen[1], seen[0])
+        return seen[1]
+
+    def run_case(self, prepare, args):
+        """`prepare(box)` saves the records and returns the substitutions for `{name}` in `args`."""
+        def scenario(box, binary):
+            names = prepare(box) or {}
+            argv = []
+            for arg in args:
+                for key, value in names.items():
+                    arg = arg.replace('{' + key + '}', str(value))
+                argv.append(arg)
+            p = box.run(binary, argv, timeout=90)
+            box.reap()
+            return observe_recovery(box, p)
+        return self.twin(scenario)
+
+    # -- resume ---------------------------------------------------------------------------------
+    def test_resume_of_an_already_consumed_delivery_reports_consumed_and_sends_nothing(self):
+        # spec #49 story 26 + DRAWERS.md Entrega ("retomar uma entrega ja consumida devolve consumida sem tocar no pane").
+        def prepare(box):
+            callback = box.root / 'state/callback.json'
+            save_json(callback, {'status': 'awaiting'})
+            save_json(pending_of(box), make_job(phase='submitting', keys=['Enter'], confirmation_started_at=time.time(),
+                                                on_confirm=dict(path=str(callback), expected={'status': 'awaiting'},
+                                                                value={'status': 'confirmed'})))
+            return dict(record=pending_of(box))
+        seen = self.run_case(prepare, ['pane', 'resume', '{record}'])
+        self.assertEqual((seen['code'], seen['stdout'], seen['stderr']), (0, '', ''))
+        self.assertEqual((seen['calls'], seen['submitted'], seen['keys']), ([], [], []))
+        self.assertEqual([f for f in seen['files'] if f.endswith('.pending.json')], [])
+        self.assertEqual(json.loads(seen['files']['state/callback.json']), {'status': 'confirmed'})
+
+    def test_resume_continues_from_the_saved_step_and_never_pastes_again(self):
+        # spec #49 story 26 + docs/dispatch.md R1 ("resume continua a etapa salva, sem repetir o paste").
+        def prepare(box):
+            box.herdr.set_draft('w1:p1', 'Olá, líder')
+            save_json(pending_of(box), make_job(phase='materialized', confirmation_started_at=time.time()))
+            return dict(record=pending_of(box))
+        seen = self.run_case(prepare, ['pane', 'resume', '{record}'])
+        self.assertEqual((seen['code'], seen['stderr']), (0, ''))
+        self.assertEqual(seen['calls'], [['pane', 'send-keys', 'w1:p1', 'Enter']], 'only the saved next step')
+        self.assertEqual(seen['submitted'], ['Olá, líder'])
+
+    def test_resume_of_a_pasting_record_checks_the_text_then_submits_without_a_second_paste(self):
+        def prepare(box):
+            box.herdr.set_draft('w1:p1', 'Olá, líder')
+            save_json(pending_of(box), make_job(phase='pasting', confirmation_started_at=time.time()))
+            return dict(record=pending_of(box))
+        seen = self.run_case(prepare, ['pane', 'resume', '{record}'])
+        self.assertEqual(seen['code'], 0)
+        self.assertEqual([c[1] for c in seen['calls']], ['send-keys'], 'no send-text')
+
+    def test_resume_of_a_pasting_record_whose_text_never_appears_is_suspended_not_pasted_again(self):
+        # docs/dispatch.md R1: "falta de confirmacao por 2 s suspende a entrega em uncertain"; Entrega never re-sends.
+        def prepare(box):
+            save_json(pending_of(box), make_job(phase='pasting', confirmation_started_at=time.time() - 30))
+            return dict(record=pending_of(box))
+        seen = self.run_case(prepare, ['pane', 'resume', '{record}'])
+        self.assertEqual(seen['code'], 1)
+        self.assertTrue(seen['stderr'].startswith('Watchdog: Confirmação ausente após colar'), seen['stderr'])
+        self.assertEqual(seen['calls'], [])
+        record = json.loads(next(v for k, v in seen['files'].items() if k.endswith('.pending.json')))
+        self.assertEqual((record['phase'], record['uncertain_phase']), ('uncertain', 'pasting'))
+
+    def test_resume_never_resolves_an_uncertain_record(self):
+        # docs/dispatch.md R1: "resume nunca resolve uncertain".
+        def prepare(box):
+            save_json(pending_of(box), make_job(phase='uncertain', uncertain_phase='pasting', error='x',
+                                                observed_composer=[], suspended_at=time.time()))
+            return dict(record=pending_of(box))
+        seen = self.run_case(prepare, ['pane', 'resume', '{record}'])
+        self.assertEqual(seen['code'], 1)
+        self.assertIn('Entrega suspensa; reconcilie explicitamente o registro', seen['stderr'])
+        self.assertEqual(seen['calls'], [])
+
+    def test_resume_stops_when_the_pane_identity_changed(self):
+        # DRAWERS.md Entrega, "nunca faz": seguir quando a identidade do pane mudou.
+        def prepare(box):
+            box.herdr.change_identity('w1:p1', 'T9')
+            save_json(pending_of(box), make_job(phase='materialized', confirmation_started_at=time.time()))
+            return dict(record=pending_of(box))
+        seen = self.run_case(prepare, ['pane', 'resume', '{record}'])
+        self.assertEqual(seen['code'], 1)
+        self.assertIn('Identidade do líder mudou; entrega suspensa', seen['stderr'])
+        self.assertEqual(seen['calls'], [])
+        self.assertEqual(seen['keys'], [])
+
+    def test_resume_of_the_oldest_queued_record_claims_the_pane_and_delivers_it(self):
+        def prepare(box):
+            queued = sidecar(box, '.queued.1700000000000000000.aaaa.json')
+            save_json(queued, make_job())
+            return dict(record=queued)
+        seen = self.run_case(prepare, ['pane', 'resume', '{record}'])
+        self.assertEqual((seen['code'], seen['stderr']), (0, ''))
+        self.assertEqual(seen['submitted'], ['Olá, líder'])
+        self.assertEqual([c[1] for c in seen['calls']], ['send-text', 'send-keys'])
+
+    def test_resume_refuses_a_record_outside_the_pane_lock(self):
+        def prepare(box):
+            stray = box.root / 'state/elsewhere.json'
+            save_json(stray, make_job())
+            return dict(record=stray)
+        seen = self.run_case(prepare, ['pane', 'resume', '{record}'])
+        self.assertEqual((seen['code'], seen['calls']), (1, []))
+        self.assertIn('Watchdog: Registro fora da trava do pane', seen['stderr'])
+
+    def test_resume_of_a_missing_record_is_an_error_with_the_same_message(self):
+        seen = self.run_case(lambda box: dict(record=box.root / 'state/none.json'), ['pane', 'resume', '{record}'])
+        self.assertEqual(seen['code'], 1)
+        self.assertIn('[Errno 2] No such file or directory', seen['stderr'])
+
+    def test_resume_waits_behind_a_pending_delivery_without_holding_the_lock(self):
+        # docs/dispatch.md: queued items wait their turn; the lease is not held while waiting. Pending first, then queued.
+        def scenario(box, binary):
+            first = sidecar(box, '.queued.1700000000000000000.aaaa.json')
+            save_json(pending_of(box), make_job('primeira', phase='uncertain', uncertain_phase='pasting', error='x',
+                                                observed_composer=[], suspended_at=time.time()))
+            save_json(first, make_job('segunda'))
+            p = box.start(binary, ['pane', 'resume', str(first)])
+            time.sleep(1.5)
+            waiting = p.poll() is None
+            # the lease is free meanwhile: another writer can take it
+            probe = subprocess.run([sys.executable, '-c', PROBE.split('try:\n    send')[0], 'w1:p1'], capture_output=True,
+                                   text=True, env=dict(box.env, **PYTHON_PATH), cwd=ROOT, timeout=30)
+            p.kill()
+            p.wait()
+            box.reap()
+            return dict(waiting=waiting, probe=probe.stdout.split(), calls=[c for c in box.herdr.calls() if c['args'][:1] == ['pane']])
+        seen = self.twin(scenario)
+        self.assertEqual(seen, dict(waiting=True, probe=['free'], calls=[]))
+
+    # -- reconcile ------------------------------------------------------------------------------
+    def uncertain(self, **fields):
+        return make_job(phase='uncertain', uncertain_phase='pasting', error='Confirmação ausente', observed_composer=[],
+                        suspended_at=time.time(), **fields)
+
+    def test_reconcile_materialized_needs_the_whole_own_text_and_continues_without_a_new_paste(self):
+        def prepare(box):
+            box.herdr.set_draft('w1:p1', 'Olá, líder')
+            save_json(pending_of(box), self.uncertain())
+            return dict(record=pending_of(box))
+        seen = self.run_case(prepare, ['pane', 'reconcile', '{record}', '--resolution', 'materialized', '--evidence', 'Texto conferido'])
+        self.assertEqual((seen['code'], seen['stderr'], seen['calls']), (0, '', []))
+        record = json.loads(next(v for k, v in seen['files'].items() if k.endswith('.pending.json')))
+        self.assertEqual(record['phase'], 'materialized')
+        archive = [json.loads(v) for k, v in seen['files'].items() if '.reconciled.' in k]
+        self.assertEqual([(a['resolution'], a['evidence']) for a in archive], [('materialized', 'Texto conferido')])
+
+    def test_reconcile_materialized_refuses_a_different_draft(self):
+        def prepare(box):
+            box.herdr.set_draft('w1:p1', 'outra coisa')
+            save_json(pending_of(box), self.uncertain())
+            return dict(record=pending_of(box))
+        seen = self.run_case(prepare, ['pane', 'reconcile', '{record}', '--resolution', 'materialized', '--evidence', 'x'])
+        self.assertEqual(seen['code'], 1)
+        self.assertIn('Continuação exige o texto próprio inteiro', seen['stderr'])
+        self.assertEqual(seen['draft'], 'outra coisa')
+
+    def test_reconcile_retired_cancels_without_acknowledging_and_keeps_the_human_draft(self):
+        # docs/dispatch.md R1: retirar "cancela a entrega automatica, nao confirma envio" nem roda `on_confirm`.
+        def prepare(box):
+            callback = box.root / 'state/callback.json'
+            save_json(callback, {'status': 'awaiting'})
+            box.herdr.set_draft('w1:p1', 'rascunho humano')
+            save_json(pending_of(box), self.uncertain(on_confirm=dict(path=str(callback), expected={'status': 'awaiting'},
+                                                                      value={'status': 'confirmed'})))
+            return dict(record=pending_of(box))
+        seen = self.run_case(prepare, ['pane', 'reconcile', '{record}', '--resolution', 'retired', '--evidence', 'Cancelado a mão'])
+        self.assertEqual((seen['code'], seen['calls'], seen['draft']), (0, [], 'rascunho humano'))
+        self.assertEqual(json.loads(seen['files']['state/callback.json']), {'status': 'awaiting'})
+        self.assertEqual([f for f in seen['files'] if f.endswith('.pending.json')], [])
+        self.assertTrue([f for f in seen['files'] if '.reconciled.' in f])
+
+    def test_reconcile_consumed_only_for_the_stall_notice_with_an_empty_composer(self):
+        def prepare(box):
+            callback = box.root / 'state/callback.json'
+            save_json(callback, {'status': 'awaiting'})
+            save_json(pending_of(box), self.uncertain(stall_notice=True, on_confirm=dict(
+                path=str(callback), expected={'status': 'awaiting'}, value={'status': 'confirmed'})))
+            return dict(record=pending_of(box))
+        seen = self.run_case(prepare, ['pane', 'reconcile', '{record}', '--resolution', 'consumed', '--evidence', 'Líder leu'])
+        self.assertEqual((seen['code'], seen['calls']), (0, []))
+        self.assertEqual(json.loads(seen['files']['state/callback.json']), {'status': 'confirmed'})
+
+    def test_reconcile_consumed_is_refused_for_a_normal_delivery(self):
+        def prepare(box):
+            save_json(pending_of(box), self.uncertain())
+            return dict(record=pending_of(box))
+        seen = self.run_case(prepare, ['pane', 'reconcile', '{record}', '--resolution', 'consumed', '--evidence', 'x'])
+        self.assertEqual(seen['code'], 1)
+        self.assertIn('Confirmação manual exige aviso da trava, identidade e compositor vazio', seen['stderr'])
+
+    def test_reconcile_retired_refuses_the_stall_notice(self):
+        def prepare(box):
+            save_json(pending_of(box), self.uncertain(stall_notice=True))
+            return dict(record=pending_of(box))
+        seen = self.run_case(prepare, ['pane', 'reconcile', '{record}', '--resolution', 'retired', '--evidence', 'x'])
+        self.assertEqual(seen['code'], 1)
+        self.assertIn('não pode ser retirado', seen['stderr'])
+
+    def test_reconcile_errors_keep_the_records_untouched(self):
+        for args, message in ((['--resolution', 'retired', '--evidence', '  '], 'Informe a evidência da reconciliação'),):
+            def prepare(box):
+                save_json(pending_of(box), self.uncertain())
+                return dict(record=pending_of(box))
+            seen = self.run_case(prepare, ['pane', 'reconcile', '{record}'] + args)
+            self.assertEqual(seen['code'], 1)
+            self.assertIn(message, seen['stderr'])
+        def not_uncertain(box):
+            save_json(pending_of(box), make_job())
+            return dict(record=pending_of(box))
+        seen = self.run_case(not_uncertain, ['pane', 'reconcile', '{record}', '--resolution', 'retired', '--evidence', 'x'])
+        self.assertIn('Suspenda a entrega antes de reconciliar', seen['stderr'])
+        def queued(box):
+            path = sidecar(box, '.queued.1700000000000000000.aaaa.json')
+            save_json(path, self.uncertain())
+            return dict(record=path)
+        seen = self.run_case(queued, ['pane', 'reconcile', '{record}', '--resolution', 'retired', '--evidence', 'x'])
+        self.assertIn('Reconcilie somente o registro pendente do pane', seen['stderr'])
+
+    # -- queue-snapshot / resolve-queue ---------------------------------------------------------
+    def stalled(self, box, status='confirmed', extra=()):
+        """A confirmed stall: the front and one waiting item archived in the snapshot, plus optional later arrivals."""
+        archive = lock_dir(box) / (pane_key(box) + '.stalled.' + 'a' * 32)
+        archive.mkdir(parents=True, mode=0o700)
+        front = make_job('frente', 'id-frente', phase='uncertain', uncertain_phase='pasting', error='x', observed_composer=[])
+        second = make_job('segunda', 'id-segunda')
+        second_path = sidecar(box, '.queued.1700000000000000001.bbbb.json')
+        save_json(second_path, second)
+        for path, job in extra:
+            save_json(sidecar(box, path), job)
+        state = dict(status=status, archive=str(archive), front=front, queued=[second], queue_sources=[str(second_path)],
+                     front_serialized='{}', queue_serialized=['{}'], notice=make_job('aviso', 'id-aviso', stall_notice=True))
+        save_json(sidecar(box, '.stalled.json'), state)
+        return archive
+
+    def test_queue_snapshot_lists_the_front_and_the_queue_with_their_ids(self):
+        seen = self.run_case(lambda box: self.stalled(box) and None, ['pane', 'queue-snapshot', '--pane', 'w1:p1'])
+        self.assertEqual((seen['code'], seen['stderr'], seen['calls']), (0, '', []))
+        listed = json.loads(seen['stdout'])
+        self.assertEqual([item['id'] for item in listed], ['id-frente', 'id-segunda'])
+
+    def test_queue_snapshot_without_a_stalled_queue_fails_the_same_way(self):
+        seen = self.run_case(lambda box: None, ['pane', 'queue-snapshot', '--pane', 'w1:p1'])
+        self.assertEqual(seen['code'], 1)
+        self.assertIn('[Errno 2] No such file or directory', seen['stderr'])
+
+    def test_resolve_queue_keeps_only_what_the_leader_chose_and_archives_every_original(self):
+        # docs/dispatch.md "Fila travada": a decisao arquiva tudo antes de liberar qualquer copia.
+        def prepare(box):
+            self.stalled(box)
+        seen = self.run_case(prepare, ['pane', 'resolve-queue', '--pane', 'w1:p1', '--keep', 'id-segunda', '--evidence', 'Paste antigo encerrado'])
+        self.assertEqual((seen['code'], seen['stderr'], seen['calls']), (0, '', []))
+        recovered = [k for k in seen['files'] if '.recovered.' in k]
+        self.assertEqual(len(recovered), 1)
+        self.assertEqual(json.loads(seen['files'][recovered[0]])['text'], 'segunda')
+        self.assertEqual(json.loads(seen['files'][recovered[0]])['phase'], 'waiting')
+        self.assertFalse([k for k in seen['files'] if k.endswith('.stalled.json')], 'the decision state is closed')
+        decision = next(json.loads(v) for k, v in seen['files'].items() if k.endswith('decision.json'))
+        self.assertEqual((decision['evidence'], decision['keep']), ('Paste antigo encerrado', ['id-segunda']))
+        self.assertTrue([k for k in seen['files'] if '/decision-' in k], 'every queued original is archived')
+
+    def test_resolve_queue_keeps_later_arrivals_even_when_absent_from_keep(self):
+        def prepare(box):
+            self.stalled(box, extra=[('.queued.1700000000000000009.cccc.json', make_job('chegou depois', 'id-depois'))])
+        seen = self.run_case(prepare, ['pane', 'resolve-queue', '--pane', 'w1:p1', '--keep', 'id-segunda', '--evidence', 'e'])
+        self.assertEqual(seen['code'], 0)
+        texts = sorted(json.loads(v)['text'] for k, v in seen['files'].items() if '.recovered.' in k)
+        self.assertEqual(texts, ['chegou depois', 'segunda'])
+
+    def test_resolve_queue_refuses_a_human_draft_an_unknown_id_and_a_blank_evidence(self):
+        def draft(box):
+            self.stalled(box)
+            box.herdr.set_draft('w1:p1', 'rascunho humano')
+        seen = self.run_case(draft, ['pane', 'resolve-queue', '--pane', 'w1:p1', '--keep', 'id-segunda', '--evidence', 'e'])
+        self.assertIn('Rascunho presente; preserve-o antes de liberar a fila', seen['stderr'])
+        self.assertEqual((seen['code'], seen['draft']), (1, 'rascunho humano'))
+        seen = self.run_case(lambda box: self.stalled(box) and None, ['pane', 'resolve-queue', '--pane', 'w1:p1', '--keep', 'nao-existe', '--evidence', 'e'])
+        self.assertIn('Decisão não corresponde à fila atual; releia os registros', seen['stderr'])
+        seen = self.run_case(lambda box: self.stalled(box) and None, ['pane', 'resolve-queue', '--pane', 'w1:p1', '--evidence', ' '])
+        self.assertIn('Informe a evidência da reconciliação', seen['stderr'])
+        seen = self.run_case(lambda box: self.stalled(box, status='awaiting') and None, ['pane', 'resolve-queue', '--pane', 'w1:p1', '--evidence', 'e'])
+        self.assertIn('Aguarde a confirmação do aviso ao líder', seen['stderr'])
+
+    # -- recover-notice -------------------------------------------------------------------------
+    def suspended_notice(self, box, queued=()):
+        archive = lock_dir(box) / (pane_key(box) + '.stalled.' + 'b' * 32)
+        archive.mkdir(parents=True, mode=0o700)
+        notice = make_job('Fila travada', 'id-notice', stall_notice=True, phase='uncertain', uncertain_phase='pasting',
+                          error='x', observed_composer=[], suspended_at=time.time(),
+                          on_confirm=dict(path=str(sidecar(box, '.stalled.json')), expected={}, value={}))
+        save_json(pending_of(box), notice)
+        for name, job in queued:
+            save_json(sidecar(box, name), job)
+        state = dict(status='awaiting', archive=str(archive), front=make_job('frente', 'id-frente'), queued=[],
+                     queue_sources=[], front_serialized='{}', queue_serialized=[], notice=notice)
+        save_json(sidecar(box, '.stalled.json'), state)
+        return archive
+
+    def recover(self, archive, *extra, action='rearm'):
+        return ['pane', 'recover-notice', '--pane', 'w1:p1', '--incident', str(archive), '--action', action,
+                '--recovery-id', 'rec-1', '--evidence', 'Histórico conferido', *extra]
+
+    def test_recover_notice_rearm_needs_the_explicit_not_delivered_decision(self):
+        # docs/dispatch.md "Fila travada": nunca inferir recibo de um campo vazio.
+        def scenario(box, binary):
+            archive = self.suspended_notice(box)
+            p = box.run(binary, self.recover(archive), timeout=60)
+            return observe_recovery(box, p)
+        seen = self.twin(scenario)
+        self.assertEqual(seen['code'], 1)
+        self.assertIn('Confirme NÃO entrega no histórico e encerramento do paste anterior', seen['stderr'])
+        self.assertEqual(seen['calls'], [])
+
+    def test_recover_notice_rearm_reopens_the_notice_without_typing_and_a_replay_does_nothing_more(self):
+        def scenario(box, binary):
+            archive = self.suspended_notice(box)
+            first = box.run(binary, self.recover(archive, '--not-delivered'), timeout=60)
+            after_first = observe_recovery(box, first)
+            replay = box.run(binary, self.recover(archive, '--not-delivered'), timeout=60)
+            return after_first, observe_recovery(box, replay)
+        first, replay = self.twin(scenario)
+        self.assertEqual((first['code'], first['stderr'], first['calls']), (0, '', []))
+        notice = json.loads(next(v for k, v in first['files'].items() if k.endswith('.pending.json')))
+        self.assertEqual((notice['phase'], notice['keys']), ('waiting', []))
+        self.assertEqual(notice['on_confirm']['expected']['status'], 'awaiting')
+        state = json.loads(next(v for k, v in first['files'].items() if k.endswith('.stalled.json')))
+        self.assertEqual((state['status'], len(state['notice_recoveries'])), ('awaiting', 1))
+        receipt = next(json.loads(v) for k, v in first['files'].items() if 'notice-recovery.' in k)
+        self.assertEqual(receipt['status'], 'complete')
+        self.assertEqual((replay['code'], replay['calls']), (0, []))
+        self.assertEqual(replay['files'].keys(), first['files'].keys())
+
+    def test_recover_notice_rearm_is_refused_when_the_notice_text_is_already_in_the_composer(self):
+        def scenario(box, binary):
+            archive = self.suspended_notice(box)
+            box.herdr.set_draft('w1:p1', 'Fila travada')
+            return observe_recovery(box, box.run(binary, self.recover(archive, '--not-delivered'), timeout=60))
+        seen = self.twin(scenario)
+        self.assertIn('Aviso materializado; use a reconciliação R1, sem novo paste', seen['stderr'])
+        self.assertEqual((seen['code'], seen['calls'], seen['draft']), (1, [], 'Fila travada'))
+
+    def test_recover_notice_close_retires_obsolete_requests_and_keeps_the_current_ones_in_order(self):
+        # docs/dispatch.md: fechar nunca reaponta pedidos obsoletos nem confirma seus retornos.
+        def scenario(box, binary):
+            archive = self.suspended_notice(box, queued=[
+                ('.queued.1700000000000000001.aaaa.json', make_job('atual', 'id-atual', identity=OTHER)),
+                ('.queued.1700000000000000002.bbbb.json', make_job('velha', 'id-velha'))])
+            box.herdr.change_identity('w1:p1', 'T9')
+            p = box.run(binary, self.recover(archive, action='close'), timeout=60)
+            return observe_recovery(box, p)
+        seen = self.twin(scenario)
+        self.assertEqual((seen['code'], seen['stderr'], seen['calls']), (0, '', []))
+        self.assertEqual([f for f in seen['files'] if f.endswith('.pending.json')], [])
+        recovered = [json.loads(v)['text'] for k, v in seen['files'].items() if '.recovered.' in k]
+        self.assertEqual(recovered, ['atual'])
+        receipt = next(json.loads(v) for k, v in seen['files'].items() if 'notice-recovery.' in k)
+        self.assertEqual([r['text'] for r in receipt['retired']], ['velha'])
+        self.assertTrue([k for k in seen['files'] if '/recovery-notice-recovery.' in k], 'originals stay archived')
+
+    def test_recover_notice_close_is_refused_while_the_identity_is_still_the_old_one(self):
+        def scenario(box, binary):
+            archive = self.suspended_notice(box)
+            return observe_recovery(box, box.run(binary, self.recover(archive, action='close'), timeout=60))
+        seen = self.twin(scenario)
+        self.assertIn('Encerramento documental exige identidade antiga obsoleta', seen['stderr'])
+        self.assertEqual(seen['code'], 1)
+
+    def test_recover_notice_reusing_an_id_for_another_decision_is_refused(self):
+        def scenario(box, binary):
+            archive = self.suspended_notice(box)
+            box.run(binary, self.recover(archive, '--not-delivered'), timeout=60)
+            p = box.run(binary, ['pane', 'recover-notice', '--pane', 'w1:p1', '--incident', str(archive), '--action', 'rearm',
+                                 '--recovery-id', 'rec-1', '--evidence', 'Outra evidência', '--not-delivered'], timeout=60)
+            return observe_recovery(box, p)
+        seen = self.twin(scenario)
+        self.assertIn('ID de recuperação já usado por outra decisão', seen['stderr'])
+        self.assertEqual(seen['code'], 1)
+
+    def test_recover_notice_with_a_blank_id_or_evidence_changes_nothing(self):
+        def scenario(box, binary):
+            archive = self.suspended_notice(box)
+            p = box.run(binary, ['pane', 'recover-notice', '--pane', 'w1:p1', '--incident', str(archive), '--action', 'rearm',
+                                 '--recovery-id', ' ', '--evidence', 'e', '--not-delivered'], timeout=60)
+            return observe_recovery(box, p)
+        seen = self.twin(scenario)
+        self.assertIn('Informe identificação e evidência da recuperação', seen['stderr'])
+
+    @unittest.skipIf(os.environ.get('WATCHDOG_SKIP_SLOW'), 'slow: waits the 30 s of the contract')
+    def test_a_record_saved_by_one_implementation_is_resumed_by_the_other(self):
+        # spec #49 story 26 + Testing Decisions (interop): recovery over records created by Python AND by Rust.
+        failures = []
+
+        def cross(writer, finisher):
+            try:
+                box = Sandbox()
+                self.addCleanup(box.close)
+                box.herdr.set_draft('w1:p1', 'rascunho humano')
+                p = box.run(writer, READY, timeout=90)
+                self.assertEqual(p.returncode, 2, p.stderr)
+                box.reap()  # the writer's own watcher goes away; the other implementation takes over
+                record, = lock_dir(box).glob('*.pending.json')
+                box.herdr.set_draft('w1:p1', '')
+                done = box.run(finisher, ['pane', 'resume', str(record)], timeout=60)
+                self.assertEqual((done.returncode, done.stderr), (0, ''), writer + ' -> ' + finisher)
+                self.assertEqual(box.herdr.pane('w1:p1')['submitted'], [READY_TEXT])
+                self.assertEqual([c['args'][:2] for c in box.herdr.calls() if c['args'][:1] == ['pane']],
+                                 [['pane', 'send-text'], ['pane', 'send-keys']], 'one paste in total, never a second')
+                self.assertEqual(list(lock_dir(box).glob('*.pending.json')), [])
+            except BaseException as error:
+                failures.append(error)
+        threads = [threading.Thread(target=cross, args=pair) for pair in ((SUBJECT, REFERENCE), (REFERENCE, SUBJECT))]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        if failures:
+            raise failures[0]
+
+    # -- watch + argument handling --------------------------------------------------------------
+    def test_watch_finishes_a_saved_queue_and_exits(self):
+        def scenario(box, binary):
+            save_json(pending_of(box), make_job())
+            p = box.run(binary, ['pane', 'watch', str(pending_of(box))], timeout=60)
+            box.reap()
+            return observe_recovery(box, p)
+        seen = self.twin(scenario)
+        self.assertEqual((seen['code'], seen['stderr']), (0, ''))
+        self.assertEqual(seen['submitted'], ['Olá, líder'])
+        self.assertEqual([c[1] for c in seen['calls']], ['send-text', 'send-keys'])
+
+    def test_watch_of_a_missing_record_ends_quietly(self):
+        seen = self.run_case(lambda box: dict(record=box.root / 'state/none.json'), ['pane', 'watch', '{record}'])
+        self.assertEqual((seen['code'], seen['stdout'], seen['stderr']), (0, '', ''))
+
+    def test_argument_errors_and_spellings_only_argparse_decides_have_the_same_output(self):
+        for args in (['pane', 'resume'], ['pane', 'reconcile', 'x', '--resolution', 'bogus', '--evidence', 'e'],
+                     ['pane', 'queue-snapshot'], ['pane', 'resolve-queue', '--pane', 'w1:p1', '--evid', 'e'],
+                     ['pane', 'queue-snapshot', '--pane=w1:p1'], ['pane', 'recover-notice', '--pane', 'w1:p1'],
+                     ['pane', 'reconcile', '--help']):
+            seen = self.run_case(lambda box: None, args)
+            self.assertNotEqual(seen['code'], None)
+            self.assertEqual(seen['calls'], [], args)

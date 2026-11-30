@@ -65,3 +65,43 @@ fn what_is_not_ported_is_still_forwarded() {
     std::fs::remove_dir_all(dir).ok();
     std::fs::remove_dir_all(dir2).ok();
 }
+
+#[test]
+fn pane_recovery_commands_are_served_without_python() {
+    // T31: `pane resume|watch|reconcile|queue-snapshot|resolve-queue|recover-notice` nunca chegam ao Python
+    // (a entrada Python aponta para o nada: qualquer encaminhamento sairia com 2).
+    let (out, dir) = run(&["pane", "resume", "/nao/existe.json"], &[]);
+    assert_eq!(out.status.code(), Some(1), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "Watchdog: [Errno 2] No such file or directory: '/nao/existe.json'\n");
+    let (out, dir2) = run(&["pane", "queue-snapshot", "--pane", "p1"], &[]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).starts_with("Watchdog: [Errno 2] No such file or directory"), "{}", String::from_utf8_lossy(&out.stderr));
+    let (out, dir3) = run(&["pane", "watch", "/nao/existe.json"], &[]);
+    assert_eq!(out.status.code(), Some(0), "um registro que sumiu encerra o vigia em silencio");
+    let (out, dir4) = run(&["pane", "resolve-queue", "--pane", "p1", "--evidence", " "], &[]);
+    assert_eq!((out.status.code(), String::from_utf8_lossy(&out.stderr).into_owned()), (Some(1), "Watchdog: Informe a evidência da reconciliação\n".to_string()));
+    // so o `argparse` decide um erro de uso: o Python responde (aqui, ausente)
+    let (out, dir5) = run(&["pane", "resume"], &[]);
+    assert_eq!(out.status.code(), Some(2));
+    for d in [dir, dir2, dir3, dir4, dir5] {
+        std::fs::remove_dir_all(d).ok();
+    }
+}
+
+#[test]
+fn kit_listar_and_checar_are_served_without_python() {
+    // T32: o registro de executores e lido e estendido pelo proprio binario (spec #49, historias 20 e 21).
+    let (out, dir) = run(&["kit", "listar", "--repo", "."], &[]);
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+    let project = dir.join("project").canonicalize().unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        format!("{{\n  \"version\": 1,\n  \"project\": \"{}\",\n  \"executors\": []\n}}\n", project.display())
+    );
+    let (out, _) = run(&["kit", "checar", "--grupo", "g", "--ticket", "T1", "--etapa", "1", "--resumo", "ok", "--repo", "."], &[]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "Watchdog kit: Executor sem correspondência única no grupo\n");
+    let calls = std::fs::read_to_string(dir.join("calls.jsonl")).unwrap();
+    assert!(calls.is_empty(), "o kit nao toca o Herdr para listar: {calls}");
+    std::fs::remove_dir_all(dir).ok();
+}

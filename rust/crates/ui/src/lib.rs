@@ -9,11 +9,14 @@ use std::io::Write;
 use std::path::Path;
 use watchdog_todo::cli::Outcome;
 
+pub mod artifacts;
 pub mod env;
 pub mod launcher;
 pub mod layouts;
 pub mod list_status;
+pub mod pane_recovery;
 pub mod picker;
+pub mod religar;
 
 /// O que o binario deve fazer depois do roteamento.
 #[derive(Debug, PartialEq, Eq)]
@@ -25,7 +28,7 @@ pub enum Routed {
 }
 
 /// Subcomandos servidos por Rust. Tudo o mais e encaminhado.
-pub const SERVED: [&str; 9] = ["todo", "project-instructions", "project-plan", "list", "status", "aviso", "open", "layout", "pick"];
+pub const SERVED: [&str; 13] = ["todo", "project-instructions", "project-plan", "list", "status", "aviso", "pane", "artifacts", "kit", "religar", "open", "layout", "pick"];
 
 /// Subcomando escondido: o vigia em segundo plano da Entrega (o binario se reinvoca com ele).
 pub const HIDDEN: [&str; 1] = [watchdog_entrega::WATCH_COMMAND];
@@ -98,6 +101,54 @@ pub fn route_env(args: &[OsString], prog: &str, env: &Env, cwd: &Path) -> Routed
             }
             // Erro de uso, ajuda ou grafia que so o `argparse` decide: nada foi feito, o Python responde.
             None => Routed::ForwardToPython,
+        },
+        Some("religar") => match religar::run(&strings[1..], &religar::Process::from_env(env, cwd)) {
+            religar::Outcome::Exit(code) => Routed::Handled(code),
+            religar::Outcome::Forward => Routed::ForwardToPython,
+        },
+        // `pane <recuperacao>` (T31): so a forma canonica; o resto (papeis de painel, erro de uso) e do Python.
+        Some("pane") => match pane_recovery::parse(&strings[1..]) {
+            Some(command) => {
+                watchdog_base::disk::set_private_umask();
+                let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
+                let code = pane_recovery::run(&env.entrega(), &command, &mut out, &mut err);
+                let _ = out.flush();
+                Routed::Handled(code)
+            }
+            None => Routed::ForwardToPython,
+        },
+        Some("artifacts") => {
+            let mut out = std::io::stdout().lock();
+            match artifacts::run(&strings[1..], &env::Env::from_process(), &mut out) {
+                list_status::Outcome::Exit(code) => {
+                    let _ = out.flush();
+                    Routed::Handled(code)
+                }
+                list_status::Outcome::Forward => Routed::ForwardToPython,
+            }
+        }
+        Some("kit") => match (watchdog_despacho::kit_args::parse(&strings[1..]), &env.root) {
+            (Some(kit), Some(root)) => {
+                watchdog_base::disk::set_private_umask();
+                let context = watchdog_despacho::kit::Context {
+                    locks: env.entrega().locks,
+                    state: watchdog_base::disk::StateRoot::from_env_values(env.watchdog_state_dir.as_deref(), env.xdg_state_home.as_deref(), env.home.as_deref()),
+                    herdr_bin: env.herdr_bin.clone().unwrap_or_else(|| OsString::from("herdr")),
+                    root: watchdog_base::disk::resolve(root),
+                    cwd: cwd.to_path_buf(),
+                };
+                match watchdog_despacho::kit::run(&context, &kit) {
+                    watchdog_despacho::kit::Outcome::Forward => Routed::ForwardToPython,
+                    watchdog_despacho::kit::Outcome::Done { code, stdout, stderr } => {
+                        let _ = std::io::stdout().write_all(stdout.as_bytes());
+                        let _ = std::io::stdout().flush();
+                        let _ = std::io::stderr().write_all(stderr.as_bytes());
+                        Routed::Handled(code)
+                    }
+                }
+            }
+            // Forma que so o `argparse` decide, ou raiz do Watchdog desconhecida: o Python responde.
+            _ => Routed::ForwardToPython,
         },
         Some(watchdog_entrega::WATCH_COMMAND) if strings.len() == 2 => {
             watchdog_base::disk::set_private_umask();

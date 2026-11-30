@@ -5,17 +5,22 @@
 //! um comando como prova; gravar no estado do Left Undone (o banco so abre
 //! somente-leitura, ver `sqlite`); executar conteudo de um transcript (so e
 //! lido e interpretado como dado, ver `transcripts`); digitar em pane (nenhuma
-//! chamada de envio parte daqui, so leituras do Herdr).
+//! chamada de envio parte daqui, so leituras do Herdr; a unica mutacao e `report-agent-session`,
+//! que anuncia a sessao ja provada). O Religar mora em `relink`: aqui nasce o pedido e o texto do
+//! comando, e o Despacho o envia.
 //! Entra: o contexto ja interpretado (`Context`) e, para o Herdr, o executor
 //! da Base. Sai: conversas candidatas, a conversa verificada, um pedido de
 //! escolha quando ha mais de uma, ou "nenhuma, confira o registro nativo".
 pub mod binding;
 pub mod engine;
 pub mod error;
+pub mod panel;
 pub mod pathx;
+pub mod relink;
 pub mod repository;
 pub mod select;
 pub mod sqlite;
+pub mod store;
 pub mod transcripts;
 
 pub use binding::Binding;

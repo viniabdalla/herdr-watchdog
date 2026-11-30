@@ -66,11 +66,19 @@ class HerdrDouble:
         """Enter leaves the draft in place; only Tab submits it (a busy Codex queueing a message)."""
         self._edit(lambda s: s.update(needs_tab=value))
 
+    def start_as(self, kind):
+        """`agent start` brings up this harness instead of the one asked for (a launch that cannot be confirmed)."""
+        self._edit(lambda s: s.update(start_as=kind))
+
     def change_identity(self, pane_id, terminal_id):
         self.update_pane(pane_id, terminal_id=terminal_id)
 
     def change_identity_on_send(self, terminal_id):
         self._edit(lambda s: s.update(change_identity_on_send=terminal_id))
+
+    def ignore_session_report(self, value=True):
+        """`pane report-agent-session` succeeds but the pane keeps announcing its old session."""
+        self._edit(lambda s: s.update(ignore_session_report=value))
 
     def delay(self, group_verb, seconds):
         """Answer `<group> <verb>` only after `seconds` (the call is logged first)."""
@@ -86,6 +94,9 @@ class HerdrDouble:
 
     def clear_calls(self):
         (self.root / 'calls.jsonl').write_text('')
+
+    def state_now(self):
+        return json.loads((self.root / 'state.json').read_text())
 
     def pane(self, pane_id):
         return next(p for p in json.loads((self.root / 'state.json').read_text())['panes']

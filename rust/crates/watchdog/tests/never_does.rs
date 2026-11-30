@@ -36,22 +36,63 @@ fn entrega_does_not_know_the_kit_the_leader_the_group_or_the_todo() {
     assert!(!deps.contains("watchdog-todo") && !deps.contains("watchdog-despacho") && !deps.contains("watchdog-identidade"), "{deps}");
 }
 
+/// Os verbos do Herdr que um crate passa a `.call([...])`: os literais entre aspas de cada chamada.
+fn herdr_verbs(text: &str) -> Vec<String> {
+    let mut verbs = vec![];
+    for line in text.lines().filter(|l| l.contains(".call([") || l.contains(".output([")) {
+        let inside = &line[line.find('[').unwrap() + 1..line.find(']').unwrap_or(line.len())];
+        let literals: Vec<&str> = inside.split('"').skip(1).step_by(2).collect();
+        if literals.len() >= 2 {
+            verbs.push(format!("{} {}", literals[0], literals[1]));
+        }
+    }
+    verbs
+}
+
 #[test]
 fn despacho_types_into_panes_only_through_the_entrega_and_never_pushes_or_uses_the_curador() {
     // DRAWERS.md Despacho: "digitar num pane sem passar pela Entrega", "fazer push, deploy ou merge", "usar o Curador".
+    // T32: o kit abre o pane do executor pelo Herdr da Base, entrega o contrato (`agent prompt`) so com a trava do
+    // pane presa e nunca digita texto ou teclas (`send-text`, `send-keys`); o aviso segue pela Entrega.
+    // T34: o Religar e digitado so pela Entrega (`paste`/`press`); leituras do pane para validar o alvo sao permitidas.
     let text = code(&sources("despacho"));
-    for forbidden in ["send-text", "send-keys", "herdr::", "Herdr", "\"push\"", "git ", "watchdog_curador"] {
+    for forbidden in ["send-text", "send-keys", "\"push\"", "\"merge\"", "watchdog_curador"] {
         assert!(!text.contains(forbidden), "despacho mentions {forbidden}");
     }
     assert!(!manifest("despacho").contains("watchdog-curador"));
     assert!(text.contains("watchdog_entrega"), "the notice goes through the Entrega");
+    let kit = code(&fs::read_to_string(crate_dir("despacho").join("src/kit.rs")).unwrap());
+    let prompt = kit.find("\"agent\", \"prompt\"").expect("o contrato e entregue por `agent prompt`");
+    let hold = kit[..prompt].rfind("context.locks.hold(&pane_id").expect("a trava do pane vem antes do contrato");
+    assert!(hold < prompt);
+    assert_eq!(kit.matches("\"agent\", \"prompt\"").count(), 1);
+    assert!(text.contains("paste(api") && text.contains("press(api"), "the Religar is typed by the Entrega");
+    let verbs = herdr_verbs(&text);
+    assert!(!verbs.is_empty());
+    for verb in verbs {
+        assert!(["agent get", "pane process-info", "pane get", "pane list", "pane split", "tab create"].contains(&verb.as_str()), "despacho calls the Herdr verb `{verb}` itself");
+    }
+}
+
+#[test]
+fn identidade_never_types_into_a_pane_and_depends_on_no_delivery_crate() {
+    // DRAWERS.md Identidade: "digitar em pane: quem envia o comando do Religar e o Despacho, pela Entrega";
+    // issue #58: "The Identity crate makes no pane-send call". Its only Herdr mutation announces the proven session.
+    let text = code(&sources("identidade"));
+    for forbidden in ["send-text", "send-keys", "agent prompt", "plugin pane", "pane run", "watchdog_entrega", "watchdog_despacho", "paste(", "press("] {
+        assert!(!text.contains(forbidden), "identidade mentions {forbidden}");
+    }
+    let deps = manifest("identidade");
+    assert!(!deps.contains("watchdog-entrega") && !deps.contains("watchdog-despacho"), "{deps}");
+    assert!(text.contains("report-agent-session"), "the proven session is announced, which is not typing");
 }
 
 #[test]
 fn despacho_never_edits_the_todo_file() {
-    // DRAWERS.md Despacho: "editar o TODO.md sem passar pela gaveta TODO".
+    // DRAWERS.md Despacho: "editar o TODO.md sem passar pela gaveta TODO". O kit so le a foto do TODO (encerrar).
     let text = code(&sources("despacho"));
-    assert!(!text.contains("TODO.md") && !text.contains("watchdog_todo"), "the notice only writes the executor registry");
+    assert!(!text.contains("TODO.md") && !text.contains("edit::") && !text.contains("migrate::"), "o Despacho nao edita o TODO");
+    assert!(!text.contains("long_run::save") && !text.contains("long_run::reset"), "o grupo e do Tasks");
 }
 
 #[test]
@@ -60,6 +101,19 @@ fn base_panelock_stays_inside_the_pane_locks_folder() {
     let text = code(&fs::read_to_string(crate_dir("base").join("src/panelock.rs")).unwrap());
     assert!(text.contains("herdr-watchdog/pane-locks"));
     assert!(!text.contains("fs::write") && !text.contains("remove_file"));
+}
+
+#[test]
+fn entrega_recovery_decisions_never_type_into_a_pane_or_ack_on_their_own() {
+    // DRAWERS.md Entrega: "reenviar uma entrega incerta", "apagar ou sobrescrever rascunho de pessoa".
+    // reconcile, queue-snapshot, resolve-queue e recover-notice so arquivam, reabrem ou fecham registros;
+    // so `resume` (advance) fala com o pane, e a colagem so existe em `delivery.rs`.
+    let text = code(&fs::read_to_string(crate_dir("entrega").join("src/recovery.rs")).unwrap());
+    for forbidden in ["send-text", "send-keys", "\"send\""] {
+        assert!(!text.contains(forbidden), "recovery.rs mentions {forbidden}");
+    }
+    let ui = code(&sources("ui"));
+    assert!(!ui.contains("send-text") && !ui.contains("send-keys"), "the ui drawer only routes");
 }
 
 #[test]

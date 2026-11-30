@@ -42,7 +42,7 @@ pub fn herdr_error(e: watchdog_base::herdr::HerdrError) -> Failure {
 }
 
 /// `api.call(...)['agent']`.
-fn agent_of(api: &Herdr, pane: &str) -> Res<Value> {
+pub(crate) fn agent_of(api: &Herdr, pane: &str) -> Res<Value> {
     let result = api.call(["agent", "get", pane]).map_err(herdr_error)?;
     field(result.as_object().ok_or_else(|| Failure::Error("'agent'".into()))?, "agent").cloned()
 }
@@ -68,7 +68,7 @@ fn pinned_of(job: &Job) -> Res<Vec<Value>> {
     Ok(field(job, "identity")?.as_array().cloned().unwrap_or_default())
 }
 
-fn live(api: &Herdr, pane: &str, pinned: &[Value]) -> Res<Value> {
+pub(crate) fn live(api: &Herdr, pane: &str, pinned: &[Value]) -> Res<Value> {
     let agent = agent_of(api, pane)?;
     if identity(&agent)? != pinned {
         return err("Identidade do líder mudou; entrega suspensa");
@@ -77,16 +77,16 @@ fn live(api: &Herdr, pane: &str, pinned: &[Value]) -> Res<Value> {
 }
 
 /// `Some(linhas)` (vazio = compositor vazio) ou `None` (layout desconhecido).
-fn surface(api: &Herdr, pane: &str) -> Res<Option<Vec<String>>> {
+pub(crate) fn surface(api: &Herdr, pane: &str) -> Res<Option<Vec<String>>> {
     let screen = api.output(["agent", "read", pane, "--source", "visible", "--format", "ansi"]).map_err(herdr_error)?;
     composer(&screen).map_err(Failure::Error)
 }
 
-fn is_empty(rows: &Option<Vec<String>>) -> bool {
+pub(crate) fn is_empty(rows: &Option<Vec<String>>) -> bool {
     matches!(rows, Some(r) if r.is_empty())
 }
 
-fn rows_value(rows: &Option<Vec<String>>) -> Value {
+pub(crate) fn rows_value(rows: &Option<Vec<String>>) -> Value {
     match rows {
         Some(r) => json!(r),
         None => Value::Null,

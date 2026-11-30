@@ -18,9 +18,33 @@ pub mod composer;
 mod delivery;
 mod job;
 mod queue;
+pub mod recovery;
 
-pub use delivery::{send, Outcome, SendError, SendOptions};
-pub use queue::watch;
+pub use delivery::{send, Outcome, SendError, SendOptions, CONFIRM_TIMEOUT};
+pub use queue::{queue_state_path, queued_paths, watch};
+
+use serde_json::Value;
+use watchdog_base::herdr::Herdr;
+
+/// `identity(agent)`: pane, terminal, harness e sessao nativa (erro com a mensagem do Python).
+pub fn agent_identity(agent: &Value) -> Result<Vec<Value>, String> {
+    delivery::identity(agent).map_err(|e| e.message().to_string())
+}
+
+/// O compositor visivel do pane: `Some(linhas)` (vazio = sem rascunho) ou `None` (layout desconhecido).
+pub fn composer_rows(api: &Herdr, pane: &str) -> Result<Option<Vec<String>>, String> {
+    delivery::surface(api, pane).map_err(|e| e.message().to_string())
+}
+
+/// Cola o texto no compositor do pane. O chamador ja gravou a intencao: nunca se repete.
+pub fn paste(api: &Herdr, pane: &str, text: &str) -> Result<(), String> {
+    api.call(["pane", "send-text", pane, text]).map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Pressiona uma tecla (Enter) no pane. O chamador ja gravou a intencao: nunca se repete.
+pub fn press(api: &Herdr, pane: &str, key: &str) -> Result<(), String> {
+    api.call(["pane", "send-keys", pane, key]).map(|_| ()).map_err(|e| e.to_string())
+}
 
 use std::ffi::OsString;
 use std::path::PathBuf;

@@ -212,8 +212,27 @@ Depois de 30 s o comando sai com codigo 2 e a continuacao roda em segundo plano:
 `python -m watchdog_app.pane_delivery watch <registro>`, o binario reexecuta a si mesmo com o subcomando escondido
 `watchdog __entrega-watch <registro>` (nao listado em `--help`; so o Rust o conhece), em sessao propria e com a saida em
 `<registro>.log`, o mesmo vigia duravel do Python (`watch`). Um registro escrito por um lado e retomado pelo outro
-(`pane resume/watch` do Python le o que o Rust gravou, e `__entrega-watch` termina o que o Python gravou). Os
-subcomandos de recuperacao (`pane resume|reconcile|queue-snapshot|resolve-queue|recover-notice`) continuam no Python (T31).
+(`pane resume/watch` do Python le o que o Rust gravou, e `__entrega-watch` termina o que o Python gravou).
+
+**`watchdog pane <recuperacao>` em Rust (T31).** `watchdog pane resume|watch|reconcile|queue-snapshot|resolve-queue|recover-notice`
+(os mesmos argumentos de `python -m watchdog_app.pane_delivery <comando>`, que continua valendo) destravam uma fila sobre os
+registros gravados por qualquer um dos lados; o Rust e a Entrega (`rust/crates/entrega/src/recovery.rs`), o `ui` so analisa
+a forma canonica dos argumentos. Erro de uso, ajuda, `--opcao=valor` e abreviacoes voltam ao Python. Nos dois lados uma falha
+sai como `Watchdog: <mensagem>` no stderr e codigo 1 (o Python nao mostra mais traceback nesses comandos). `resume` consumido
+nao toca no pane; `reconcile`, `resolve-queue` e `recover-notice` so arquivam, reabrem ou fecham registros e nunca digitam.
+
+**`watchdog religar <ref>` em Rust (T34).** A Identidade (`rust/crates/identidade`: `relink`, `store`) guarda o pedido em
+`<estado>/relink/<ref>.json` (o mesmo JSON, campo a campo, e o mesmo indice `origin-<sha256>.json` do Python), devolve o
+texto `$religar <ref>` e so confirma quando o marcador `LU-<ref>` volta: comentario recente do assistente no transcript
+da sessao real, visivel so no pane escolhido, com o processo, a conta e o projeto do alvo conferidos por /proc (sem
+`psutil`). Ao confirmar, anuncia a sessao ao Herdr (`pane report-agent-session`, a unica mutacao dela) e transfere os
+paineis para o vinculo novo (`store`: abre mao, ativa o sucessor, sela o antigo; uma queda no meio nunca deixa dois
+donos ativos). A Identidade nunca digita em pane: quem envia o comando e o Despacho (`rust/crates/despacho`: `relink`,
+porta de `relink_delivery.py`), pela Entrega (`paste`/`press`), sob a trava comum do pane e com a cerca
+`<pane>.relink.json`. Um Religar aberto por um lado e confirmado pelo outro (`rust/crates/despacho/examples/relink_begin.rs`
+abre pelo Rust para o teste de paridade). Sem Left Undone instalado (motor portatil) ou com argumentos que so o
+`argparse` decide, o binario repassa ao Python sem ter feito nada. Os testes da Prova usam um `psutil` falso so no lado Python
+(`tests/support/fake_psutil`), porque o `psutil` nao esta instalado no ambiente de teste.
 
 **Dubla do Herdr.** `tests/support/herdr_double/`: um `herdr` falso (CLI no PATH e servidor de socket) que registra
 cada chamada em `$HERDR_DOUBLE_DIR/calls.jsonl` e simula lista de panes, tela, compositor vazio ou com rascunho,
