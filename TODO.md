@@ -213,16 +213,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: T32 (#56).
   Aceite:
     The criteria of issue #57.
-- [ ] T43 (#68) Deliver by asking only whether the composer is empty
-  ID: 1282a2ad-5d79-4c16-9a65-fe3ed4c29f2a
-  Resumo:
-    Every send waits for an empty composer, pastes, presses Enter and is consumed when the composer is empty again; no text comparison and no uncertain state. Python and Rust change together. Covers bug #32, criteria 1 and 2.
-  Origem: pedido-humano
-  Referência: spec #66 and issue #68 (docs/issues/68-t43-entrega-compositor-vazio.md)
-  Execução:
-    Bloqueado por: T42 (#67).
-  Aceite:
-    The criteria of issue #68.
 - [ ] T44 (#69) A held delivery tells Vini, never the pane
   ID: 61054c1f-f976-4ffb-a9c5-f1598ed6d3cd
   Resumo:
@@ -379,6 +369,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-11-30 T43 (#68) Deliver by asking only whether the composer is empty
+  ID: 1282a2ad-5d79-4c16-9a65-fe3ed4c29f2a
+  Resumo:
+    Every send waits for an empty composer, pastes, presses Enter and is consumed when the composer is empty again; no text comparison and no uncertain state. Python and Rust change together. Covers bug #32, criteria 1 and 2.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #68 (docs/issues/68-t43-entrega-compositor-vazio.md)
+  Execução:
+    Sonnet executor via kit (wA:pT), commits d7aada9 and cc32104, integrated in 9f259d7 and 5e4612f. The Entrega asks only whether the composer is empty (new composer module: empty, busy or unknown), pastes, waits 300 ms, presses Enter, and holds the text after the retries; old uncertain/stalled records are archived. Integration checks at 5e4612f in an isolated PID namespace: rust/check.sh OK (parity 167/167 both modes); Python suites 942 per mode OK except the PID-namespace-only process-ancestry test and one pty Progress test that passed 3/3 alone. Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #68.
 - [x] 2026-11-30 T42 (#67) Capture real Claude and Codex composer screens and settle the send sequence
   ID: 7edf106a-557d-4436-ba15-dfd11367ce04
   Resumo:
