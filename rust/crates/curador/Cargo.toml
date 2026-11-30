@@ -1,0 +1,10 @@
+[package]
+name = "watchdog-curador"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+watchdog-todo = { path = "../todo" }
+watchdog-identidade = { path = "../identidade" }
+watchdog-base = { path = "../base" }

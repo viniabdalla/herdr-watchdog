@@ -173,6 +173,34 @@ Runtime state and locks live under ~/.local/state/herdr-watchdog. Override with
 WATCHDOG_STATE_DIR for tests. WATCHDOG_LEFT_UNDONE_ROOT can locate an engine
 checkout when the left-undone command is not in PATH. No Git repo is required.
 
+## Port para Rust (rack de gavetas)
+
+O port (spec #49, `DRAWERS.md`) vive em `rust/`, um workspace Cargo com um crate por gaveta
+(`watchdog-base`, `-todo`, `-identidade`, `-entrega`, `-despacho`, `-curador`, `-ui`) mais o binario `watchdog`
+(`rust/crates/watchdog`). Camadas: base L0; todo e identidade L1; entrega L2; despacho e curador L3; ui L4; binario L5.
+Um crate so depende de camada menor (o teste de arquitetura confere).
+
+**Binario Rust.** Enquanto nenhum subcomando esta em Rust, ele repassa toda invocacao ao Python
+(argv, ambiente, stdin/stdout/stderr e codigo de saida, via exec). Ele acha o Python assim:
+`WATCHDOG_PY_ENTRY` (caminho do launcher `watchdog`), senao sobe a partir do executavel e da pasta da
+compilacao ate uma pasta com `watchdog` ao lado de `watchdog_app/`. Interpretador: `WATCHDOG_PYTHON` ou `python3`.
+
+**Dubla do Herdr.** `tests/support/herdr_double/`: um `herdr` falso (CLI no PATH e servidor de socket) que registra
+cada chamada em `$HERDR_DOUBLE_DIR/calls.jsonl` e simula lista de panes, tela, compositor vazio ou com rascunho,
+consumo apos Enter e troca de identidade do pane. Em Python: `from support.herdr_double import HerdrDouble`.
+
+**Suite de paridade.** `tests/test_parity.py` roda a mesma caixa-preta com `WATCHDOG_BIN` (padrao: o launcher Python)
+e compara com a referencia Python: stdout, stderr, codigo de saida, arquivos de estado e chamadas a dubla.
+
+Comandos (a partir da raiz do repo):
+
+```
+rust/check.sh                                     # build + cargo test + paridade nos dois modos
+cargo test --manifest-path rust/Cargo.toml --workspace
+WATCHDOG_BIN=$PWD/rust/target/debug/watchdog python3 -m unittest discover -s tests -p test_parity.py
+python3 -m unittest discover -s tests -p test_parity.py   # modo Python
+```
+
 ## Verify
 
 On Python 3.10, install `requirements-test.txt` in the test environment for TOML parsing.

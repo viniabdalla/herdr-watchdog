@@ -1,0 +1,15 @@
+[package]
+name = "watchdog"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "watchdog"
+path = "src/main.rs"
+
+[dependencies]
+watchdog-ui = { path = "../ui" }
+
+[dev-dependencies]
+serde_json = "1"
