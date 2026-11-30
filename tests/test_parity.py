@@ -1516,6 +1516,7 @@ class LauncherParityTests(unittest.TestCase):
         script.write_text('import json, os, sys\njson.dump({"argv": sys.argv[1:], "full": os.environ.get("WATCHDOG_FULL_CONTROLS")}, open(%r, "w"))\nraise SystemExit(7)\n' % str(record))
         return script, record
 
+    @unittest.skipIf(SUBJECT == REFERENCE, 'forwarding is a property of the Rust binary')
     def test_full_controls_forwards_tasks_and_progress_whole_to_python(self):
         # spec #49 line 61 (story 15): same arguments, same exit code.
         box = self.box()
@@ -1529,6 +1530,7 @@ class LauncherParityTests(unittest.TestCase):
             self.assertEqual(seen, {'argv': args, 'full': '1'})
             self.assertEqual([c for c in box.herdr.calls()], [], 'the binary did not touch Herdr')
 
+    @unittest.skipIf(SUBJECT == REFERENCE, 'forwarding is a property of the Rust binary')
     def test_panels_not_yet_ported_are_still_opened_from_python(self):
         box = self.box()
         script, record = self.stub(box)
@@ -1538,6 +1540,7 @@ class LauncherParityTests(unittest.TestCase):
             run = box.run(SUBJECT, args)
             self.assertEqual((run.returncode, json.loads(record.read_text())['argv']), (7, args))
 
+    @unittest.skipIf(SUBJECT == REFERENCE, 'forwarding is a property of the Rust binary')
     def test_a_conversation_with_a_left_undone_panel_is_left_to_python_without_writing(self):
         # The proof that panel is alive is Left Undone code: the binary forwards before writing anything.
         box = self.box()

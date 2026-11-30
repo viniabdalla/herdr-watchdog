@@ -130,10 +130,6 @@ def cli(args):
             p = pane_of(state, rest[rest.index('--pane') + 1])
             foreground = p.get('foreground') or [{'pid': pid} for pid in p.get('pids', [])]
             return json.dumps({'result': {'process_info': {'shell_pid': 1, 'foreground_processes': foreground}}}), 0, ''
-        layout = layout_call(state, g, v, rest)  # T36: split / move / tab / rename / run, used by the launcher
-        if layout is not None:
-            save(state)
-            return json.dumps({'result': layout}), 0, ''
         if (g, v) == ('plugin', 'pane'):  # `plugin pane open ...`
             return json.dumps({'result': {'pane_id': 'w1:picker', 'entrypoint': 'picker', 'focused': True}}), 0, ''
         if (g, v) == ('pane', 'get'):
@@ -164,6 +160,10 @@ def cli(args):
             return json.dumps({'result': {}}), 0, ''
         if state.get('fail', {}).get(g + ' ' + v):
             return '', 1, state['fail'][g + ' ' + v]
+        layout = layout_call(state, g, v, rest)  # T36: split / move / tab / rename / run, used by the launcher
+        if layout is not None:
+            save(state)
+            return json.dumps({'result': layout}), 0, ''
         return json.dumps({'result': {}}), 0, ''  # recorded, otherwise a no-op
     except KeyError as error:
         return '', 1, 'unknown pane ' + str(error)
