@@ -24,7 +24,7 @@ pub enum Routed {
 }
 
 /// Subcomandos servidos por Rust. Tudo o mais e encaminhado.
-pub const SERVED: [&str; 8] = ["todo", "project-instructions", "project-plan", "list", "status", "aviso", "pane", "artifacts"];
+pub const SERVED: [&str; 9] = ["todo", "project-instructions", "project-plan", "list", "status", "aviso", "pane", "artifacts", "kit"];
 
 /// Subcomando escondido: o vigia em segundo plano da Entrega (o binario se reinvoca com ele).
 pub const HIDDEN: [&str; 1] = [watchdog_entrega::WATCH_COMMAND];
@@ -41,6 +41,8 @@ pub struct Env {
     pub herdr_socket_path: Option<OsString>,
     /// Este executavel, para reinvocar o vigia em segundo plano.
     pub exe: Option<std::path::PathBuf>,
+    /// Raiz do Watchdog (onde ficam `watchdog` e `docs/dispatch.md`), para o contrato do kit.
+    pub root: Option<std::path::PathBuf>,
 }
 
 impl Env {
@@ -115,6 +117,29 @@ pub fn route_env(args: &[OsString], prog: &str, env: &Env, cwd: &Path) -> Routed
                 list_status::Outcome::Forward => Routed::ForwardToPython,
             }
         }
+        Some("kit") => match (watchdog_despacho::kit_args::parse(&strings[1..]), &env.root) {
+            (Some(kit), Some(root)) => {
+                watchdog_base::disk::set_private_umask();
+                let context = watchdog_despacho::kit::Context {
+                    locks: env.entrega().locks,
+                    state: watchdog_base::disk::StateRoot::from_env_values(env.watchdog_state_dir.as_deref(), env.xdg_state_home.as_deref(), env.home.as_deref()),
+                    herdr_bin: env.herdr_bin.clone().unwrap_or_else(|| OsString::from("herdr")),
+                    root: watchdog_base::disk::resolve(root),
+                    cwd: cwd.to_path_buf(),
+                };
+                match watchdog_despacho::kit::run(&context, &kit) {
+                    watchdog_despacho::kit::Outcome::Forward => Routed::ForwardToPython,
+                    watchdog_despacho::kit::Outcome::Done { code, stdout, stderr } => {
+                        let _ = std::io::stdout().write_all(stdout.as_bytes());
+                        let _ = std::io::stdout().flush();
+                        let _ = std::io::stderr().write_all(stderr.as_bytes());
+                        Routed::Handled(code)
+                    }
+                }
+            }
+            // Forma que so o `argparse` decide, ou raiz do Watchdog desconhecida: o Python responde.
+            _ => Routed::ForwardToPython,
+        },
         Some(watchdog_entrega::WATCH_COMMAND) if strings.len() == 2 => {
             watchdog_base::disk::set_private_umask();
             Routed::Handled(watchdog_entrega::watch(&env.entrega(), Path::new(&strings[1])))

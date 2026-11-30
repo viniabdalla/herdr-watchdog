@@ -16,6 +16,7 @@
 pub mod clock;
 pub mod disk;
 pub mod exec;
+pub mod git;
 pub mod herdr;
 pub mod panelock;
 pub mod pyjson;

@@ -1,0 +1,63 @@
+//! Git e comandos externos para as gavetas de cima (DRAWERS.md, Base: "como rodar git, `gh`,
+//! `notify-send` e processos"). Porta de `command` e `git` de `mission_launch.py`, que descem
+//! da geracao 1. Nenhuma operacao aqui conhece tarefa, lider ou executor.
+use crate::exec::{self, ExecError};
+use std::ffi::OsStr;
+use std::path::Path;
+use std::process::Command;
+use std::time::Duration;
+
+pub const TIMEOUT: Duration = Duration::from_secs(20);
+
+/// `command()` do Python: erro com a mensagem de stderr (ou stdout) aparada; estouro de tempo
+/// vira "resultado incerto", e nunca se repete.
+pub fn command<S: AsRef<OsStr>>(argv: &[S], cwd: Option<&Path>, strip_git_env: bool) -> Result<String, String> {
+    let mut process = Command::new(&argv[0]);
+    process.args(&argv[1..]);
+    if let Some(cwd) = cwd {
+        process.current_dir(cwd);
+    }
+    if strip_git_env {
+        for (key, _) in std::env::vars_os() {
+            if key.to_string_lossy().starts_with("GIT_") {
+                process.env_remove(key);
+            }
+        }
+    }
+    match exec::run(&mut process, TIMEOUT) {
+        Err(ExecError::Timeout) => Err("Command timed out; outcome is uncertain and was not retried".into()),
+        Err(ExecError::Spawn(error)) => Err(crate::disk::os_error_message(&error, Some(Path::new(argv[0].as_ref())))),
+        Ok(out) => {
+            let text = |b: &[u8]| crate::pytext::strip(&String::from_utf8_lossy(b)).to_string();
+            if out.code != Some(0) {
+                let (err, stdout) = (text(&out.stderr), text(&out.stdout));
+                return Err(if !err.is_empty() { err } else if !stdout.is_empty() { stdout } else { "Command failed".into() });
+            }
+            Ok(text(&out.stdout))
+        }
+    }
+}
+
+/// `git -C <repo> <args>` sem as variaveis `GIT_*` do ambiente.
+pub fn git(repo: &Path, args: &[&str]) -> Result<String, String> {
+    let mut argv: Vec<&OsStr> = vec![OsStr::new("git"), OsStr::new("-C"), repo.as_os_str()];
+    argv.extend(args.iter().map(OsStr::new));
+    command(&argv, None, true)
+}
+
+/// `notify-send` com a mesma mensagem de erro que o Python daria (`str(error)`).
+pub fn notify_send(title: &str, body: &str) -> Result<(), String> {
+    let argv = ["notify-send", "--app-name=Herdr Watchdog", "--", title, body];
+    let mut process = Command::new(argv[0]);
+    process.args(&argv[1..]);
+    let listing = || format!("[{}]", argv.iter().map(|a| crate::pytext::repr(a)).collect::<Vec<_>>().join(", "));
+    match exec::run(&mut process, Duration::from_secs(5)) {
+        Err(ExecError::Timeout) => Err(format!("Command '{}' timed out after 5 seconds", listing())),
+        Err(ExecError::Spawn(error)) => Err(crate::disk::os_error_message(&error, Some(Path::new(argv[0])))),
+        Ok(out) if out.code == Some(0) => Ok(()),
+        Ok(out) => Err(match out.code {
+            Some(code) => format!("Command '{}' returned non-zero exit status {code}.", listing()),
+            None => format!("Command '{}' died with a signal.", listing()),
+        }),
+    }
+}

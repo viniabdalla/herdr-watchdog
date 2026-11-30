@@ -53,6 +53,7 @@ fn main() -> ExitCode {
         herdr_bin: env::var_os("HERDR_BIN_PATH"),
         herdr_socket_path: env::var_os("HERDR_SOCKET_PATH"),
         exe: env::current_exe().ok(),
+        root: find_entry().and_then(|entry| entry.parent().map(Path::to_path_buf)),
     };
     let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
     if let watchdog_ui::Routed::Handled(code) = watchdog_ui::route_env(&args, &prog, &environment, &cwd) {

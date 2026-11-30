@@ -87,3 +87,21 @@ fn pane_recovery_commands_are_served_without_python() {
         std::fs::remove_dir_all(d).ok();
     }
 }
+
+#[test]
+fn kit_listar_and_checar_are_served_without_python() {
+    // T32: o registro de executores e lido e estendido pelo proprio binario (spec #49, historias 20 e 21).
+    let (out, dir) = run(&["kit", "listar", "--repo", "."], &[]);
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+    let project = dir.join("project").canonicalize().unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        format!("{{\n  \"version\": 1,\n  \"project\": \"{}\",\n  \"executors\": []\n}}\n", project.display())
+    );
+    let (out, _) = run(&["kit", "checar", "--grupo", "g", "--ticket", "T1", "--etapa", "1", "--resumo", "ok", "--repo", "."], &[]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "Watchdog kit: Executor sem correspondência única no grupo\n");
+    let calls = std::fs::read_to_string(dir.join("calls.jsonl")).unwrap();
+    assert!(calls.is_empty(), "o kit nao toca o Herdr para listar: {calls}");
+    std::fs::remove_dir_all(dir).ok();
+}
