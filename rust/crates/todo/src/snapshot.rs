@@ -1,0 +1,289 @@
+//! Foto do TODO.md: tarefas, secao, estado e identidade, mais a regra de que
+//! nenhuma edicao parte de uma foto velha.
+use crate::format::{self, MigrationRecord, Values};
+use crate::{Error, Result};
+use std::path::{Path, PathBuf};
+use watchdog_base::disk::{self, StateRoot};
+use watchdog_base::pytext::{decode_utf8, is_space, is_printable, plain, rstrip, splitlines_keepends, strip};
+use watchdog_base::sha256::sha256_hex;
+
+pub const SECTIONS: [&str; 4] = ["In progress", "Next", "Blocked", "Done"];
+
+pub fn alias(plain_heading: &str) -> Option<&'static str> {
+    Some(match plain_heading {
+        "in progress" | "em andamento" => "In progress",
+        "next" | "proximo" => "Next",
+        "blocked" | "bloqueado" => "Blocked",
+        "done" | "feito" => "Done",
+        _ => return None,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Task {
+    pub id: String,
+    pub section: &'static str,
+    pub text: String,
+    pub done: bool,
+    pub start: usize,
+    pub end: usize,
+    pub title: String,
+    pub summary: String,
+    pub execution: String,
+    pub acceptance: String,
+    pub origin: String,
+    pub reference: String,
+    pub reason: String,
+    pub historical: bool,
+}
+
+impl Task {
+    /// Campo pelo nome interno (`summary`, `origin`...); `id` devolve a identidade.
+    pub fn field(&self, name: &str) -> &str {
+        match name {
+            "id" => &self.id,
+            "summary" => &self.summary,
+            "execution" => &self.execution,
+            "acceptance" => &self.acceptance,
+            "origin" => &self.origin,
+            "reference" => &self.reference,
+            "reason" => &self.reason,
+            _ => "",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Snapshot {
+    pub repo: PathBuf,
+    pub raw: Vec<u8>,
+    pub digest: String,
+    pub tasks: Vec<Task>,
+    pub format_version: u8,
+    pub migrations: Vec<MigrationRecord>,
+}
+
+/// `^(\s*[-*] )\[([ xX])\] (.+?)\s*$` -> (caractere da caixa, titulo).
+pub fn task_match(line: &str) -> Option<(char, &str)> {
+    let rest = line.trim_start_matches(is_space);
+    let rest = rest.strip_prefix(['-', '*'])?.strip_prefix(' ')?.strip_prefix('[')?;
+    let mut chars = rest.chars();
+    let mark = chars.next().filter(|c| matches!(c, ' ' | 'x' | 'X'))?;
+    let rest = chars.as_str().strip_prefix("] ")?;
+    let body = rstrip(rest);
+    if !body.is_empty() {
+        return Some((mark, body));
+    }
+    // So espacos depois do "] ": o titulo e o primeiro caractere, se nao for a quebra de linha.
+    let first = rest.chars().next().filter(|c| *c != '\n')?;
+    Some((mark, &rest[..first.len_utf8()]))
+}
+
+/// `^\s*(`{3,}|~{3,})(.*)$` -> (cerca, resto).
+fn fence_match(line: &str) -> Option<(String, &str)> {
+    let rest = line.trim_start_matches(is_space);
+    let c = rest.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+    let n = rest.chars().take_while(|x| *x == c).count();
+    if n < 3 {
+        return None;
+    }
+    Some((c.to_string().repeat(n), &rest[n..]))
+}
+
+impl Snapshot {
+    pub fn read(repo: &Path) -> Result<Snapshot> {
+        let repo = disk::resolve(repo);
+        let path = repo.join("TODO.md");
+        if disk::is_symlink(&path) {
+            return Err(Error::new("TODO.md is a symlink; edit the real project file instead"));
+        }
+        let raw = disk::read_regular(&path, disk::MAX_READ).map_err(|e| Error::os(&e, Some(&path)))?;
+        Snapshot::parse(&repo, &raw)
+    }
+
+    pub fn parse(repo: &Path, raw: &[u8]) -> Result<Snapshot> {
+        let repo = disk::resolve(repo);
+        let text = decode_utf8(raw).map_err(Error)?;
+        let lines = splitlines_keepends(text);
+        let version = format::version(&lines)?;
+        let mut tasks: Vec<Task> = Vec::new();
+        let mut section: Option<&'static str> = None;
+        let mut fence: Option<String> = None;
+        let mut skip = 0;
+        let mut historical = false;
+        let mut migrations = Vec::new();
+        for (index, line) in lines.iter().enumerate() {
+            let line = *line;
+            if index < skip {
+                continue;
+            }
+            if version == 1 && fence.is_none() && matches!(strip(line), format::HISTORY_BEGIN | format::HISTORY_END) {
+                let begin = strip(line) == format::HISTORY_BEGIN;
+                if begin == historical || (begin && section != Some("Done")) {
+                    return format::error(index + 1, "delimitador de histórico fora de Feito ou sem par");
+                }
+                historical = begin;
+                continue;
+            }
+            if version == 1 && fence.is_none() && line.starts_with(format::MIGRATION_PREFIX) {
+                if !rstrip(line).ends_with(" -->") || historical {
+                    return format::error(index + 1, "metadados de migração inválidos");
+                }
+                migrations.push(format::migration_record(rstrip(line), index + 1)?);
+            }
+            // Atencao: o Python segue adiante depois de ler a migracao (nao ha `continue`).
+            if let Some((token, rest)) = fence_match(line) {
+                match &fence {
+                    None => fence = Some(token),
+                    Some(open) => {
+                        if token.starts_with(open.chars().next().unwrap())
+                            && token.len() >= open.len()
+                            && strip(rest).is_empty()
+                        {
+                            fence = None;
+                        }
+                    }
+                }
+                continue;
+            }
+            if fence.is_some() {
+                continue;
+            }
+            if let Some(heading) = line.strip_prefix("## ") {
+                if historical {
+                    return format::error(index + 1, "seção dentro do histórico delimitado");
+                }
+                section = alias(&plain(strip(heading)));
+            }
+            let matched = task_match(line);
+            if version == 1 && matched.is_some() && section.is_none() {
+                return format::error(index + 1, "tarefa fora de seção de estado conhecida");
+            }
+            let (Some((mark, title)), Some(section)) = (matched, section) else { continue };
+            if version == 1 && !historical && !(line.starts_with("- [") || line.starts_with("* [")) {
+                return format::error(index + 1, "tarefa deve começar sem recuo");
+            }
+            let mut end = index + 1;
+            if version == 1 && !historical {
+                while end < lines.len() && (strip(lines[end]).is_empty() || lines[end].starts_with([' ', '\t'])) {
+                    end += 1;
+                }
+                while end > index + 1 && strip(lines[end - 1]).is_empty() {
+                    end -= 1;
+                }
+                skip = end;
+            } else {
+                while end < lines.len()
+                    && !strip(lines[end]).is_empty()
+                    && lines[end].chars().next().is_some_and(is_space)
+                    && task_match(lines[end]).is_none()
+                {
+                    end += 1;
+                }
+            }
+            let mut text = title.to_string();
+            for s in &lines[index + 1..end] {
+                text.push(' ');
+                text.push_str(strip(s));
+            }
+            let mut key = sha256_hex(format!("{index}\0{}", lines[index..end].concat()).as_bytes());
+            let checked = mark.eq_ignore_ascii_case(&'x');
+            let mut values = Values::default();
+            if version == 1 && !historical {
+                if strip(title).is_empty() || title.chars().count() > 500 || title.chars().any(|c| !is_printable(c)) {
+                    return format::error(index + 1, "título deve ter de 1 a 500 caracteres imprimíveis");
+                }
+                values = format::fields(&lines, index, end)?;
+                text = format!("{title}\n{}", lines[index + 1..end].concat().trim_end_matches(['\r', '\n']));
+                key = values.get("id").to_string();
+                if tasks.iter().any(|t| t.id == key) {
+                    return format::error(index + 1, &format!("ID duplicado: {key}"));
+                }
+                if checked != (section == "Done") {
+                    return format::error(index + 1, "checkbox e estado da tarefa são incompatíveis");
+                }
+            } else if historical {
+                if !checked {
+                    return format::error(index + 1, "histórico deve conter somente tarefas concluídas");
+                }
+                key = format!("history:{key}");
+            }
+            tasks.push(Task {
+                id: key,
+                section,
+                text,
+                done: checked || section == "Done",
+                start: index,
+                end,
+                title: title.to_string(),
+                summary: values.get("summary").to_string(),
+                execution: values.get("execution").to_string(),
+                acceptance: values.get("acceptance").to_string(),
+                origin: values.get("origin").to_string(),
+                reference: values.get("reference").to_string(),
+                reason: values.get("reason").to_string(),
+                historical,
+            });
+        }
+        if historical {
+            return format::error(lines.len(), "histórico sem delimitador final");
+        }
+        if version == 1 && fence.is_some() {
+            return format::error(lines.len(), "bloco de código sem fechamento");
+        }
+        let retired: Vec<&String> =
+            migrations.iter().filter(|r: &&MigrationRecord| r.kind == "identity").flat_map(|r| r.ids.iter().map(|(o, _)| o)).collect();
+        if tasks.iter().any(|t| retired.contains(&&t.id)) {
+            return format::error(1, "ID aposentado reutilizado; revisar mudança de identidade explícita");
+        }
+        Ok(Snapshot { repo, raw: raw.to_vec(), digest: sha256_hex(raw), tasks, format_version: version, migrations })
+    }
+
+    pub fn selected(&self, ids: &[String]) -> Result<Vec<&Task>> {
+        let wanted: std::collections::HashSet<&String> = ids.iter().collect();
+        let chosen: Vec<&Task> = self.tasks.iter().filter(|t| wanted.contains(&t.id)).collect();
+        if chosen.len() != wanted.len() || chosen.iter().any(|t| t.done) || chosen.is_empty() {
+            return Err(Error::new("Selection is empty, completed or no longer matches the task list"));
+        }
+        Ok(chosen)
+    }
+
+    /// Le o arquivo de novo e recusa se mudou desde a foto.
+    pub fn assert_current(&self) -> Result<Snapshot> {
+        let current = Snapshot::read(&self.repo)?;
+        if current.digest != self.digest {
+            return Err(Error::new("Task list changed; review and select the tasks again"));
+        }
+        Ok(current)
+    }
+
+    pub fn text(&self) -> &str {
+        decode_utf8(&self.raw).unwrap_or("")
+    }
+
+    pub fn retired_ids(&self) -> Vec<&String> {
+        self.migrations.iter().filter(|r| r.kind == "identity").flat_map(|r| r.ids.iter().map(|(o, _)| o)).collect()
+    }
+}
+
+/// `single_line()` do Python.
+pub fn single_line(value: &str, label: &str) -> Result<String> {
+    if strip(value).is_empty() || value.chars().count() > 500 {
+        return Err(Error(format!("{label} text is empty or too long")));
+    }
+    if value.chars().any(|c| !is_printable(c)) {
+        return Err(Error(format!("{label} must be a single line of printable text")));
+    }
+    Ok(strip(value).to_string())
+}
+
+/// Trava por projeto: uma por caminho de projeto na pasta de estado.
+pub struct Locked {
+    _lock: disk::FileLock,
+}
+
+pub fn locked(repo: &Path, root: &StateRoot) -> Result<Locked> {
+    disk::mkdir_private(root.path()).map_err(|e| Error::os(&e, Some(root.path())))?;
+    let path = root.join(format!("todo-{}.lock", StateRoot::key_for(repo))).map_err(|e| Error::os(&e, None))?;
+    Ok(Locked { _lock: disk::lock_exclusive(&path).map_err(|e| Error::os(&e, Some(&path)))? })
+}

@@ -1,7 +1,8 @@
-//! Binario `watchdog`. Neste ticket (T26) nenhum subcomando esta em Rust:
-//! toda invocacao e repassada ao Watchdog Python com os mesmos argumentos,
-//! ambiente, stdin/stdout/stderr e codigo de saida (o processo Python
-//! substitui este via exec, entao nada e copiado nem reinterpretado).
+//! Binario `watchdog`. A gaveta `ui` decide o que e servido por Rust (hoje:
+//! `watchdog todo`, T27); todo o resto, e os caminhos de `todo` que precisam do
+//! registro da geracao 1, sao repassados ao Watchdog Python com os mesmos
+//! argumentos, ambiente, stdin/stdout/stderr e codigo de saida (o processo
+//! Python substitui este via exec, entao nada e copiado nem reinterpretado).
 //!
 //! Onde esta o Python (README, "Binario Rust"):
 //!  1. `WATCHDOG_PY_ENTRY`: caminho do launcher `watchdog` (script Python);
@@ -39,12 +40,22 @@ fn find_entry() -> Option<PathBuf> {
 }
 
 fn main() -> ExitCode {
+    let args: Vec<std::ffi::OsString> = env::args_os().skip(1).collect();
+    let prog = env::args_os()
+        .next()
+        .and_then(|a| Path::new(&a).file_name().map(|n| n.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| "watchdog".into());
+    let columns = env::var("COLUMNS").ok();
+    let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
+    if let watchdog_ui::Routed::Handled(code) = watchdog_ui::route(&args, &prog, columns.as_deref(), &cwd) {
+        return ExitCode::from(code as u8);
+    }
     let Some(entry) = find_entry() else {
         eprintln!("watchdog: Python Watchdog nao encontrado; defina WATCHDOG_PY_ENTRY");
         return ExitCode::from(127);
     };
     let python = env::var_os("WATCHDOG_PYTHON").unwrap_or_else(|| "python3".into());
-    let err = Command::new(python).arg(&entry).args(env::args_os().skip(1)).exec();
+    let err = Command::new(python).arg(&entry).args(args).exec();
     eprintln!("watchdog: nao foi possivel executar o Python: {err}");
     ExitCode::from(127)
 }
