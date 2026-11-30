@@ -203,26 +203,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Pronto para despacho pelo Tasks (treino do Watchdog).
   Aceite:
     Os critérios da issue #48.
-- [ ] T28 (#52) Serve `project-instructions` and `project-plan` from Rust
-  ID: fa1b416f-e29f-4db0-9ec2-6603106ed685
-  Resumo:
-    Move the managed-instructions preview/check/apply and the JSON plan reader into the TODO drawer in Rust, sharing the snapshot/hash rule of the TODO.
-  Origem: pedido-humano
-  Referência: spec #49 and issue #52 (docs/issues/52-t28-project-instructions-plan-em-rust.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T27 (#51).
-  Aceite:
-    The criteria of issue #52.
-- [ ] T29 (#53) Serve `watchdog list` and `status` from Rust (Base Herdr, Identity drawer)
-  ID: 7b4c4a89-dbb1-49a4-a1b7-fb8da19a577c
-  Resumo:
-    Port the Herdr part of the Base and the Identity drawer far enough to serve `watchdog list` and `watchdog status`: candidate conversations, the verified conversation (account, session, pane) proven from pane, terminal, harness and native session, using Left Undone's identity engine read-only.
-  Origem: pedido-humano
-  Referência: spec #49 and issue #53 (docs/issues/53-t29-list-status-identidade-em-rust.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T26 (#50).
-  Aceite:
-    The criteria of issue #53.
 - [ ] T30 (#54) Serve `watchdog aviso` from Rust, with the full pane delivery and lock interop
   ID: 53ef05ec-a2e0-4abb-884c-6fe1790ba88a
   Resumo:
@@ -357,6 +337,26 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: O teste com modelo real já ocorreu. Falta o aceite do Vini previsto na tarefa.
 
 ## Feito
+- [x] 2026-11-30 T29 (#53) Serve `watchdog list` and `status` from Rust (Base Herdr, Identity drawer)
+  ID: 7b4c4a89-dbb1-49a4-a1b7-fb8da19a577c
+  Resumo:
+    Port the Herdr part of the Base and the Identity drawer far enough to serve `watchdog list` and `watchdog status`: candidate conversations, the verified conversation (account, session, pane) proven from pane, terminal, harness and native session, using Left Undone's identity engine read-only.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #53 (docs/issues/53-t29-list-status-identidade-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Sonnet subagent in .worktrees/T29, commit 533d122, integrated into drawers in e038bbf (one conflict in the SERVED list, resolved by the leader). Rust serves list and status; no Left Undone, outside Herdr, interactive choice and argparse-only args stay forwarded to Python. Risk for T41: SQLite via system libsqlite3 FFI. Session and leader_link not ported yet. rust/check.sh OK (parity 72/72 both modes); Python suites 855 tests per mode OK. Issue #53 still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #53.
+- [x] 2026-11-30 T28 (#52) Serve `project-instructions` and `project-plan` from Rust
+  ID: fa1b416f-e29f-4db0-9ec2-6603106ed685
+  Resumo:
+    Move the managed-instructions preview/check/apply and the JSON plan reader into the TODO drawer in Rust, sharing the snapshot/hash rule of the TODO.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #52 (docs/issues/52-t28-project-instructions-plan-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Sonnet subagent in .worktrees/T28, commit c7c42ea, integrated into drawers in e6da492. Rust serves project-instructions and project-plan; help, usage errors and abbreviations stay forwarded to Python. rust/check.sh OK; Python suites 855 tests per mode OK after T29. Issue #52 still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #52.
 - [x] 2026-11-30 T27 (#51) Serve `watchdog todo` from Rust (Base disk, TODO drawer)
   ID: 91a29ac2-9f3a-47b4-8264-a8cbe89143bd
   Resumo:
