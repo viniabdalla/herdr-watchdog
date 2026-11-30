@@ -1,0 +1,1 @@
+[T99 · painel wA:pB] T99 pronto: commit abc1234, testes Python 905 OK nos 2 modos; paridade 122 OK com Python e com Rust; cargo test OK. Esta mensagem é longa de propósito para quebrar em várias linhas no compositor do Claude e permitir capturar a tela real.

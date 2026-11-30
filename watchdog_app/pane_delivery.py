@@ -52,6 +52,12 @@ def check_binding(agent, binding):
         raise RuntimeError('O líder mudou; confira o vínculo antes de enviar')
 
 
+def is_rule(row):
+    """A horizontal box rule (the line Claude draws under its composer)."""
+    chars = [c[0] for c in row if not c[0].isspace()]
+    return len(chars) >= 3 and all(ch in '─━' for ch in chars)
+
+
 def composer(screen):
     """Require an empty visible composer; dim placeholder text is not a draft.
 
@@ -95,6 +101,17 @@ def composer(screen):
             start -= 1
         n, i = next((row, col) for row, col in candidates if start <= row <= n)
     content = [rows[n][i+1:]]
+    if bg is None:
+        # Claude draws no composer background: continuation rows repeat the gutter
+        # and a rule row closes the box. Without that closing rule (a pane too short
+        # to show it, or an unknown layout) only the marker row is read: fail closed.
+        rule = next((k for k in range(n+1, len(rows)) if is_rule(rows[k])), None)
+        margin = i+2
+        if rule is not None and all(all(c[0].isspace() for c in row[:margin]) for row in rows[n+1:rule]):
+            content += [row[margin:] for row in rows[n+1:rule]]
+            while len(content) > 1 and not any(c[0].strip() for c in content[-1]):
+                content.pop()
+        rows = []
     for row in rows[n+1:]:
         if not any(c[0].strip() for c in row):
             if bg is None: break
@@ -108,7 +125,7 @@ def composer(screen):
     if all(not char.strip() or dim for row in content for char, dim, _ in row):
         return []
     text = [''.join(c[0] for c in row).rstrip() for row in content]
-    if text and text[0].startswith(' '): text[0] = text[0][1:]
+    if text and text[0][:1] in (' ', '\xa0'): text[0] = text[0][1:]
     return text
 
 
