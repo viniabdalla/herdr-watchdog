@@ -203,16 +203,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Pronto para despacho pelo Tasks (treino do Watchdog).
   Aceite:
     Os critérios da issue #48.
-- [ ] T30 (#54) Serve `watchdog aviso` from Rust, with the full pane delivery and lock interop
-  ID: 53ef05ec-a2e0-4abb-884c-6fe1790ba88a
-  Resumo:
-    Tracer bullet through Base, Entrega and Despacho.
-  Origem: pedido-humano
-  Referência: spec #49 and issue #54 (docs/issues/54-t30-aviso-entrega-em-rust.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T29 (#53).
-  Aceite:
-    The criteria of issue #54.
 - [ ] T31 (#55) Serve `watchdog pane` recovery commands from Rust
   ID: 57ae6ce2-8bd1-4193-a026-7d0bc9ab4379
   Resumo:
@@ -337,6 +327,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: O teste com modelo real já ocorreu. Falta o aceite do Vini previsto na tarefa.
 
 ## Feito
+- [x] 2026-11-30 T30 (#54) Serve `watchdog aviso` from Rust, with the full pane delivery and lock interop
+  ID: 53ef05ec-a2e0-4abb-884c-6fe1790ba88a
+  Resumo:
+    Tracer bullet through Base, Entrega and Despacho.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #54 (docs/issues/54-t30-aviso-entrega-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Sonnet subagent in .worktrees/T30, commit 45c9d3f, integrated into drawers in 5d603c5. Rust serves aviso pronto|BLOQUEIO with the full Entrega state machine (lock, empty-composer wait, paste, verify, Enter, consumption; uncertain/queued/stalled records; exit 2 after 30 s with background wait) and the executor-registry mark in Despacho; Python<->Rust pane lock interop tested. rust/check.sh OK (parity 89/89 both modes); Python suites 872 tests: FULL_CONTROLS OK, default mode 1 failure under load (AvisoParityTests human-draft timing) that passed 5/5 when rerun alone. Issue #54 still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #54.
 - [x] 2026-11-30 T29 (#53) Serve `watchdog list` and `status` from Rust (Base Herdr, Identity drawer)
   ID: 7b4c4a89-dbb1-49a4-a1b7-fb8da19a577c
   Resumo:
