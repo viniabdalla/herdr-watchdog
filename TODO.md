@@ -387,7 +387,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Referência: spec #66 and issue #67 (docs/issues/67-t42-capturas-compositor-claude-codex.md)
   Execução:
     Ready for dispatch from Tasks. First ticket of spec #66; it never types into an existing pane.
-  Execução:
     Sonnet executor via kit (wA:pQ; a first Codex executor was stopped at 4% weekly quota, its partial captures reused), commit d2eb82a, integrated in 83b0511. Fixtures in tests/fixtures/composer/, note docs/composer-captures.md with the send sequence for T43. Integration checks in an isolated PID namespace: parity 191/191 Python; Python suites 982 per mode OK except the PID-namespace-only process-ancestry test; cargo test has the known ETXTBSY race in entrega/tests/send.rs (pre-existing since T30). Issue still open: closing waits for Vini.
   Aceite:
     The criteria of issue #67.
