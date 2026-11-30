@@ -1,0 +1,41 @@
+
+ ▐▛███▛█   Claude Code v2.1.319
+▝▜██████▀  Fable 5.2 · <plan>
+ ▝▝   ▝▝   <probe-directory>
+
+
+❯ Reply only with PROBE_IDLE_CLAUDE. Do not use tools or modify files.
+
+● PROBE_IDLE_CLAUDE
+
+✻ Cogitated for 1s · done 4:02 PM · 1 shell still running
+
+❯ Run only the harmless shell command sleep 30, then reply PROBE_SLEEP_DONE. Do not inspect or change any files.
+
+● Bash(sleep 30)
+  ⎿  Error: Blocked: standalone sleep 30. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background:
+     true. Do not chain shorter sleeps to work around this block.
+
+● Bash(sleep 30)
+  ⎿  Running in the background (↓ to manage)
+  ⎿  Allowed by auto mode
+
+● sleep 30 is running in the background (a foreground sleep is blocked by the harness); I'll reply with the done marker once it finishes.
+
+✻ Baked for 4s · done 4:02 PM · 1 shell still running
+
+❯ Run python3 -c "import time; time.sleep(20)" in the foreground, then reply DONE. Do not inspect or modify files.
+
+● Bash(python3 -c "import time; time.sleep(20)")
+  ⎿  Running…
+
+❯ PROBE_SEPARATE_BUSY: reply ACK after the current task.
+  ctrl+enter to send now
+
+✶ Grooving… (3s · ↓ 31 tokens)
+  ⎿  Tip: Try the new fullscreen renderer — flicker-free output, mouse support, auto-copy on select · /tui fullscreen
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Press up to edit queued messages
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on · 1 shell · esc to interrupt · ← 1 agent · ↓ to manage                                                                                 Update available! Run: mise upgrade claude

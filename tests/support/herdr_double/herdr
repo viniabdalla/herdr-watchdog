@@ -62,6 +62,9 @@ def screen(p, fmt):
 
     In ANSI the placeholder is dim (`\\x1b[2m`), which is how the delivery tells an empty composer
     from a draft; a draft that merely spells the placeholder words stays a draft."""
+    raw = p.get('raw_ansi' if fmt == 'ansi' else 'raw_text')
+    if raw is not None:  # a captured real screen, served verbatim (tests/fixtures/composer)
+        return raw
     draft = p.get('draft', '')
     if p.get('collapsed') and draft:  # a long paste folded into a label: the text is not visible
         draft = '[Pasted text #1]'

@@ -1,0 +1,58 @@
+╭───────────────────────────────────────────────────────────────╮
+│ ✨ Update available! 0.167.0 -> 0.172.0                       │
+│ See https://github.com/openai/codex for installation options. │
+│                                                               │
+│ See full release notes:                                       │
+│ https://github.com/openai/codex/releases/latest               │
+╰───────────────────────────────────────────────────────────────╯
+
+
+  >_ OpenAI Codex (v0.167.0)
+     <probe-directory>
+
+⚠ Heads up, you have less than 5% of your weekly limit left. Run /status for a breakdown.
+
+
+› Reply only with PROBE_IDLE_CODEX. Do not use tools or modify files.
+
+
+• PROBE_IDLE_CODEX
+
+  Worked for 2s • 4:02 PM
+
+
+› Run only the harmless shell command sleep 30, then reply PROBE_SLEEP_DONE. Do not inspect or change any files.
+
+
+• Vou executar sleep 30 e responder ao terminar.
+
+
+› PROBE_NOTICE while working. Reply only ACK after the current task.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+• Working (10s • esc to interrupt) · 1 background terminal running · /ps to view · /stop to close
+
+                                                                                                                                 ⚠ weekly limit: only 4% left · resets at 5:28 PM on 1 Dec · /status
+
+› Ask Codex to do anything
+
+  GPT-6.1-Sol medium · <account> · Workspace · Context 4% used · weekly 4% left · 17K used
+  ← for agents · ? for shortcuts                                                                                                                                           ⚠ 2 warnings · f2 to view

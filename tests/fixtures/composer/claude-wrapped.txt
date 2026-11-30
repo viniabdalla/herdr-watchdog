@@ -1,0 +1,12 @@
+
+ ▐▛███▛█   Claude Code v2.1.319
+▝▜██████▀  Fable 5.2 · <plan>
+ ▝▝   ▝▝   <probe-directory>
+
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ WRAPPED DRAFT word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word
+  word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word
+  word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)                                                                                                                   Update available! Run: mise upgrade claude
