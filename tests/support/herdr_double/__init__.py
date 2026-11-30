@@ -59,6 +59,10 @@ class HerdrDouble:
     def set_screen(self, pane_id, text):
         self.update_pane(pane_id, screen=text)
 
+    def set_raw_screen(self, pane_id, text=None, ansi=None):
+        """Serve a captured real screen verbatim to `pane read` (text and/or ANSI); None keeps the synthetic one."""
+        self.update_pane(pane_id, raw_text=text, raw_ansi=ansi)
+
     def consume_on_enter(self, value=True):
         self._edit(lambda s: s.update(consume_on_enter=value))
 

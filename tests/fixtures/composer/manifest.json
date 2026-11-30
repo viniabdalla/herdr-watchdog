@@ -1,0 +1,180 @@
+[
+ {
+  "name": "claude-empty",
+  "harness": "claude",
+  "state": "empty",
+  "text": "claude-empty.txt",
+  "answer": "empty",
+  "why": "prompt row holds only the dim hint text; in plain text it looks like a draft, so the answer needs the ANSI dim attribute (see claude-ghost)"
+ },
+ {
+  "name": "claude-ghost",
+  "harness": "claude",
+  "state": "empty-after-turn",
+  "text": "claude-ghost.txt",
+  "answer": "empty",
+  "why": "dim (SGR 2) suggested prompt after a finished turn; plain text shows it as typed text",
+  "ansi": "claude-ghost.ansi"
+ },
+ {
+  "name": "claude-draft",
+  "harness": "claude",
+  "state": "draft",
+  "text": "claude-draft.txt",
+  "answer": "busy",
+  "why": "a person is typing"
+ },
+ {
+  "name": "claude-wrapped",
+  "harness": "claude",
+  "state": "wrapped",
+  "text": "claude-wrapped.txt",
+  "answer": "busy",
+  "why": "text over three rows, continuation rows indented"
+ },
+ {
+  "name": "claude-pasted",
+  "harness": "claude",
+  "state": "pasted",
+  "text": "claude-pasted.txt",
+  "answer": "busy",
+  "why": "[Pasted text #N +M lines] label"
+ },
+ {
+  "name": "claude-slash",
+  "harness": "claude",
+  "state": "slash-menu",
+  "text": "claude-slash.txt",
+  "answer": "busy",
+  "why": "\"/\" typed, command menu open above the composer"
+ },
+ {
+  "name": "claude-slash-copy",
+  "harness": "claude",
+  "state": "slash-menu",
+  "text": "claude-slash-copy.txt",
+  "answer": "busy",
+  "why": "\"/copy\" pasted, menu open; same screen is read as empty ~15-20 ms after the paste returns",
+  "ansi": "claude-slash-copy.ansi"
+ },
+ {
+  "name": "claude-permission",
+  "harness": "claude",
+  "state": "permission",
+  "text": "claude-permission.txt",
+  "answer": "unknown",
+  "why": "permission dialog replaces the composer"
+ },
+ {
+  "name": "claude-trust",
+  "harness": "claude",
+  "state": "trust",
+  "text": "claude-trust.txt",
+  "answer": "unknown",
+  "why": "folder-trust screen, no composer"
+ },
+ {
+  "name": "claude-short",
+  "harness": "claude",
+  "state": "short-pane",
+  "text": "claude-short.txt",
+  "answer": "unknown",
+  "why": "pane too short: the top rule of the composer is cut off"
+ },
+ {
+  "name": "claude-working",
+  "harness": "claude",
+  "state": "working",
+  "text": "claude-working.txt",
+  "answer": "empty",
+  "why": "agent working, composer row empty: a notice can be queued"
+ },
+ {
+  "name": "claude-working-queued",
+  "harness": "claude",
+  "state": "working-queued",
+  "text": "claude-working-queued.txt",
+  "answer": "empty",
+  "why": "queued message above, dim hint \"Press up to edit queued messages\" in the prompt row"
+ },
+ {
+  "name": "codex-empty",
+  "harness": "codex",
+  "state": "empty",
+  "text": "codex-empty.txt",
+  "answer": "empty",
+  "why": "dim placeholder \"Ask Codex to do anything\""
+ },
+ {
+  "name": "codex-draft",
+  "harness": "codex",
+  "state": "draft",
+  "text": "codex-draft.txt",
+  "answer": "busy",
+  "why": "a person is typing"
+ },
+ {
+  "name": "codex-wrapped",
+  "harness": "codex",
+  "state": "wrapped",
+  "text": "codex-wrapped.txt",
+  "answer": "busy",
+  "why": "text over three rows"
+ },
+ {
+  "name": "codex-pasted",
+  "harness": "codex",
+  "state": "pasted",
+  "text": "codex-pasted.txt",
+  "answer": "busy",
+  "why": "long paste shown inline"
+ },
+ {
+  "name": "codex-slash",
+  "harness": "codex",
+  "state": "slash-menu",
+  "text": "codex-slash.txt",
+  "answer": "busy",
+  "why": "\"/\" typed, menu rows start with the same \"›\" as the composer"
+ },
+ {
+  "name": "codex-permission",
+  "harness": "codex",
+  "state": "permission",
+  "text": "codex-permission.txt",
+  "answer": "unknown",
+  "why": "selection dialog; the selected row starts with \"›\" like a composer"
+ },
+ {
+  "name": "codex-short",
+  "harness": "codex",
+  "state": "short-pane",
+  "text": "codex-short.txt",
+  "answer": "unknown",
+  "why": "pane too short: only the prompt row and footer are visible"
+ },
+ {
+  "name": "codex-working",
+  "harness": "codex",
+  "state": "working",
+  "text": "codex-working.txt",
+  "answer": "empty",
+  "why": "working, placeholder in the composer"
+ },
+ {
+  "name": "codex-working-queued",
+  "harness": "codex",
+  "state": "working-queued",
+  "text": "codex-working-queued.txt",
+  "answer": "empty",
+  "why": "a notice sent while working shows as a \"›\" line in the transcript, composer back to the placeholder"
+ },
+ {
+  "name": "codex-startup",
+  "harness": "codex",
+  "state": "startup",
+  "text": "codex-startup.txt",
+  "answer": "empty",
+  "why": "fresh start; this Codex version shows no folder-trust screen"
+ }
+]

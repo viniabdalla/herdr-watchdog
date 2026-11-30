@@ -1,0 +1,4 @@
+  Short pane draft row 15
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)                                                                                                                   Update available! Run: mise upgrade claude
+                                                                                                                                                            ctrl+g to edit in Omarchy-launch-editor

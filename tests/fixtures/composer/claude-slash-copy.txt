@@ -1,0 +1,8 @@
+  ❯ /copy                                            Copy Claude's last response to clipboard (or /copy N for the Nth-latest)
+    /fork                                            Copy this conversation into a new background session and keep working here
+    /google-workspace                                Read this before the first Google Drive, Docs, Sheets or Slides connector call whenever the task creates or changes a Google file. Use this
+                                                     skill whenever the user wants to create or change a Google Doc, Sheet or Slides file in their Google Drive. Triggers include: a request that …
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /copy
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [█░░░░░░░░░] 7% (67.5k TOK)  |  5h: [████████░░] 80%  |  7d: 7% used  |  Model: Fable 5.2
