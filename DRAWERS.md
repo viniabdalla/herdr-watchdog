@@ -72,7 +72,7 @@ Módulos por gaveta, depois das mudanças:
   - conhecer panes, conversas ou agentes.
 - Fluxo: lê o arquivo → foto → responde ou edita sob trava → confere que o arquivo não mudou → grava.
 - Desenho duas vezes: (a) devolver o texto e deixar cada chamador editar; (b) receber "conclua a tarefa X a partir da foto F" e fazer tudo por dentro. Vence (b): a regra da foto fresca fica num lugar só. Hoje o Curador, o Tasks e o Despacho aplicam a mesma regra porque usam esta gaveta, e isso continua.
-- Erro eliminado por definição: concluir uma tarefa já concluída devolve a mesma foto, sem erro.
+- Erro eliminado por definição: nenhum por enquanto. Concluir uma tarefa já concluída devolve erro de conflito no Python, e o port mantém esse comportamento por paridade (T27, 2026-11-30). Mudar isso é decisão à parte, depois do port.
 - Testes A/B: editar com foto velha é recusado e o arquivo não muda; uma linha "Bloqueado por" ambígua vira decisão pendente, não bloqueio inventado; `watchdog todo` funciona sem nenhum estado da geração 1 no disco; o grupo reconhece a tarefa depois de prefixo de data e de bloqueio acrescentado.
 
 ### Identidade
