@@ -230,6 +230,10 @@ def main(argv=None):
     if argv[:1] == ['mission']:
         from .mission_cli import main as mission_main
         return mission_main(argv[1:])
+    if argv[:1] == ['pane'] and argv[1:2] and argv[1] in ('resume', 'watch', 'reconcile', 'queue-snapshot',
+                                                           'resolve-queue', 'recover-notice'):
+        from .pane_delivery import main as delivery_main
+        return delivery_main(argv[1:], prog='watchdog pane')
     if argv[:1] == ['pane']:
         from .panes import main as pane_main
         return pane_main(argv[1:])

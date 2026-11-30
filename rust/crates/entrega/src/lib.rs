@@ -18,6 +18,7 @@ pub mod composer;
 mod delivery;
 mod job;
 mod queue;
+pub mod recovery;
 
 pub use delivery::{send, Outcome, SendError, SendOptions};
 pub use queue::watch;

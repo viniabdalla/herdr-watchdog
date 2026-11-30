@@ -43,7 +43,7 @@ pub fn queued_paths(pending: &Path) -> Vec<PathBuf> {
     found
 }
 
-fn object(value: Value) -> Res<Map<String, Value>> {
+pub(crate) fn object(value: Value) -> Res<Map<String, Value>> {
     match value {
         Value::Object(map) => Ok(map),
         _ => err("registro invalido"),
@@ -51,7 +51,7 @@ fn object(value: Value) -> Res<Map<String, Value>> {
 }
 
 /// `archive_original`: grava, fsync, 0600 e troca, sem fsync da pasta.
-fn archive_original(path: &Path, raw: &str) -> Res<()> {
+pub(crate) fn archive_original(path: &Path, raw: &str) -> Res<()> {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let stem = match name.rfind('.') {
         Some(i) if i > 0 => name[..i].to_string(),
@@ -70,7 +70,7 @@ fn archive_original(path: &Path, raw: &str) -> Res<()> {
 }
 
 /// Ids de registros antigos ficam na visao de decisao; o original nao muda.
-fn reconciliation_id(job: &Map<String, Value>, source: &str) -> String {
+pub(crate) fn reconciliation_id(job: &Map<String, Value>, source: &str) -> String {
     if let Some(id) = job.get("delivery_id").filter(|v| truthy(Some(v))).and_then(Value::as_str) {
         return id.to_string();
     }
@@ -78,7 +78,7 @@ fn reconciliation_id(job: &Map<String, Value>, source: &str) -> String {
     format!("legacy-{}", &digest[..24])
 }
 
-fn mkdir_archive(path: &Path) -> Res<()> {
+pub(crate) fn mkdir_archive(path: &Path) -> Res<()> {
     match std::fs::DirBuilder::new().mode(0o700).create(path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && path.is_dir() => Ok(()),
@@ -86,11 +86,11 @@ fn mkdir_archive(path: &Path) -> Res<()> {
     }
 }
 
-fn str_of<'a>(map: &'a Map<String, Value>, key: &str) -> Res<&'a str> {
+pub(crate) fn str_of<'a>(map: &'a Map<String, Value>, key: &str) -> Res<&'a str> {
     Ok(field(map, key)?.as_str().unwrap_or_default())
 }
 
-fn with_status(state: &Map<String, Value>, status: &str) -> Value {
+pub(crate) fn with_status(state: &Map<String, Value>, status: &str) -> Value {
     let mut copy = state.clone();
     set(&mut copy, "status", s(status));
     Value::Object(copy)
@@ -202,7 +202,7 @@ fn check_stalled(pending: &Path) -> Res<()> {
     atomic(&state_path, &awaiting)
 }
 
-fn finish_resolution(pending: &Path, state_path: &Path, state: &Map<String, Value>) -> Res<()> {
+pub(crate) fn finish_resolution(pending: &Path, state_path: &Path, state: &Map<String, Value>) -> Res<()> {
     for path in field(state, "paths")?.as_array().cloned().unwrap_or_default() {
         let _ = fs::remove_file(path.as_str().unwrap_or_default());
     }
@@ -222,7 +222,7 @@ fn finish_resolution(pending: &Path, state_path: &Path, state: &Map<String, Valu
 }
 
 /// Sob a trava: conclui uma decisao duravel antes de qualquer entrada no pane.
-fn finish_notice_recovery(pending: &Path, state_path: &Path, state: &Map<String, Value>) -> Res<()> {
+pub(crate) fn finish_notice_recovery(pending: &Path, state_path: &Path, state: &Map<String, Value>) -> Res<()> {
     let plan = object(field(state, "recovery")?.clone())?;
     let receipt_path = PathBuf::from(str_of(&plan, "receipt")?);
     let receipt = object(load(&receipt_path)?)?;
@@ -296,14 +296,14 @@ pub fn watch(entrega: &Entrega, record: &Path) -> i32 {
         Ok(j) => j,
         Err(Failure::Error(m)) if m.starts_with("[Errno 2]") => return 0,
         Err(e) => {
-            eprintln!("{}", e.message());
+            eprintln!("Watchdog: {}", e.message());
             return 1;
         }
     };
     let (pane, session) = match (text_field(&job, "pane"), job.get("session").and_then(Value::as_str)) {
         (Ok(p), s) => (p, s.map(str::to_string)),
         (Err(e), _) => {
-            eprintln!("{}", e.message());
+            eprintln!("Watchdog: {}", e.message());
             return 1;
         }
     };
@@ -316,14 +316,14 @@ pub fn watch(entrega: &Entrega, record: &Path) -> i32 {
                     Ok(true) => {}
                     Ok(false) => return 0,
                     Err(e) => {
-                        eprintln!("{}", e.message());
+                        eprintln!("Watchdog: {}", e.message());
                         return 1;
                     }
                 }
             }
             Err(HoldError::Busy) => {}
             Err(HoldError::Io(e)) => {
-                eprintln!("{}", watchdog_base::disk::os_error_message(&e, None));
+                eprintln!("Watchdog: {}", watchdog_base::disk::os_error_message(&e, None));
                 return 1;
             }
         }
