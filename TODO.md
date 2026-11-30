@@ -213,16 +213,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: T32 (#56).
   Aceite:
     The criteria of issue #57.
-- [ ] T42 (#67) Capture real Claude and Codex composer screens and settle the send sequence
-  ID: 7edf106a-557d-4436-ba15-dfd11367ce04
-  Resumo:
-    In disposable panes, record what the Claude and Codex composers show and how they react to paste and Enter, as fixtures for the Herdr double and a findings note that fixes the send sequence for T43.
-  Origem: pedido-humano
-  Referência: spec #66 and issue #67 (docs/issues/67-t42-capturas-compositor-claude-codex.md)
-  Execução:
-    Ready for dispatch from Tasks. First ticket of spec #66; it never types into an existing pane.
-  Aceite:
-    The criteria of issue #67.
 - [ ] T43 (#68) Deliver by asking only whether the composer is empty
   ID: 1282a2ad-5d79-4c16-9a65-fe3ed4c29f2a
   Resumo:
@@ -389,6 +379,18 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-11-30 T42 (#67) Capture real Claude and Codex composer screens and settle the send sequence
+  ID: 7edf106a-557d-4436-ba15-dfd11367ce04
+  Resumo:
+    In disposable panes, record what the Claude and Codex composers show and how they react to paste and Enter, as fixtures for the Herdr double and a findings note that fixes the send sequence for T43.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #67 (docs/issues/67-t42-capturas-compositor-claude-codex.md)
+  Execução:
+    Ready for dispatch from Tasks. First ticket of spec #66; it never types into an existing pane.
+  Execução:
+    Sonnet executor via kit (wA:pQ; a first Codex executor was stopped at 4% weekly quota, its partial captures reused), commit d2eb82a, integrated in 83b0511. Fixtures in tests/fixtures/composer/, note docs/composer-captures.md with the send sequence for T43. Integration checks in an isolated PID namespace: parity 191/191 Python; Python suites 982 per mode OK except the PID-namespace-only process-ancestry test; cargo test has the known ETXTBSY race in entrega/tests/send.rs (pre-existing since T30). Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #67.
 - [x] 2026-11-30 T36 (#60) Serve the launcher, `layout N` and the picker from Rust
   ID: d657c7ef-5b3a-4193-8b4b-1c37012da59f
   Resumo:
