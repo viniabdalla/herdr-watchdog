@@ -1328,5 +1328,234 @@ class AvisoParityTests(unittest.TestCase):
         self.assertEqual(again.stdout.split(), ['free'], again.stderr)
 
 
+class LauncherParityTests(unittest.TestCase):
+    """`watchdog`, `layout N`, `pick` and the picker (T36), against the Herdr double.
+
+    Each case runs the Python reference and the subject in the SAME sandbox (same fake agent processes,
+    so pids match); the state and the double are put back between the two runs.
+    Spec #49: story 1 (line 47, same commands), story 2 (line 48, layouts reuse terminals), story 3
+    (line 49, Esc cancels before any change), story 15 (line 61, WATCHDOG_FULL_CONTROLS=1 keeps the frozen panels).
+    """
+    MUTATIONS = ('pane move', 'pane split', 'pane run', 'pane rename', 'pane swap', 'tab create', 'tab focus', 'plugin pane')
+    PY = {sys.executable, os.path.realpath(sys.executable), shutil.which('python3') or ''} - {''}
+
+    def box(self, agents=1):
+        box = Sandbox()
+        box.herdr.state['panes'] = []
+        box.herdr._write()
+        box.agent('claude', 'wT36:c1', 'c1111111-aaaa')
+        for number in range(2, agents + 1):
+            box.agent('claude', 'wT36:c%d' % number, 'c%d111111-aaaa' % number)
+        self.addCleanup(box.close)
+        self.initial = (box.root / 'herdr' / 'state.json').read_text()
+        return box
+
+    def reset(self, box):
+        for folder in ('state', 'wstate'):
+            shutil.rmtree(box.root / folder, ignore_errors=True)
+        (box.root / 'herdr' / 'state.json').write_text(self.initial)
+        box.herdr.clear_calls()
+
+    def normal(self, seen):
+        text = json.dumps(seen)
+        for python in self.PY:
+            text = text.replace(python, '<PY>')
+        return json.loads(re.sub(r'(?<![0-9a-f])\d{19}(?![0-9a-f])', '<ID>', text))
+
+    def both(self, box, args, then=None, tty_keys=None, env=None):
+        seen = []
+        for binary in (REFERENCE, SUBJECT):
+            self.reset(box)
+            saved = dict(box.env)
+            box.env.update(env or {})
+            try:
+                if tty_keys is None:
+                    run = box.run(binary, args)
+                else:
+                    run = self.pty(box, binary, args, tty_keys)
+                if then:
+                    box.herdr.clear_calls()
+                    run = then(box, binary)
+                seen.append(self.normal(box.observe(run)))
+            finally:
+                box.env = saved
+        reference, subject = seen
+        self.assertEqual(subject, reference)
+        return subject
+
+    def pty(self, box, binary, args, keys):
+        import pty
+        import select
+        args = [a.replace('{repo}', str(box.repo)) for a in args]
+        master, slave = pty.openpty()
+        env = dict(box.env, TERM='xterm', LINES='30', COLUMNS='90')
+        process = subprocess.Popen([binary] + args, stdin=slave, stdout=slave, stderr=subprocess.PIPE, text=True,
+                                   env=env, cwd=box.root / 'home', close_fds=True)
+        os.close(slave)
+        deadline = time.monotonic() + 40
+        sent = 0
+        started = time.monotonic()
+        while process.poll() is None and time.monotonic() < deadline:
+            if select.select([master], [], [], .1)[0]:
+                try:
+                    os.read(master, 65536)
+                except OSError:
+                    break
+            if sent < len(keys) and time.monotonic() - started > 1.5 + sent * .6:
+                os.write(master, keys[sent].encode())
+                sent += 1
+        if process.poll() is None:
+            process.kill()
+        os.close(master)
+        stderr = process.stderr.read()
+        process.stderr.close()
+        return subprocess.CompletedProcess(args, process.wait(), '', stderr)
+
+    def mutations(self, seen):
+        return [' '.join(c['args'][:2]) for c in seen['herdr'] if c['via'] == 'cli' and ' '.join(c['args'][:2]) in self.MUTATIONS]
+
+    # -- layouts ---------------------------------------------------------------
+    def test_each_layout_gives_the_python_result_and_creates_only_the_four_panels(self):
+        # spec #49 line 47 (story 1) and 48 (story 2).
+        box = self.box()
+        for number in '1234':
+            seen = self.both(box, ['layout', number, '--repo', '{repo}'])
+            self.assertEqual(seen['code'], 0, seen['stderr'])
+            self.assertIn('layout ' + number, seen['stdout'])
+            created = [c for c in seen['herdr'] if c['args'][:2] in (['tab', 'create'], ['pane', 'split'])]
+            self.assertEqual(len(created), 3 + bool(shutil.which('yazi')), 'one terminal per panel, none for the conversation')
+        self.assertTrue(any(f.endswith('preferences.json') for f in seen['files']))
+
+    def test_layout_names_and_the_environment_layout(self):
+        box = self.box()
+        self.both(box, ['layout', 'separate-tab', '--repo', '{repo}'])
+        self.both(box, ['--layout', 'slim-column', '--repo', '{repo}'])
+        self.both(box, ['pick', '--repo', '{repo}'], env={'WATCHDOG_LAYOUT': '1'})
+
+    def test_changing_layout_reuses_the_running_terminals(self):
+        # spec #49 line 48 (story 2): the second layout moves terminals, it does not create or restart any.
+        box = self.box()
+
+        def second(box, binary):
+            return box.run(binary, ['layout', '3', '--repo', '{repo}'])
+        for_each = []
+        for binary in (REFERENCE, SUBJECT):
+            self.reset(box)
+            box.run(binary, ['layout', '2', '--repo', '{repo}'])
+            box.herdr.clear_calls()
+            for_each.append(self.normal(box.observe(second(box, binary))))
+        self.assertEqual(for_each[1], for_each[0])
+        verbs = [' '.join(c['args'][:2]) for c in for_each[1]['herdr'] if c['via'] == 'cli']
+        self.assertEqual(for_each[1]['code'], 0, for_each[1]['stderr'])
+        self.assertFalse({'pane split', 'tab create', 'pane run'} & set(verbs), verbs)
+
+    def test_a_replaced_panel_terminal_is_refused_before_anything_moves(self):
+        # spec #49 line 48 + Paineis UI "Nunca faz": nunca reutiliza um terminal trocado.
+        box = self.box()
+        results = []
+        for binary in (REFERENCE, SUBJECT):
+            self.reset(box)
+            box.run(binary, ['layout', '2', '--repo', '{repo}'])
+            state = json.loads(next(f for f in (box.root / 'wstate').glob('*.json') if f.name != 'preferences.json').read_text())
+            box.herdr.update_pane(state['panes']['tasks']['pane_id'], terminal_id='someone-else', cwd='/elsewhere')
+            box.herdr.clear_calls()
+            results.append(self.normal(box.observe(box.run(binary, ['layout', '1', '--repo', '{repo}']))))
+        self.assertEqual(results[1], results[0])
+        self.assertEqual(results[1]['code'], 1)
+        self.assertIn('was replaced by another terminal', results[1]['stderr'])
+        self.assertEqual([c for c in results[1]['herdr'] if c['args'][:2] in (['pane', 'move'], ['pane', 'split'], ['tab', 'create'], ['pane', 'run'])], [])
+
+    def test_list_option_prints_the_presets(self):
+        seen = self.both(self.box(), ['--list'])
+        self.assertIn('4. Slim column + tab', seen['stdout'])
+
+    def test_a_layout_that_does_not_exist_keeps_the_python_usage_error(self):
+        seen = self.both(self.box(), ['layout', '9', '--repo', '{repo}'])
+        self.assertEqual(seen['code'], 2)
+
+    # -- no terminal: open the picker pane -------------------------------------
+    def test_without_a_terminal_the_picker_pane_is_opened_for_the_one_conversation(self):
+        seen = self.both(self.box(), ['--repo', '{repo}'])
+        self.assertEqual(seen['code'], 0)
+        self.assertIn('--entrypoint', json.dumps(seen['herdr']))
+        self.assertEqual(self.mutations(seen), ['plugin pane'])
+
+    def test_without_a_terminal_two_conversations_are_never_picked_for_the_user(self):
+        seen = self.both(self.box(agents=2), ['layout', '2', '--repo', '{repo}'], env={'HERDR_PLUGIN_CONTEXT_JSON': '{"focused_pane_id": "wT36:c1"}'})
+        self.assertEqual(self.mutations(seen), ['plugin pane'])
+
+    # -- the picker, in a terminal ---------------------------------------------
+    def test_escape_in_the_layout_picker_makes_no_mutation_call(self):
+        # spec #49 line 49 (story 3).
+        seen = self.both(self.box(), ['--repo', '{repo}'], tty_keys=['\x1b'])
+        self.assertEqual(seen['code'], 0, seen['stderr'])
+        self.assertEqual(self.mutations(seen), [])
+        self.assertEqual(sorted(seen['files']), ['repo/TODO.md'], 'nothing written')
+
+    def test_q_in_the_layout_picker_also_cancels(self):
+        seen = self.both(self.box(), ['--repo', '{repo}'], tty_keys=['q'])
+        self.assertEqual(self.mutations(seen), [])
+
+    def test_enter_in_the_layout_picker_applies_the_chosen_layout(self):
+        seen = self.both(self.box(), ['--repo', '{repo}'], tty_keys=['3', '\r'])
+        self.assertEqual(seen['code'], 0, seen['stderr'])
+        self.assertIn('pane move', self.mutations(seen))
+        self.assertEqual(json.loads([v for k, v in seen['files'].items() if k.endswith('preferences.json')][0]), {'layout': 3})
+
+    def test_escape_in_the_conversation_picker_makes_no_mutation_call(self):
+        # spec #49 line 49 (story 3): also the first picker, before the layout one.
+        seen = self.both(self.box(agents=2), ['--repo', '{repo}'], tty_keys=['\x1b'])
+        self.assertEqual(seen['code'], 0, seen['stderr'])
+        self.assertEqual(self.mutations(seen), [])
+        self.assertNotIn('pane get', ' '.join(' '.join(c['args'][:2]) for c in seen['herdr']))
+
+    # -- the panels not yet ported ---------------------------------------------
+    def stub(self, box, name='stub'):
+        record = box.root / (name + '.json')
+        script = box.root / (name + '.py')
+        script.write_text('import json, os, sys\njson.dump({"argv": sys.argv[1:], "full": os.environ.get("WATCHDOG_FULL_CONTROLS")}, open(%r, "w"))\nraise SystemExit(7)\n' % str(record))
+        return script, record
+
+    def test_full_controls_forwards_tasks_and_progress_whole_to_python(self):
+        # spec #49 line 61 (story 15): same arguments, same exit code.
+        box = self.box()
+        script, record = self.stub(box)
+        for role in ('tasks', 'progress'):
+            args = ['panel', role, '--repo', str(box.repo), '--yazi-client-id', '123', '--binding-file', '/x/b.json']
+            box.env.update(WATCHDOG_FULL_CONTROLS='1', WATCHDOG_PY_ENTRY=str(script))
+            run = box.run(SUBJECT, args)
+            self.assertEqual(run.returncode, 7, run.stderr)
+            seen = json.loads(record.read_text())
+            self.assertEqual(seen, {'argv': args, 'full': '1'})
+            self.assertEqual([c for c in box.herdr.calls()], [], 'the binary did not touch Herdr')
+
+    def test_panels_not_yet_ported_are_still_opened_from_python(self):
+        box = self.box()
+        script, record = self.stub(box)
+        box.env.update(WATCHDOG_PY_ENTRY=str(script))
+        for args in (['panel', 'artifacts', '--repo', str(box.repo)], ['pane', 'agents', '--repo', str(box.repo)],
+                     ['plugin-panel', 'tasks']):
+            run = box.run(SUBJECT, args)
+            self.assertEqual((run.returncode, json.loads(record.read_text())['argv']), (7, args))
+
+    def test_a_conversation_with_a_left_undone_panel_is_left_to_python_without_writing(self):
+        # The proof that panel is alive is Left Undone code: the binary forwards before writing anything.
+        box = self.box()
+        script, record = self.stub(box)
+        box.env.update(WATCHDOG_PY_ENTRY=str(script))
+        key = None
+        listed = json.loads(box.run(SUBJECT, ['list', '--repo', '{repo}']).stdout)['sessions'][0]
+        import hashlib
+        key = hashlib.sha256('\0'.join((listed['kind'], listed['account'], listed['session'])).encode()).hexdigest()
+        (box.root / 'lu-state' / (key + '.binding.json')).write_text('{}')
+        (box.root / 'lu-state' / (key + '.pane.json')).write_text('{}')
+        box.herdr.clear_calls()
+        run = box.run(SUBJECT, ['layout', '2', '--repo', '{repo}'])
+        self.assertEqual(run.returncode, 7, run.stderr)
+        self.assertEqual(json.loads(record.read_text())['argv'], ['layout', '2', '--repo', str(box.repo)])
+        self.assertEqual(self.mutations({'herdr': box.herdr.calls()}), [])
+        self.assertFalse(list((box.root / 'wstate').glob('*')), 'nothing written')
+
+
 if __name__ == '__main__':
     unittest.main()

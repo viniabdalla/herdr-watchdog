@@ -39,6 +39,15 @@ fn find_entry() -> Option<PathBuf> {
     None
 }
 
+/// O interpretador dos paineis: `WATCHDOG_PYTHON`, senao o `python3` do PATH (caminho completo), senao `python3`.
+fn python_path() -> String {
+    if let Some(p) = env::var_os("WATCHDOG_PYTHON").filter(|v| !v.is_empty()) {
+        return p.to_string_lossy().into_owned();
+    }
+    let found = env::var_os("PATH").and_then(|path| env::split_paths(&path).map(|dir| dir.join("python3")).find(|c| c.is_file()));
+    found.map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| "python3".into())
+}
+
 fn main() -> ExitCode {
     let args: Vec<std::ffi::OsString> = env::args_os().skip(1).collect();
     let prog = env::args_os()
@@ -53,6 +62,8 @@ fn main() -> ExitCode {
         herdr_bin: env::var_os("HERDR_BIN_PATH"),
         herdr_socket_path: env::var_os("HERDR_SOCKET_PATH"),
         exe: env::current_exe().ok(),
+        root: find_entry().and_then(|entry| entry.canonicalize().ok()).and_then(|entry| entry.parent().map(Path::to_path_buf)),
+        python: Some(python_path()),
     };
     let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
     if let watchdog_ui::Routed::Handled(code) = watchdog_ui::route_env(&args, &prog, &environment, &cwd) {
