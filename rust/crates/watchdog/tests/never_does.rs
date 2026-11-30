@@ -36,15 +36,48 @@ fn entrega_does_not_know_the_kit_the_leader_the_group_or_the_todo() {
     assert!(!deps.contains("watchdog-todo") && !deps.contains("watchdog-despacho") && !deps.contains("watchdog-identidade"), "{deps}");
 }
 
+/// Os verbos do Herdr que um crate passa a `.call([...])`: os literais entre aspas de cada chamada.
+fn herdr_verbs(text: &str) -> Vec<String> {
+    let mut verbs = vec![];
+    for line in text.lines().filter(|l| l.contains(".call([") || l.contains(".output([")) {
+        let inside = &line[line.find('[').unwrap() + 1..line.find(']').unwrap_or(line.len())];
+        let literals: Vec<&str> = inside.split('"').skip(1).step_by(2).collect();
+        if literals.len() >= 2 {
+            verbs.push(format!("{} {}", literals[0], literals[1]));
+        }
+    }
+    verbs
+}
+
 #[test]
 fn despacho_types_into_panes_only_through_the_entrega_and_never_pushes_or_uses_the_curador() {
     // DRAWERS.md Despacho: "digitar num pane sem passar pela Entrega", "fazer push, deploy ou merge", "usar o Curador".
+    // Reads of the pane (to validate the target) are allowed; the only things typed come from `paste`/`press`.
     let text = code(&sources("despacho"));
-    for forbidden in ["send-text", "send-keys", "herdr::", "Herdr", "\"push\"", "git ", "watchdog_curador"] {
+    for forbidden in ["send-text", "send-keys", "\"push\"", "git ", "watchdog_curador"] {
         assert!(!text.contains(forbidden), "despacho mentions {forbidden}");
     }
     assert!(!manifest("despacho").contains("watchdog-curador"));
     assert!(text.contains("watchdog_entrega"), "the notice goes through the Entrega");
+    assert!(text.contains("paste(api") && text.contains("press(api"), "the Religar is typed by the Entrega");
+    let verbs = herdr_verbs(&text);
+    assert!(!verbs.is_empty());
+    for verb in verbs {
+        assert!(["agent get", "pane process-info"].contains(&verb.as_str()), "despacho calls the Herdr verb `{verb}` itself");
+    }
+}
+
+#[test]
+fn identidade_never_types_into_a_pane_and_depends_on_no_delivery_crate() {
+    // DRAWERS.md Identidade: "digitar em pane: quem envia o comando do Religar e o Despacho, pela Entrega";
+    // issue #58: "The Identity crate makes no pane-send call". Its only Herdr mutation announces the proven session.
+    let text = code(&sources("identidade"));
+    for forbidden in ["send-text", "send-keys", "agent prompt", "plugin pane", "pane run", "watchdog_entrega", "watchdog_despacho", "paste(", "press("] {
+        assert!(!text.contains(forbidden), "identidade mentions {forbidden}");
+    }
+    let deps = manifest("identidade");
+    assert!(!deps.contains("watchdog-entrega") && !deps.contains("watchdog-despacho"), "{deps}");
+    assert!(text.contains("report-agent-session"), "the proven session is announced, which is not typing");
 }
 
 #[test]

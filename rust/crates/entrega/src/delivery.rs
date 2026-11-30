@@ -77,7 +77,7 @@ fn live(api: &Herdr, pane: &str, pinned: &[Value]) -> Res<Value> {
 }
 
 /// `Some(linhas)` (vazio = compositor vazio) ou `None` (layout desconhecido).
-fn surface(api: &Herdr, pane: &str) -> Res<Option<Vec<String>>> {
+pub(crate) fn surface(api: &Herdr, pane: &str) -> Res<Option<Vec<String>>> {
     let screen = api.output(["agent", "read", pane, "--source", "visible", "--format", "ansi"]).map_err(herdr_error)?;
     composer(&screen).map_err(Failure::Error)
 }
