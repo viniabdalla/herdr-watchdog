@@ -9,6 +9,9 @@ use std::io::Write;
 use std::path::Path;
 use watchdog_todo::cli::Outcome;
 
+pub mod env;
+pub mod list_status;
+
 /// O que o binario deve fazer depois do roteamento.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Routed {
@@ -19,7 +22,7 @@ pub enum Routed {
 }
 
 /// Subcomandos servidos por Rust. Tudo o mais e encaminhado.
-pub const SERVED: [&str; 3] = ["todo", "project-instructions", "project-plan"];
+pub const SERVED: [&str; 5] = ["todo", "project-instructions", "project-plan", "list", "status"];
 
 /// Valores de ambiente que o roteamento precisa; quem chama le o ambiente (a Base nao o le por ninguem).
 #[derive(Default, Clone, Debug)]
@@ -83,6 +86,17 @@ pub fn route(args: &[OsString], prog: &str, columns_env: Option<&str>, cwd: &Pat
                 }
             }
         }
-        _ => Routed::ForwardToPython,
+        _ => {
+            // `list` e `status` (T29), tambem com opcoes antes do comando; o que o `argparse` trata fica com o Python.
+            let environment = env::Env::from_process();
+            let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
+            match list_status::run(&strings, &environment, &mut out, &mut err) {
+                list_status::Outcome::Exit(code) => {
+                    let _ = out.flush();
+                    Routed::Handled(code)
+                }
+                list_status::Outcome::Forward => Routed::ForwardToPython,
+            }
+        }
     }
 }

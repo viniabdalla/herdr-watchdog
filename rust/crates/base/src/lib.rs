@@ -4,12 +4,17 @@
 //! projeto que o chamador pediu para trocar), saber o que e TODO, tarefa ou
 //! lider, ler variavel de ambiente para outra gaveta decidir.
 //!
+//! Parte do Herdr (T29): `herdr` (CLI e socket, limite de 20 s, mutacao incerta
+//! nunca repetida) e `exec` (processo com limite de tempo).
+//!
 //! Parte de disco (T27): `disk` (leitura limitada de arquivo regular, gravacao
 //! atomica na pasta de estado, trava `flock` igual a do Python, troca atomica
 //! de arquivo), mais utilitarios com a semantica do Python que os arquivos em
 //! disco exigem (`pytext`, `pyjson`, `sha256`, `clock`).
 pub mod clock;
 pub mod disk;
+pub mod exec;
+pub mod herdr;
 pub mod pyjson;
 pub mod pytext;
 pub mod sha256;

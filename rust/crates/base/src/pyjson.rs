@@ -12,6 +12,8 @@ pub struct Options {
 
 /// `json.dumps(value, indent=2)` (padrao `ensure_ascii=True`), usado por `store.atomic`.
 pub const STATE: Options = Options { indent: Some(2), ensure_ascii: true, sort_keys: false };
+/// `json.dumps(value)`: separadores `, ` e `: `, em uma linha.
+pub const COMPACT: Options = Options { indent: None, ensure_ascii: true, sort_keys: false };
 /// `json.dumps(value, ensure_ascii=False, indent=2)`.
 pub const PRETTY_UTF8: Options = Options { indent: Some(2), ensure_ascii: false, sort_keys: false };
 /// `json.dumps(value, ensure_ascii=False, sort_keys=True)`.

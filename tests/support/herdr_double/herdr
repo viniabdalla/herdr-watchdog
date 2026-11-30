@@ -15,6 +15,7 @@ import json
 import os
 import socketserver
 import sys
+import time
 from pathlib import Path
 
 
@@ -43,10 +44,13 @@ def pane_of(state, pane_id):
 
 
 def agent_of(state, pane_id):
-    p = pane_of(state, pane_id)
-    return dict(pane_id=p['pane_id'], terminal_id=p['terminal_id'], agent=p.get('agent', 'codex'),
-                agent_status=p.get('agent_status', 'idle'),
-                agent_session=dict(kind='id', value=p.get('session', '')))
+    return agent_dict(pane_of(state, pane_id))
+
+
+def agent_dict(p):
+    return dict(pane_id=p['pane_id'], terminal_id=p['terminal_id'], workspace_id=p.get('workspace_id', 'w1'),
+                agent=p.get('agent', 'codex'), agent_status=p.get('agent_status', 'idle'),
+                agent_session=dict(kind=p.get('session_kind', 'id'), value=p.get('session', '')))
 
 
 def screen(p, fmt):
@@ -62,6 +66,9 @@ def cli(args):
     """Returns (stdout, code, stderr)."""
     state = load()
     try:
+        delay = state.get('delay', {}).get(' '.join(args[:2]))
+        if delay:  # simulate a Herdr that does not answer in time
+            time.sleep(delay)
         g, v, rest = args[0], args[1] if len(args) > 1 else '', args[2:]
         if (g, v) == ('pane', 'list'):
             panes = state['panes']
@@ -69,12 +76,18 @@ def cli(args):
                 ws = rest[rest.index('--workspace') + 1]
                 panes = [p for p in panes if p.get('workspace_id') == ws]
             return json.dumps({'result': {'panes': panes}}), 0, ''
+        if (g, v) == ('pane', 'process-info'):
+            p = pane_of(state, rest[rest.index('--pane') + 1])
+            return json.dumps({'result': {'process_info': {
+                'shell_pid': 1, 'foreground_processes': [{'pid': pid} for pid in p.get('pids', [])]}}}), 0, ''
+        if (g, v) == ('plugin', 'pane'):  # `plugin pane open ...`
+            return json.dumps({'result': {'pane_id': 'w1:picker', 'entrypoint': 'picker', 'focused': True}}), 0, ''
         if (g, v) == ('pane', 'get'):
             return json.dumps({'result': {'pane': pane_of(state, rest[0])}}), 0, ''
         if (g, v) == ('agent', 'get'):
             return json.dumps({'result': {'agent': agent_of(state, rest[0])}}), 0, ''
         if (g, v) == ('agent', 'list'):
-            return json.dumps({'result': {'agents': [agent_of(state, p['pane_id']) for p in state['panes']]}}), 0, ''
+            return json.dumps({'result': {'agents': [agent_dict(p) for p in state['panes']]}}), 0, ''
         if v == 'read' and g in ('pane', 'agent'):
             fmt = rest[rest.index('--format') + 1] if '--format' in rest else 'text'
             return screen(pane_of(state, rest[0]), fmt), 0, ''
