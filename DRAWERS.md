@@ -39,8 +39,18 @@ Módulos por gaveta, depois das mudanças:
 - **Fora**: os 13 módulos mission_* da spec, mais mission_scope, mission_terminal e verification.
 
 ## 2. Fichas
+As fichas seguem por andar, de baixo para cima. Os campos `Arquivos`, `Segredo`, `Frente`, `Ideal` e `Muda` são os que o The Drawer lê; os demais são o desenho do port.
+
+## L0 — Base
 
 ### Base
+- Arquivos: `watchdog_app/herdr.py`, `watchdog_app/compat.py`, `watchdog_app/store.py`, `watchdog_app/accounts.py`, `watchdog_app/installation.py`, `watchdog_app/install_tools.py`, `watchdog_app/pane_ids_install.py`, `rust/crates/base/`
+- Segredo: como falar com Herdr, disco, git, processos e o sistema; gravação atômica e travas por pane iguais às do Python.
+- Frente: operações com nome: `pane: ler tela`, `git: ponta da branch`, `trava: segurar pane`, `estado: gravar`
+- Ideal: muda
+- Muda:
+  - Porta para Rust em `rust/crates/base` (T26 em diante).
+  - Recebe os utilitários de git, comando e boot_id que hoje estão na geração 1.
 - Camada: L0
 - Responsabilidade: executar, para as gavetas de cima, tudo o que toca o mundo de fora.
 - Conhecimento que esconde: como chamar o Herdr (CLI ou socket, limite de 20 s, resposta em JSON); onde e como o estado do Watchdog é gravado (pasta de estado, gravação atômica); o formato das travas por pane e da trava de Clean sessions, iguais às do Python; como rodar git, `gh`, o Codex revisor, `notify-send` e processos em segundo plano; as diferenças entre Linux, macOS e Windows.
@@ -57,7 +67,17 @@ Módulos por gaveta, depois das mudanças:
 - Erro eliminado por definição: soltar uma trava que já não está presa conta como sucesso.
 - Testes A/B: um timeout numa mutação do Herdr devolve "incerto" e o dublê registra uma chamada só; o estado gravado sobrevive a uma queda no meio da gravação; uma trava segura pelo Python faz o Rust esperar, e o contrário também (spec #49, Testing Decisions, interop de travas); nenhuma escrita sai da pasta de estado (dublê de disco).
 
+## L1 — TODO e Identidade
+
 ### TODO
+- Arquivos: `watchdog_app/todo_format.py`, `watchdog_app/todo.py`, `watchdog_app/todo_migrate.py`, `watchdog_app/todo_cli.py`, `watchdog_app/long_run.py`, `watchdog_app/project_history.py`, `watchdog_app/dispatch_preview.py`, `watchdog_app/project_instructions.py`, `watchdog_app/project_plans.py`, `rust/crates/todo/`
+- Segredo: a gramática do TODO.md e as edições só a partir de uma foto fresca.
+- Frente: `watchdog todo …`, `watchdog project-instructions`, `watchdog project-plan`
+- Ideal: muda
+- Muda:
+  - Porta para Rust em `rust/crates/todo` (T27, T28).
+  - todo_cli e todo_migrate param de ler o registro da geração 1.
+  - mission_scope sai para Fora.
 - Camada: L1
 - Responsabilidade: ler e editar, sempre a partir de uma foto recente, os arquivos do projeto que o Vini governa: TODO.md, as seções gerenciadas das instruções e os planos JSON.
 - Conhecimento que esconde: a gramática versionada do TODO.md; como uma tarefa é reconhecida (ID estável ou posição no formato antigo); a regra de edição só com foto fresca; o JSON do grupo (`members`, `modes`, base anotada); como ler bloqueios escritos ("Bloqueado por: T1 (#2)"); o hash que amarra prévia e aplicação de instruções e planos.
@@ -76,6 +96,14 @@ Módulos por gaveta, depois das mudanças:
 - Testes A/B: editar com foto velha é recusado e o arquivo não muda; uma linha "Bloqueado por" ambígua vira decisão pendente, não bloqueio inventado; `watchdog todo` funciona sem nenhum estado da geração 1 no disco; o grupo reconhece a tarefa depois de prefixo de data e de bloqueio acrescentado.
 
 ### Identidade
+- Arquivos: `watchdog_app/bindings.py`, `watchdog_app/relink.py`, `watchdog_app/portable_runtime.py`, `watchdog_app/transcripts.py`, `watchdog_app/session_progress.py`, `watchdog_app/agent_usage.py`, `watchdog_app/leader_link.py`, `rust/crates/identidade/`
+- Segredo: qual conversa está em qual pane, com prova (pane, terminal, harness e sessão nativa).
+- Frente: `watchdog list`, `watchdog status`, conversa verificada, abrir e conferir um Religar
+- Ideal: muda
+- Muda:
+  - Porta para Rust em `rust/crates/identidade` (T29, T34, T35).
+  - Recebe a conversa verificada (hoje em actions), leader_link e o estado verificado de um agente (hoje em agents_ui).
+  - Corta o fio portable_runtime → pane_delivery: o envio do Religar sobe para o Despacho.
 - Camada: L1
 - Responsabilidade: dizer, com prova, qual conversa está em qual pane, de qual conta, e o que ela fez.
 - Conhecimento que esconde: o motor de identidade do Left Undone (só leitura); como pane, terminal, harness e sessão nativa se confirmam entre si; o formato dos transcripts do Claude e do Codex (leitura com limite); o marcador do Religar e seu registro em disco; como seguir o líder quando a sessão é limpa no mesmo pane.
@@ -93,7 +121,16 @@ Módulos por gaveta, depois das mudanças:
 - Erro eliminado por definição: conferir um Religar já confirmado devolve "confirmado" de novo.
 - Testes A/B: dois candidatos no mesmo pane geram pedido de escolha, nunca escolha automática; o banco do Left Undone fica intacto byte a byte; um transcript com um comando dentro não gera nenhuma chamada ao dublê; um Religar sem marcador nunca vira confirmado; nenhuma chamada de envio ao Herdr parte desta gaveta.
 
+## L2 — Entrega
+
 ### Entrega em panes
+- Arquivos: `watchdog_app/pane_delivery.py`, `rust/crates/entrega/`
+- Segredo: como digitar no pane de outro agente sem atropelar ninguém e confirmar o consumo.
+- Frente: entregar(texto, pane, identidade); `watchdog pane resume|watch|reconcile|queue-snapshot|resolve-queue|recover-notice`
+- Ideal: muda
+- Muda:
+  - Porta para Rust em `rust/crates/entrega` (T30, T31).
+  - notice, matt_skills e o envio do Religar sobem para o Despacho; fica só o correio.
 - Camada: L2
 - Responsabilidade: fazer uma mensagem chegar inteira ao pane de outro agente e confirmar que foi lida.
 - Conhecimento que esconde: a máquina de estados (trava → compositor vazio → cola → confere o texto → Enter → confere consumo); quando o segundo Enter vira Tab (só aviso simples ao Codex ocupado, nunca `/…` ou `$…`); o registro privado de mensagens pendentes, na fila, travadas e reconciliadas; a espera em segundo plano depois de 30 s.
@@ -111,13 +148,23 @@ Módulos por gaveta, depois das mudanças:
 - Erro eliminado por definição: retomar uma entrega já consumida devolve "consumida" sem tocar no pane.
 - Testes A/B: com rascunho humano no compositor, nada é colado até ele esvaziar; após 30 s sai com código 2 e uma única cópia chega depois (spec #49, histórias 22 a 24); identidade trocada no meio deixa "incerta" e nenhum segundo paste; Tab nunca é usado para `/…` ou `$…`; a Entrega não lê `.watchdog/executors.json`.
 
+## L3 — Despacho e Curador
+
 ### Despacho
+- Arquivos: `watchdog_app/leader_kit.py`, `watchdog_app/dispatch.py`, `watchdog_app/actions.py`, `watchdog_app/progress_notices.py`, `watchdog_app/notice.py`, `watchdog_app/matt_skills.py`, `watchdog_app/relink_delivery.py`, `watchdog_app/checkpoint.py`, `rust/crates/despacho/`
+- Segredo: o protocolo com o líder e os executores: meta, contratos, registro `.watchdog/executors.json` v1 e avisos.
+- Frente: `watchdog kit abrir|listar|fechar|checar|perguntar|responder|encerrar|desbloquear`, `watchdog aviso`, `watchdog religar`
+- Ideal: muda
+- Muda:
+  - Porta para Rust em `rust/crates/despacho` (T30, T32, T33, T34).
+  - Recebe notice, matt_skills, o envio do Religar e o checkpoint.
+  - A conversa verificada (hoje em actions) desce para a Identidade.
 - Camada: L3
 - Responsabilidade: levar a seleção ao líder e dar ao líder e aos executores o kit do protocolo.
 - Conhecimento que esconde: o texto da meta e de "Grupo atualizado: +…"; o contrato do executor, os contratos Standards e Spec e o rodapé, lidos de `docs/dispatch.md`; o registro `.watchdog/executors.json` versão 1; a seção `## Dispatch` do AGENTS.md; worktree, branch, aba e pane de cada executor; o formato das linhas de aviso; o fechamento de issue com evidência e cópia local; as skills do Matt que o líder vê; o checkpoint local; o envio do comando do Religar.
 - Entra: a seleção e o modo vindos do Tasks; os subcomandos `kit …` e `aviso …`; um pedido de Religar já aberto pela Identidade.
 - Sai: a prévia com texto exato e pane do líder; o texto entregue e o grupo atualizado; executores abertos e registrados; issues fechadas; avisos consumidos.
-- Usa: Entrega, TODO, Identidade, Base.
+- Usa: Entrega em panes, TODO, Identidade, Base.
 - Nunca faz:
   - decidir ordem ou dependência entre tarefas, que é do líder;
   - fazer push, deploy ou merge na branch principal;
@@ -131,6 +178,13 @@ Módulos por gaveta, depois das mudanças:
 - Testes A/B: argumentos, saídas e códigos de saída de `kit abrir|listar|fechar|checar|perguntar|responder|encerrar|desbloquear` e `aviso` iguais ao Python (suíte de paridade); o primeiro despacho manda a meta e os seguintes só "Grupo atualizado" (história 6); sem a seção Dispatch no AGENTS.md, nada é aberto; nenhum push no dublê de git; um despacho repetido não duplica `members`.
 
 ### Curador
+- Arquivos: `watchdog_app/curate.py`, `watchdog_app/artifacts.py`, `rust/crates/curador/`
+- Segredo: como uma resposta concluída vira sugestão para o TODO com evidência.
+- Frente: `watchdog artifacts`, sugestões do curador no Tasks
+- Ideal: muda
+- Muda:
+  - Porta para Rust em `rust/crates/curador` (T35, T39).
+  - artifacts para de importar app; checkpoint sobe para o Despacho; verification sai para Fora.
 - Camada: L3
 - Responsabilidade: transformar o que uma conversa fez em sugestões para o TODO, com evidência, e listar os arquivos que ela criou.
 - Conhecimento que esconde: o pedido ao revisor Codex sem ferramentas; o que conta como evidência forte (conclusão afirmada por título ou ID, bloqueio citado literalmente); como atribuir um arquivo a uma ferramenta que terminou com sucesso.
@@ -148,13 +202,22 @@ Módulos por gaveta, depois das mudanças:
 - Erro eliminado por definição: conversa sem resposta nova devolve lista vazia, não erro.
 - Testes A/B: nenhuma escrita no TODO.md em nenhum caminho; "testes passaram" sozinho não vira conclusão; artefato de ferramenta com erro fica fora da lista; `watchdog artifacts` funciona com uma conversa verificada dada, sem abrir painel.
 
+## L4 — Painéis UI
+
 ### Painéis UI
+- Arquivos: `watchdog_app/app.py`, `watchdog_app/picker.py`, `watchdog_app/layouts.py`, `watchdog_app/panes.py`, `watchdog_app/plugin_panel.py`, `watchdog_app/tasks_ui.py`, `watchdog_app/progress_ui.py`, `watchdog_app/progress_agents.py`, `rust/crates/ui/`, `rust/crates/watchdog/`, `watchdog`, `plugin-boot.py`
+- Segredo: como cada tela se desenha e o que cada tecla pede; o que vai para o Rust e o que é encaminhado ao Python.
+- Frente: `watchdog`, `watchdog layout N`, `watchdog panel …`, Tasks, Progress e Artifacts
+- Ideal: muda
+- Muda:
+  - Porta para Rust em `rust/crates/ui` e o binário `rust/crates/watchdog` (T36 a T41).
+  - As regras que hoje moram no Tasks descem para as gavetas donas; a tela só pergunta.
 - Camada: L4
 - Responsabilidade: mostrar e repassar toques para as gavetas de baixo.
 - Conhecimento que esconde: os quatro presets de layout e a reutilização de terminais; o desenho de Tasks (lista e seleção, prévia de envio, ações), Progress e Artifacts; as teclas; o seletor com Esc; qual subcomando vai para o Rust e qual é encaminhado ao Python.
 - Entra: o comando `watchdog` ou a ação do plugin, e os toques.
 - Sai: telas e pedidos às gavetas de baixo.
-- Usa: Despacho, Curador, Entrega, TODO, Identidade, Base.
+- Usa: Despacho, Curador, Entrega em panes, TODO, Identidade, Base.
 - Nunca faz:
   - editar o TODO.md, digitar num pane ou decidir uma regra;
   - mudar o layout antes do Enter final do seletor;
@@ -165,19 +228,35 @@ Módulos por gaveta, depois das mudanças:
 - Desenho duas vezes: (a) o Tasks como uma tela que conhece todas as regras, como hoje; (b) três telas (lista, prévia, ações) que só perguntam. Vence (b): as regras de seis áreas descem para as gavetas donas.
 - Testes A/B (por pty com o dublê): Esc no seletor não gera nenhuma chamada de mutação ao Herdr; trocar de layout move terminais e não cria novos; Space marca e Despachar (p) mostra a prévia com o texto exato antes de enviar; executores com `BLOQUEIO` no topo em vermelho; `watchdog mission`, `audit` e `clean-sessions` chegam ao Python com os mesmos argumentos e o mesmo código de saída.
 
+## Fora da porta — Python
+
 ### Congelada (Python)
+- Arquivos: `watchdog_app/audit.py`, `watchdog_app/audit_ui.py`, `watchdog_app/clean_sessions.py`, `watchdog_app/clean_sessions_ui.py`, `watchdog_app/agents_ui.py`
+- Segredo: os recursos desligados por padrão (Auditoria, Clean sessions, painel Agents).
+- Frente: só com `WATCHDOG_FULL_CONTROLS=1`, pelo encaminhamento do binário
+- Ideal: isola
+- Muda:
+  - Fica no Python, fora da porta, até o Vini decidir se volta.
+  - O estado verificado de um agente (hoje em agents_ui) desce para a Identidade.
 - Responsabilidade: guardar os recursos desligados por padrão até o Vini decidir se voltam.
 - Fica no Python e só é alcançada com `WATCHDOG_FULL_CONTROLS=1`, pelo encaminhamento do binário.
 - Nunca faz: ser chamada pelo fluxo normal. A trava de Clean sessions continua sendo respeitada pelo Despacho, mas por arquivo, pela Base, sem importar código congelado.
 
 ### Fora (Python)
+- Arquivos: `watchdog_app/mission*.py`, `watchdog_app/verification.py`
+- Segredo: o Mission Control geração 1 e o que só serve a ele.
+- Frente: `watchdog mission …`, encaminhado ao Python
+- Ideal: isola
+- Muda:
+  - Fica no Python; nenhuma gaveta portada importa daqui.
+  - Recebe mission_scope, mission_terminal e verification.
 - Responsabilidade: o Mission Control geração 1 e o que só serve a ele.
 - Inclui agora `mission_scope`, `mission_terminal` e `verification`, que no código só são usados por módulos da geração 1 ou pelos trechos dela dentro do Tasks e do Progress.
 - Nunca faz: ser importada por gaveta portada. `watchdog mission …` é encaminhado ao Python.
 
 ## 3. Fios a cortar
 
-### 3a. Os 25 fios da página, com o corte
+#### 3a. Os 25 fios da página, com o corte
 
 | # | De (gaveta) | Usa | Corte |
 |---:|---|---|---|
@@ -209,7 +288,7 @@ Módulos por gaveta, depois das mudanças:
 
 Com `mission_scope` em Fora, o Tasks e o Progress também perdem o uso dele. São os mesmos trechos da geração 1 dos fios 17 a 19 e 23 a 25.
 
-### 3b. Acesso ao mundo fora da Base (regra 3, não estava na página)
+#### 3b. Acesso ao mundo fora da Base (regra 3, não estava na página)
 
 | Módulo | Hoje faz | Corte |
 |---|---|---|
@@ -220,7 +299,7 @@ Com `mission_scope` em Fora, o Tasks e o Progress também perdem o uso dele. Sã
 | relink, portable_runtime | chamam o Herdr ou o harness direto | pela Base |
 | TODO, Identidade, Despacho, Curador | leem e gravam arquivos direto | leitura limitada e gravação atômica pela Base (`read_regular`, que hoje mora em project_instructions, desce) |
 
-### 3c. Módulos que trocam de gaveta
+#### 3c. Módulos que trocam de gaveta
 
 | Módulo | De | Para | Por quê |
 |---|---|---|---|
@@ -268,7 +347,7 @@ Os cortes 3a a 3c entram no ticket da gaveta que perde o fio. Os cortes no Pytho
 
 ## 6. Diagramas de blocos
 
-### Rack inteiro
+#### Rack inteiro
 
 ```mermaid
 flowchart TB
@@ -302,7 +381,7 @@ flowchart TB
   UI -. "encaminha (FULL_CONTROLS=1, mission)" .-> CONG & FORA
 ```
 
-### Base
+#### Base
 
 ```mermaid
 flowchart LR
@@ -314,7 +393,7 @@ flowchart LR
   end
 ```
 
-### TODO
+#### TODO
 
 ```mermaid
 flowchart LR
@@ -329,7 +408,7 @@ flowchart LR
   end
 ```
 
-### Identidade
+#### Identidade
 
 ```mermaid
 flowchart LR
@@ -346,7 +425,7 @@ flowchart LR
   end
 ```
 
-### Entrega em panes
+#### Entrega em panes
 
 ```mermaid
 flowchart LR
@@ -367,7 +446,7 @@ flowchart LR
   end
 ```
 
-### Despacho
+#### Despacho
 
 ```mermaid
 flowchart LR
@@ -388,7 +467,7 @@ flowchart LR
   end
 ```
 
-### Curador
+#### Curador
 
 ```mermaid
 flowchart LR
@@ -404,7 +483,7 @@ flowchart LR
   end
 ```
 
-### Painéis UI
+#### Painéis UI
 
 ```mermaid
 flowchart LR
