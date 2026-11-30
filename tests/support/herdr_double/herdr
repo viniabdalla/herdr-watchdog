@@ -118,11 +118,11 @@ def kit_verb(state, g, v, rest):
     return json.dumps({'result': {'status': 'working'}}), 0, ''
 
 
-def layout_layout_option(rest, name):
+def layout_option(rest, name):
     return rest[rest.index(name) + 1] if name in rest else None
 
 
-def layout_layout_new_pane(state, tab_id, workspace_id, cwd):
+def layout_new_pane(state, tab_id, workspace_id, cwd):
     state['next'] = state.get('next', 100) + 1
     n = state['next']
     pane = dict(pane_id='%s:n%d' % (workspace_id, n), terminal_id='term-n%d' % n, workspace_id=workspace_id,
