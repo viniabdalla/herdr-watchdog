@@ -54,3 +54,19 @@ pub fn run(command: &mut Command, timeout: Duration) -> Result<Output, ExecError
         None => Err(ExecError::Timeout),
     }
 }
+
+/// Processo em segundo plano, em sessao propria, sem stdin, com a saida anexada a `log`
+/// (como `subprocess.Popen(..., start_new_session=True)` do vigia de entregas). Devolve o PID.
+pub fn spawn_detached(program: &std::path::Path, args: &[std::ffi::OsString], log: &std::path::Path) -> std::io::Result<u32> {
+    use std::os::unix::process::CommandExt;
+    let output = std::fs::OpenOptions::new().create(true).append(true).open(log)?;
+    let mut command = Command::new(program);
+    command.args(args).stdin(Stdio::null()).stdout(output.try_clone()?).stderr(output);
+    unsafe {
+        command.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    Ok(command.spawn()?.id())
+}

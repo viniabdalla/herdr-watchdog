@@ -17,7 +17,9 @@ from pathlib import Path
 import shutil
 import sqlite3
 import subprocess
+import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -69,11 +71,26 @@ class Sandbox:
         self.agents.append(agent)
         return agent
 
-    def run(self, binary, args, stdin=''):
+    def run(self, binary, args, stdin='', cwd=None, timeout=60):
         args = [a.replace('{repo}', str(self.repo)) for a in args]
         p = subprocess.run([binary] + args, input=stdin, capture_output=True, text=True,
-                           env=self.env, cwd=self.root / 'home', timeout=60)
+                           env=self.env, cwd=cwd or self.root / 'home', timeout=timeout)
         return p
+
+    def start(self, binary, args, cwd=None):
+        return subprocess.Popen([binary] + args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, env=self.env, cwd=cwd or self.root / 'home')
+
+    def reap(self):
+        """Kill background delivery watchers of this sandbox (they would outlive an uncertain record)."""
+        mine = str(self.root).encode()
+        for entry in Path('/proc').iterdir():
+            if entry.name.isdigit() and int(entry.name) != os.getpid():
+                try:
+                    if mine in (entry / 'cmdline').read_bytes():
+                        os.kill(int(entry.name), 9)
+                except OSError:
+                    pass
 
     def norm(self, text):
         return text.replace(str(self.root), '<SANDBOX>')
@@ -94,6 +111,7 @@ class Sandbox:
                     herdr=json.loads(self.norm(json.dumps(self.herdr.calls()))))
 
     def close(self):
+        self.reap()
         for agent in self.agents:
             agent.close()
         self.herdr.close()
@@ -938,6 +956,376 @@ class ProjectPlanParityTests(unittest.TestCase):
                      ['project-plan', '--re', '{repo}', '--source', 'plan.json', '--format', PLAN_FORMAT],
                      ['project-plan', 'extra'], ['project-plan', '--human']):
             self.both(args, todo=PLAN_TODO)
+
+
+# -- `watchdog aviso` (T30) -----------------------------------------------------------------------
+# Times, nanosecond ids and background PIDs differ between two runs of the same behavior.
+VOLATILE = ((re.compile(r'\b\d{10}\.\d+'), '0.0'), (re.compile(r'\.queued\.\d{15,}\.'), '.queued.<NS>.'),
+            (re.compile(r'PID \d+'), 'PID <N>'))
+READY = ['aviso', '--lider', 'w1:p1', '--pane', 'w1:p9', '--ticket', 'T30', 'pronto', '--commit', 'abc1234',
+         '--testes', '12 OK', '--resumo', 'Feito']
+BLOCKED = ['aviso', '--lider', 'w1:p1', '--pane', 'w1:p9', '--ticket', 'T30', 'BLOQUEIO', '--duvida', 'Qual aceite?']
+READY_TEXT = '[T30 · painel w1:p9] T30 pronto: commit abc1234, testes 12 OK. Feito'
+BLOCKED_TEXT = '[T30 · painel w1:p9] BLOQUEIO: Qual aceite?'
+HOLD = ('import sys\nfrom watchdog_app.pane_delivery import pane_lock\n'
+        'with pane_lock(sys.argv[1]):\n    print("held", flush=True)\n    sys.stdin.read()\n')
+PROBE = ('import sys,time\nfrom watchdog_app.pane_delivery import pane_lock, send, DeliveryPending\n'
+         'try:\n    with pane_lock(sys.argv[1], deadline=time.monotonic()+1): print("free")\n'
+         'except DeliveryPending: print("busy")\n'
+         'try:\n    send(sys.argv[1], "outro", timeout=1, background=False); print("sent")\n'
+         'except DeliveryPending: print("queued")\n')
+PYTHON_PATH = dict(PYTHONPATH=str(ROOT))
+
+
+def observe_aviso(box, p=None, **extra):
+    """Everything observable, except what is not deterministic: Herdr reads (polling) and clocks."""
+    calls = [c['args'] for c in box.herdr.calls()
+             if c['via'] == 'cli' and c['args'][:2] not in (['agent', 'get'], ['agent', 'read'])]
+    pane = box.herdr.pane('w1:p1')
+    seen = dict(stdout=box.norm(p.stdout) if p else '', stderr=box.norm(p.stderr) if p else '',
+                code=p.returncode if p else None, files=box.files(), calls=calls,
+                submitted=pane['submitted'], draft=pane['draft'], keys=pane.get('keys', []), **extra)
+    text = RANDOM.sub('<RANDOM>', json.dumps(seen))
+    for pattern, replacement in VOLATILE:
+        text = pattern.sub(replacement, text)
+    return json.loads(text)
+
+
+def verbs(seen):
+    return [' '.join(call[:2]) for call in seen['calls']]
+
+
+class AvisoParityTests(unittest.TestCase):
+    """`watchdog aviso … pronto|BLOQUEIO` against the Herdr double (spec #49 stories 22 to 25; docs/dispatch.md).
+
+    Each case runs the Python reference and the subject, side by side and each in its own sandbox,
+    and compares stdout, stderr, exit code, state files and the Herdr mutations (`pane send-text`,
+    `pane send-keys`). The polling reads (`agent get`, `agent read`) are left out because their count
+    depends on timing. The cases with a 30 s wait are slow (about 35 s each).
+    """
+
+    def twin(self, scenario, **options):
+        boxes = {}
+        for name, binary in (('reference', REFERENCE), ('subject', SUBJECT)):
+            box = Sandbox(**options)
+            self.addCleanup(box.close)
+            boxes[name] = (box, binary)
+        seen, failures = {}, []
+
+        def work(name):
+            try:
+                seen[name] = scenario(*boxes[name])
+            except BaseException as error:  # reported on the main thread
+                failures.append(error)
+        threads = [threading.Thread(target=work, args=(name,)) for name in boxes]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        if failures:
+            raise failures[0]
+        self.assertEqual(seen['subject'], seen['reference'])
+        return seen['subject']
+
+    @staticmethod
+    def plain(args):
+        def scenario(box, binary):
+            p = box.run(binary, args)
+            box.reap()
+            return observe_aviso(box, p)
+        return scenario
+
+    # -- story 22: wait for an empty composer, paste, check, Enter, confirm consumption ----------
+    def test_ready_notice_is_pasted_whole_submitted_and_consumed(self):
+        # docs/dispatch.md (aviso): one message, pasted and confirmed before Enter; spec #49 story 22.
+        seen = self.twin(self.plain(READY))
+        self.assertEqual((seen['code'], seen['stdout'], seen['stderr']), (0, '', ''))
+        self.assertEqual(seen['submitted'], [READY_TEXT])
+        self.assertEqual(seen['calls'], [['pane', 'send-text', 'w1:p1', READY_TEXT], ['pane', 'send-keys', 'w1:p1', 'Enter']])
+        self.assertEqual([f for f in seen['files'] if f.endswith('.pending.json') or '.queued.' in f], [],
+                         'a consumed delivery leaves no record behind')
+
+    def test_blocker_notice_text(self):
+        seen = self.twin(self.plain(BLOCKED))
+        self.assertEqual(seen['submitted'], [BLOCKED_TEXT])
+        self.assertEqual(seen['code'], 0)
+
+    def test_notice_goes_to_the_named_session(self):
+        seen = self.twin(self.plain(['aviso', '--session', 'alpha'] + READY[1:]))
+        self.assertEqual(seen['code'], 0)
+        self.assertEqual(seen['submitted'], [READY_TEXT])
+
+    def test_human_draft_is_kept_until_it_is_cleared_and_then_the_notice_goes(self):
+        # Entrega "never does": overwrite a person's draft; spec #49 story 22 (waits for an empty composer).
+        def scenario(box, binary):
+            box.herdr.set_draft('w1:p1', 'rascunho humano\nsegunda linha')
+            p = box.start(binary, READY)
+            time.sleep(1.5)
+            self.assertIsNone(p.poll(), 'still waiting for the person')
+            self.assertEqual(box.herdr.pane('w1:p1')['draft'], 'rascunho humano\nsegunda linha')
+            self.assertFalse([c for c in box.herdr.calls() if c['args'][:2] == ['pane', 'send-text']])
+            box.herdr.set_draft('w1:p1', '')
+            out, err = p.communicate(timeout=30)
+            p.stdout, p.stderr = None, None
+            done = subprocess.CompletedProcess(p.args, p.returncode, out, err)
+            box.reap()
+            return observe_aviso(box, done)
+        seen = self.twin(scenario)
+        self.assertEqual((seen['code'], seen['submitted']), (0, [READY_TEXT]))
+
+    # -- registry mark ------------------------------------------------------------------------
+    def registry_scenario(self, box, binary):
+        (box.repo / 'sub').mkdir()
+        registry = box.repo / '.watchdog/executors.json'
+        registry.parent.mkdir()
+        project = str(box.repo.resolve())
+        registry.write_text(json.dumps(dict(version=1, project=project, executors=[
+            dict(group='g', ticket='T30', pane='w1:p9', blocked=dict(reason='antigo', at=1.5), notes='mantido'),
+            dict(group='g', ticket='T31', pane='w1:p8')]), indent=2))
+        marks = []
+        for args in (BLOCKED, READY, ['aviso', '--lider', 'w1:p1', '--pane', 'w1:p7', '--ticket', 'T99'] + READY[7:]):
+            p = box.run(binary, args, cwd=box.repo / 'sub')
+            marks.append(json.loads(registry.read_text()))
+            self.assertEqual(p.returncode, 0, p.stderr)
+        box.reap()
+        done = subprocess.CompletedProcess([], 0, '', '')
+        return observe_aviso(box, done, marks=json.loads(box.norm(json.dumps(marks))))
+
+    def test_executor_registry_is_marked_blocked_by_bloqueio_and_ready_by_pronto(self):
+        # spec #21 L33 (via leader_kit.mark_notice): BLOQUEIO marks blocked, `pronto` clears it and marks ready;
+        # an executor that is not in the registry changes nothing. Spec #49 story 22.
+        seen = self.twin(self.registry_scenario)
+        blocked, ready, unknown = seen['marks']
+        first = blocked['executors'][0]
+        self.assertEqual(first['blocked']['reason'], 'Qual aceite?')
+        self.assertEqual(first['notes'], 'mantido')
+        self.assertNotIn('ready', first)
+        self.assertEqual(blocked['executors'][1], dict(group='g', ticket='T31', pane='w1:p8'))
+        self.assertNotIn('blocked', ready['executors'][0])
+        self.assertEqual(ready['executors'][0]['ready']['commit'], 'abc1234')
+        self.assertEqual(unknown, ready)
+
+    def test_registry_of_another_project_is_left_alone_and_the_notice_still_goes(self):
+        def scenario(box, binary):
+            registry = box.repo / '.watchdog/executors.json'
+            registry.parent.mkdir()
+            before = json.dumps(dict(version=1, project='/outro', executors=[dict(ticket='T30', pane='w1:p9')]))
+            registry.write_text(before)
+            p = box.run(binary, BLOCKED, cwd=box.repo)
+            self.assertEqual(registry.read_text(), before)
+            box.reap()
+            return observe_aviso(box, p)
+        seen = self.twin(scenario)
+        self.assertEqual((seen['code'], seen['submitted']), (0, [BLOCKED_TEXT]))
+
+    # -- story 24: an uncertain delivery is never pasted again --------------------------------------
+    def test_identity_change_after_the_paste_suspends_as_uncertain_with_no_second_paste(self):
+        # Entrega "never does": follow when the pane identity changed or resend an uncertain delivery; story 24.
+        def scenario(box, binary):
+            box.herdr.change_identity_on_send('T-OUTRO')
+            p = box.run(binary, READY)
+            time.sleep(1.5)  # the background watcher must not paste again either
+            box.reap()
+            records = [json.loads(f.read_text()) for f in (box.root / 'state/herdr-watchdog/pane-locks').glob('*.pending.json')]
+            return observe_aviso(box, p, records=records)
+        seen = self.twin(scenario)
+        self.assertEqual(seen['code'], 1)
+        self.assertIn('Envio não confirmado ao pane w1:p1; nada foi apagado ou reenviado: '
+                      'Identidade do líder mudou; entrega suspensa', seen['stderr'])
+        self.assertEqual(verbs(seen), ['pane send-text'])
+        record, = seen['records']
+        self.assertEqual((record['phase'], record['uncertain_phase']), ('uncertain', 'pasting'))
+
+    def test_text_that_never_materializes_whole_gets_no_enter(self):
+        # Entrega "never does": Enter before the whole own text is visible (a folded paste is not the text).
+        def scenario(box, binary):
+            box.herdr.update_pane('w1:p1', collapsed=True)
+            p = box.run(binary, READY)
+            box.reap()
+            return observe_aviso(box, p)
+        seen = self.twin(scenario)
+        self.assertEqual(seen['code'], 1)
+        self.assertEqual(verbs(seen), ['pane send-text'])
+        self.assertEqual(seen['keys'], [])
+
+    def test_human_edit_after_the_paste_is_never_submitted(self):
+        def scenario(box, binary):
+            box.herdr.consume_on_enter(False)
+            box.herdr.needs_tab(True)
+            p = box.start(binary, READY)
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and not [c for c in box.herdr.calls() if c['args'][:3] == ['pane', 'send-keys', 'w1:p1']]:
+                time.sleep(.02)
+            box.herdr.set_draft('w1:p1', 'edição humana')
+            out, err = p.communicate(timeout=30)
+            box.reap()
+            return observe_aviso(box, subprocess.CompletedProcess(p.args, p.returncode, out, err))
+        seen = self.twin(scenario)
+        self.assertEqual(seen['code'], 1)
+        self.assertEqual(seen['submitted'], [])
+        self.assertEqual(seen['draft'], 'edição humana')
+        self.assertEqual(seen['keys'], ['Enter'])
+
+    # -- the Tab rule -------------------------------------------------------------------------------
+    def test_busy_codex_gets_tab_as_the_second_key_for_a_plain_notice(self):
+        # docs/dispatch.md (Tab only for a plain notice to a busy Codex); Entrega ficha, "Fluxo".
+        def scenario(box, binary):
+            box.herdr.update_pane('w1:p1', agent_status='working')
+            box.herdr.needs_tab(True)
+            p = box.run(binary, READY)
+            box.reap()
+            return observe_aviso(box, p)
+        seen = self.twin(scenario)
+        self.assertEqual(seen['code'], 0)
+        self.assertEqual(seen['keys'], ['Enter', 'Tab'])
+        self.assertEqual(seen['submitted'], [READY_TEXT])
+
+    def test_idle_codex_and_busy_claude_never_get_tab(self):
+        for agent, status in (('codex', 'idle'), ('claude', 'working')):
+            with self.subTest(agent=agent, status=status):
+                def scenario(box, binary):
+                    box.herdr.update_pane('w1:p1', agent=agent, agent_status=status)
+                    p = box.run(binary, READY)
+                    box.reap()
+                    return observe_aviso(box, p)
+                seen = self.twin(scenario)
+                self.assertEqual((seen['code'], seen['keys']), (0, ['Enter']))
+
+    # -- argument shapes only the Python decides -----------------------------------------------------
+    def test_usage_errors_help_and_unusual_spellings_keep_python_output(self):
+        for args in (['aviso'], ['aviso', '--lider', 'a'], READY[:7], READY[:-2],
+                     ['aviso', '--lider', 'w1:p1', '--pane', 'w1:p9', '--ticket', ' ', 'BLOQUEIO', '--duvida', 'x'],
+                     READY + ['extra'], ['aviso', 'bogus']):
+            with self.subTest(args=args):
+                seen = self.twin(self.plain(args))
+                self.assertEqual(seen['code'], 2)
+                self.assertEqual(verbs(seen), [], 'a rejected invocation never touches Herdr')
+        seen = self.twin(self.plain(['aviso', '-h']))
+        self.assertEqual((seen['code'], seen['stdout'].startswith('usage: ')), (0, True))
+
+    def test_spellings_only_argparse_accepts_still_deliver_the_same_way(self):
+        # `--opcao=valor` and abbreviations are valid for argparse: the binary leaves them to the Python.
+        for args in (['aviso', '--lider=w1:p1'] + READY[3:], ['aviso', '--lid', 'w1:p1'] + READY[3:]):
+            with self.subTest(args=args):
+                seen = self.twin(self.plain(args))
+                self.assertEqual((seen['code'], seen['submitted']), (0, [READY_TEXT]))
+
+    # -- story 23: after 30 s the command exits 2 and exactly one copy arrives later -------------------
+    @unittest.skipIf(os.environ.get('WATCHDOG_SKIP_SLOW'), 'slow: waits the 30 s of the contract')
+    def test_draft_still_there_after_30_seconds_exits_2_and_exactly_one_copy_arrives_later(self):
+        # spec #49 story 23; DRAWERS.md Entrega, test A/B: "após 30 s sai com código 2 e uma única cópia chega depois".
+        def scenario(box, binary):
+            box.herdr.set_draft('w1:p1', 'rascunho humano')
+            started = time.monotonic()
+            p = box.run(binary, READY, timeout=90)
+            self.assertGreaterEqual(time.monotonic() - started, 29)
+            self.assertEqual(p.returncode, 2, p.stderr)
+            self.assertEqual(box.herdr.pane('w1:p1')['draft'], 'rascunho humano')
+            self.assertFalse([c for c in box.herdr.calls() if c['args'][:2] == ['pane', 'send-text']])
+            box.herdr.set_draft('w1:p1', '')  # the person is done: the background copy goes now
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline and not (
+                    box.herdr.pane('w1:p1')['submitted'] and not list((box.root / 'state').rglob('*.pending.json'))):
+                time.sleep(.1)
+            time.sleep(1.5)  # nothing may arrive twice
+            box.reap()
+            return observe_aviso(box, p)
+        seen = self.twin(scenario)
+        self.assertEqual(seen['code'], 2)
+        self.assertIn('Entrega guardada, aguardando confirmação em', seen['stderr'])
+        self.assertIn('espera em segundo plano PID', seen['stderr'])
+        self.assertTrue(seen['stderr'].rstrip().endswith('; não reenvie o aviso.'))
+        self.assertEqual(seen['submitted'], [READY_TEXT])
+        self.assertEqual(verbs(seen), ['pane send-text', 'pane send-keys'])
+
+    @unittest.skipIf(os.environ.get('WATCHDOG_SKIP_SLOW'), 'slow: waits the 30 s of the contract')
+    def test_a_record_left_by_one_implementation_is_finished_by_the_other(self):
+        # spec #49 story 23 + Testing Decisions (interop): the saved `*.pending.json` is the same record in both.
+        def leave(binary):
+            box = Sandbox()
+            self.addCleanup(box.close)
+            box.herdr.set_draft('w1:p1', 'rascunho humano')
+            p = box.run(binary, READY, timeout=90)
+            self.assertEqual(p.returncode, 2, p.stderr)
+            box.reap()  # the writer's own watcher goes away; the other implementation takes over
+            record, = (box.root / 'state/herdr-watchdog/pane-locks').glob('*.pending.json')
+            box.herdr.set_draft('w1:p1', '')
+            return box, record
+
+        def finish(box, argv, label):
+            p = subprocess.run(argv, capture_output=True, text=True, env=dict(box.env, **PYTHON_PATH), cwd=ROOT, timeout=60)
+            self.assertEqual(p.returncode, 0, label + p.stderr)
+            self.assertEqual(box.herdr.pane('w1:p1')['submitted'], [READY_TEXT], label)
+            self.assertEqual([c['args'][:2] for c in box.herdr.calls() if c['args'][:1] == ['pane']],
+                             [['pane', 'send-text'], ['pane', 'send-keys']], label)
+
+        failures = []
+
+        def rust_record_python_resumes():
+            try:
+                box, record = leave(SUBJECT)
+                finish(box, [sys.executable, '-m', 'watchdog_app.pane_delivery', 'resume', str(record)], 'python resume: ')
+            except BaseException as error:
+                failures.append(error)
+
+        def python_record_rust_watches():
+            try:
+                box, record = leave(REFERENCE)
+                if SUBJECT == REFERENCE:
+                    return  # the hidden watcher command only exists in the binary
+                finish(box, [SUBJECT, '__entrega-watch', str(record)], 'rust watch: ')
+            except BaseException as error:
+                failures.append(error)
+        threads = [threading.Thread(target=f) for f in (rust_record_python_resumes, python_record_rust_watches)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        if failures:
+            raise failures[0]
+
+    # -- story 25: lock interop ---------------------------------------------------------------------
+    def test_a_lock_held_by_python_makes_the_subject_wait(self):
+        # spec #49 story 25 + DRAWERS.md Base, test A/B: a lock held by Python makes Rust wait.
+        box = Sandbox()
+        self.addCleanup(box.close)
+        holder = subprocess.Popen([sys.executable, '-c', HOLD, 'w1:p1'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  text=True, env=dict(box.env, **PYTHON_PATH), cwd=ROOT)
+        self.addCleanup(holder.kill)
+        self.assertEqual(holder.stdout.readline().strip(), 'held')
+        p = box.start(SUBJECT, READY)
+        time.sleep(1.5)
+        self.assertIsNone(p.poll(), 'waiting for the lock')
+        self.assertFalse([c for c in box.herdr.calls() if c['args'][:1] == ['pane']], 'no input while the lock is held')
+        self.assertTrue(list((box.root / 'state/herdr-watchdog/pane-locks').glob('*.queued.*.json')), 'saved before waiting')
+        holder.stdin.close()
+        holder.wait(timeout=10)
+        out, err = p.communicate(timeout=30)
+        self.assertEqual((p.returncode, err), (0, ''))
+        self.assertEqual(box.herdr.pane('w1:p1')['submitted'], [READY_TEXT])
+
+    def test_a_lock_held_by_the_subject_makes_python_wait(self):
+        # spec #49 story 25: the reverse. The subject holds the pane lock while it waits for a person's draft.
+        box = Sandbox()
+        self.addCleanup(box.close)
+        box.herdr.set_draft('w1:p1', 'rascunho humano')
+        p = box.start(SUBJECT, READY)
+        self.addCleanup(p.kill)
+        locks = box.root / 'state/herdr-watchdog/pane-locks'
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and not list(locks.glob('*.pending.json')):
+            time.sleep(.05)
+        self.assertTrue(list(locks.glob('*.pending.json')), 'the subject claimed the pane')
+        probe = subprocess.run([sys.executable, '-c', PROBE, 'w1:p1'], capture_output=True, text=True,
+                               env=dict(box.env, **PYTHON_PATH), cwd=ROOT, timeout=30)
+        self.assertEqual(probe.stdout.split(), ['busy', 'queued'], probe.stderr)
+        self.assertEqual([c['args'][:2] for c in box.herdr.calls() if c['args'][:1] == ['pane']], [])
+        p.kill()
+        p.wait()
+        box.reap()
+        again = subprocess.run([sys.executable, '-c', PROBE.split('try:\n    send')[0], 'w1:p1'], capture_output=True,
+                               text=True, env=dict(box.env, **PYTHON_PATH), cwd=ROOT, timeout=30)
+        self.assertEqual(again.stdout.split(), ['free'], again.stderr)
 
 
 if __name__ == '__main__':

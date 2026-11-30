@@ -156,6 +156,7 @@ dependencies = [
 name = "watchdog-despacho"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "watchdog-base",
  "watchdog-entrega",
  "watchdog-identidade",
@@ -166,6 +167,7 @@ dependencies = [
 name = "watchdog-entrega"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "watchdog-base",
 ]
 

@@ -1,0 +1,206 @@
+//! Le o compositor do pane a partir da tela ANSI (`composer` e `matches` do Python).
+use watchdog_base::pytext::{is_space, rstrip};
+
+type Cell = (char, bool, Option<Vec<i64>>);
+
+/// Divide `line` nos trechos `\x1b[...m` (como `re.split(r'(\x1b\[[0-9;]*m)', line)`).
+fn split_sgr(line: &str) -> Vec<(bool, &str)> {
+    let bytes = line.as_bytes();
+    let mut parts = vec![];
+    let (mut start, mut i) = (0, 0);
+    while i < bytes.len() {
+        if bytes[i] == 0x1b && bytes.get(i + 1) == Some(&b'[') {
+            let mut j = i + 2;
+            while j < bytes.len() && (bytes[j].is_ascii_digit() || bytes[j] == b';') {
+                j += 1;
+            }
+            if bytes.get(j) == Some(&b'm') {
+                parts.push((false, &line[start..i]));
+                parts.push((true, &line[i..=j]));
+                start = j + 1;
+                i = j + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    parts.push((false, &line[start..]));
+    parts
+}
+
+/// `Err` repete o `ValueError` do Python para um codigo que nao e numero.
+fn rows_of(screen: &str) -> Result<Vec<Vec<Cell>>, String> {
+    let mut rows = vec![];
+    let (mut dim, mut background): (bool, Option<Vec<i64>>) = (false, None);
+    for line in watchdog_base::pytext::splitlines(screen) {
+        let mut cells: Vec<Cell> = vec![];
+        for (is_code, part) in split_sgr(line) {
+            if part.starts_with("\x1b[") && is_code {
+                let inner = &part[2..part.len() - 1];
+                let codes = inner
+                    .split(';')
+                    .map(|x| if x.is_empty() { Ok(0) } else { x.parse::<i64>().map_err(|_| format!("invalid literal for int() with base 10: '{x}'")) })
+                    .collect::<Result<Vec<i64>, String>>()?;
+                let mut i = 0;
+                while i < codes.len() {
+                    let code = codes[i];
+                    if code == 0 {
+                        dim = false;
+                        background = None;
+                    } else if code == 2 {
+                        dim = true;
+                    } else if code == 22 {
+                        dim = false;
+                    } else if code == 49 {
+                        background = None;
+                    } else if code == 48 && i + 1 < codes.len() {
+                        let end = if codes[i + 1] == 2 { i + 5 } else { i + 3 };
+                        background = Some(codes[i..end.min(codes.len())].to_vec());
+                        i = end - 1;
+                    } else if (40..=47).contains(&code) || (100..=107).contains(&code) {
+                        background = Some(vec![code]);
+                    } else if code == 38 && i + 1 < codes.len() {
+                        i += if codes[i + 1] == 2 { 4 } else { 2 };
+                    }
+                    i += 1;
+                }
+            } else {
+                cells.extend(part.chars().map(|c| (c, dim, background.clone())));
+            }
+        }
+        rows.push(cells);
+    }
+    Ok(rows)
+}
+
+/// Exige um compositor vazio e visivel; texto esmaecido e placeholder, nao rascunho.
+/// `Ok(None)`: layout desconhecido (falha fechada). `Ok(Some(vec![]))`: vazio.
+pub fn composer(screen: &str) -> Result<Option<Vec<String>>, String> {
+    let rows = rows_of(screen)?;
+    let mut candidates: Vec<(usize, usize)> = vec![];
+    for (n, row) in rows.iter().enumerate() {
+        for (i, cell) in row.iter().enumerate() {
+            if (cell.0 == '›' || cell.0 == '❯') && row[..i].iter().all(|c| is_space(c.0)) {
+                candidates.push((n, i));
+            }
+        }
+    }
+    let Some(&(last_row, last_col)) = candidates.last() else { return Ok(None) };
+    let (mut n, mut i) = (last_row, last_col);
+    let bg = rows[n][i].2.clone();
+    if bg.is_some() {
+        let mut start = n;
+        while start > 0 && rows[start - 1].iter().any(|c| c.2 == bg) {
+            start -= 1;
+        }
+        let found = candidates.iter().find(|(row, _)| start <= *row && *row <= last_row).copied();
+        (n, i) = found.unwrap_or((n, i));
+    }
+    let mut content: Vec<Vec<Cell>> = vec![rows[n][i + 1..].to_vec()];
+    for row in &rows[n + 1..] {
+        if !row.iter().any(|c| !is_blank(c.0)) {
+            if bg.is_none() {
+                break;
+            }
+            continue;
+        }
+        if bg.is_none() || row.iter().any(|c| !is_blank(c.0) && c.2 != bg) {
+            break;
+        }
+        let margin = i + 2;
+        let mut row = row.clone();
+        if row.len() >= margin && row[..margin].iter().all(|c| is_space(c.0)) {
+            row = row[margin..].to_vec();
+        }
+        content.push(row);
+    }
+    if content.iter().all(|row| row.iter().all(|(c, dim, _)| is_blank(*c) || *dim)) {
+        return Ok(Some(vec![]));
+    }
+    let mut text: Vec<String> = content.iter().map(|row| rstrip(&row.iter().map(|c| c.0).collect::<String>()).to_string()).collect();
+    if let Some(first) = text.first_mut() {
+        if let Some(rest) = first.strip_prefix(' ') {
+            *first = rest.to_string();
+        }
+    }
+    Ok(Some(text))
+}
+
+fn is_blank(c: char) -> bool {
+    is_space(c)
+}
+
+/// O texto inteiro e as linhas visiveis unidas por quebra dura, espaco (quebra suave) ou nada
+/// (palavra partida): `re.fullmatch('(?:\n| |)'.join(map(re.escape, rows)), text)`.
+pub fn matches(rows: &Option<Vec<String>>, text: &str) -> bool {
+    match rows {
+        Some(rows) if !rows.is_empty() => {
+            let mut dead = std::collections::HashSet::new();
+            fits(rows, 0, text, &mut dead)
+        }
+        _ => false,
+    }
+}
+
+fn fits(rows: &[String], index: usize, rest: &str, dead: &mut std::collections::HashSet<(usize, usize)>) -> bool {
+    let key = (index, rest.len());
+    if dead.contains(&key) {
+        return false;
+    }
+    let Some(after) = rest.strip_prefix(rows[index].as_str()) else {
+        dead.insert(key);
+        return false;
+    };
+    if index + 1 == rows.len() {
+        return after.is_empty();
+    }
+    for separator in ["\n", " ", ""] {
+        if let Some(next) = after.strip_prefix(separator) {
+            if fits(rows, index + 1, next, dead) {
+                return true;
+            }
+        }
+    }
+    dead.insert(key);
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lines(items: &[&str]) -> String {
+        items.iter().map(|l| format!("\x1b[0m\x1b[48;2;51;30;30m{l}\x1b[0m")).collect::<Vec<_>>().join("\n")
+    }
+
+    #[test]
+    fn dim_placeholder_is_an_empty_composer() {
+        assert_eq!(composer("\x1b[0m\x1b[48;2;1;2;3m› \x1b[2mAsk Codex to do anything\x1b[0m\n").unwrap(), Some(vec![]));
+    }
+
+    #[test]
+    fn placeholder_words_without_dim_are_a_draft() {
+        assert_eq!(composer("\x1b[0m› Ask Codex to do anything\n").unwrap(), Some(vec!["Ask Codex to do anything".to_string()]));
+    }
+
+    #[test]
+    fn no_prompt_marker_is_unknown_layout() {
+        assert_eq!(composer("nothing here\n").unwrap(), None);
+    }
+
+    #[test]
+    fn wrapped_rows_lose_only_the_gutter_and_join_with_a_logical_space() {
+        let screen = lines(&["› Prova do envio", "  para verificar que chega"]) + "\n\n  Context 24%";
+        let rows = composer(&screen).unwrap();
+        assert_eq!(rows, Some(vec!["Prova do envio".into(), "para verificar que chega".into()]));
+        assert!(matches(&rows, "Prova do envio para verificar que chega"));
+        assert!(!matches(&rows, "Prova do envio  para verificar que chega"));
+        assert!(matches(&rows, "Prova do envio\npara verificar que chega"));
+    }
+
+    #[test]
+    fn empty_rows_never_match() {
+        assert!(!matches(&Some(vec![]), ""));
+        assert!(!matches(&None, "x"));
+    }
+}

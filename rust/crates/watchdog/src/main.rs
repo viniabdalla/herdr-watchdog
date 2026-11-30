@@ -50,6 +50,9 @@ fn main() -> ExitCode {
         watchdog_state_dir: env::var_os("WATCHDOG_STATE_DIR"),
         xdg_state_home: env::var_os("XDG_STATE_HOME"),
         home: env::var_os("HOME"),
+        herdr_bin: env::var_os("HERDR_BIN_PATH"),
+        herdr_socket_path: env::var_os("HERDR_SOCKET_PATH"),
+        exe: env::current_exe().ok(),
     };
     let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
     if let watchdog_ui::Routed::Handled(code) = watchdog_ui::route_env(&args, &prog, &environment, &cwd) {

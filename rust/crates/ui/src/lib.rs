@@ -22,7 +22,10 @@ pub enum Routed {
 }
 
 /// Subcomandos servidos por Rust. Tudo o mais e encaminhado.
-pub const SERVED: [&str; 5] = ["todo", "project-instructions", "project-plan", "list", "status"];
+pub const SERVED: [&str; 6] = ["todo", "project-instructions", "project-plan", "list", "status", "aviso"];
+
+/// Subcomando escondido: o vigia em segundo plano da Entrega (o binario se reinvoca com ele).
+pub const HIDDEN: [&str; 1] = [watchdog_entrega::WATCH_COMMAND];
 
 /// Valores de ambiente que o roteamento precisa; quem chama le o ambiente (a Base nao o le por ninguem).
 #[derive(Default, Clone, Debug)]
@@ -31,6 +34,21 @@ pub struct Env {
     pub watchdog_state_dir: Option<OsString>,
     pub xdg_state_home: Option<OsString>,
     pub home: Option<OsString>,
+    /// `HERDR_BIN_PATH` (padrao `herdr`) e `HERDR_SOCKET_PATH`, para a Entrega.
+    pub herdr_bin: Option<OsString>,
+    pub herdr_socket_path: Option<OsString>,
+    /// Este executavel, para reinvocar o vigia em segundo plano.
+    pub exe: Option<std::path::PathBuf>,
+}
+
+impl Env {
+    fn entrega(&self) -> watchdog_entrega::Entrega {
+        watchdog_entrega::Entrega {
+            locks: watchdog_base::panelock::PaneLocks::from_env_values(self.xdg_state_home.as_deref(), self.home.as_deref(), self.herdr_socket_path.as_deref()),
+            herdr_bin: self.herdr_bin.clone().unwrap_or_else(|| OsString::from("herdr")),
+            watcher: self.exe.clone().map(|program| watchdog_entrega::Watcher { program, prefix: vec![OsString::from(watchdog_entrega::WATCH_COMMAND)] }),
+        }
+    }
 }
 
 fn answered(outcome: Outcome) -> Routed {
@@ -63,6 +81,20 @@ pub fn route_env(args: &[OsString], prog: &str, env: &Env, cwd: &Path) -> Routed
         Some("project-plan") => {
             watchdog_base::disk::set_private_umask();
             answered(watchdog_todo::cli::run_plan(&strings[1..], cwd))
+        }
+        Some("aviso") => match watchdog_despacho::aviso::parse(&strings[1..]) {
+            // Forma canonica: o Despacho marca o registro e a Entrega entrega (T30).
+            Some(aviso) => {
+                watchdog_base::disk::set_private_umask();
+                let code = watchdog_despacho::aviso::run(&env.entrega(), cwd, &aviso, &watchdog_entrega::SendOptions::default(), &mut std::io::stderr());
+                Routed::Handled(code)
+            }
+            // Erro de uso, ajuda ou grafia que so o `argparse` decide: nada foi feito, o Python responde.
+            None => Routed::ForwardToPython,
+        },
+        Some(watchdog_entrega::WATCH_COMMAND) if strings.len() == 2 => {
+            watchdog_base::disk::set_private_umask();
+            Routed::Handled(watchdog_entrega::watch(&env.entrega(), Path::new(&strings[1])))
         }
         _ => route(args, prog, env.columns.as_deref(), cwd),
     }
