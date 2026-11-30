@@ -201,6 +201,20 @@ na Base (`disk::read_strict`: recusa symlink, FIFO, diretorio e arquivo com mais
 So a forma comum de argumentos (`--opcao valor`, sem abreviacao nem `=`) e servida; ajuda, erro de uso, JSON
 que o Rust nao le igual ao Python e valores de tipo inesperado no plano ou na previa voltam ao Python.
 
+**`watchdog aviso` em Rust (T30).** O Despacho (`rust/crates/despacho`: `aviso`, `registry`) monta o texto do aviso,
+marca o registro `.watchdog/executors.json` (versao 1, mesmo formato e mesma trava `kit:<pasta>` do Python) e chama a
+Entrega (`rust/crates/entrega`), que faz a maquina de estados inteira de `pane_delivery.py`: trava do pane, compositor
+vazio, colar, conferir o texto inteiro, Enter, confirmar consumo, segundo Enter ou Tab (so aviso simples ao Codex
+ocupado, nunca `/...` ou `$...`) e os registros `*.pending.json`, `*.queued.*.json`, `*.stalled.json` com o mesmo JSON.
+A trava e o arquivo `pane-locks/<sha256>.lock` do Python (`flock`; Base `panelock`), entao Python e Rust se esperam.
+So a forma canonica dos argumentos e servida; ajuda, erro de uso, `--opcao=valor` e abreviacoes voltam ao Python.
+Depois de 30 s o comando sai com codigo 2 e a continuacao roda em segundo plano: onde o Python reexecuta
+`python -m watchdog_app.pane_delivery watch <registro>`, o binario reexecuta a si mesmo com o subcomando escondido
+`watchdog __entrega-watch <registro>` (nao listado em `--help`; so o Rust o conhece), em sessao propria e com a saida em
+`<registro>.log`, o mesmo vigia duravel do Python (`watch`). Um registro escrito por um lado e retomado pelo outro
+(`pane resume/watch` do Python le o que o Rust gravou, e `__entrega-watch` termina o que o Python gravou). Os
+subcomandos de recuperacao (`pane resume|reconcile|queue-snapshot|resolve-queue|recover-notice`) continuam no Python (T31).
+
 **Dubla do Herdr.** `tests/support/herdr_double/`: um `herdr` falso (CLI no PATH e servidor de socket) que registra
 cada chamada em `$HERDR_DOUBLE_DIR/calls.jsonl` e simula lista de panes, tela, compositor vazio ou com rascunho,
 consumo apos Enter e troca de identidade do pane. Em Python: `from support.herdr_double import HerdrDouble`.

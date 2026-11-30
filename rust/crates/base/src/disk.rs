@@ -204,6 +204,30 @@ pub fn fsync_directory(dir: &Path) -> io::Result<()> {
     file.sync_all()
 }
 
+/// `store.atomic` num caminho que o chamador ja decidiu (registro de executores do projeto, registros
+/// de entrega em `pane-locks`): temporario `<nome sem sufixo>.tmp.<pid>` ao lado, fsync, rename, fsync da pasta.
+pub fn write_atomic_at(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let parent = path.parent().ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+    mkdir_private(parent)?;
+    let stem = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = match stem.rfind('.') {
+        Some(i) if i > 0 => stem[..i].to_string(),
+        _ => stem,
+    };
+    let temporary = parent.join(format!("{stem}.tmp.{}", std::process::id()));
+    let result = (|| {
+        let mut file = OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&temporary)?;
+        file.write_all(bytes)?;
+        file.flush()?;
+        file.sync_all()?;
+        fs::set_permissions(&temporary, fs::Permissions::from_mode(0o600))?;
+        fs::rename(&temporary, path)?;
+        fsync_directory(parent)
+    })();
+    let _ = fs::remove_file(&temporary);
+    result
+}
+
 /// Pasta de estado do Watchdog. O chamador entrega os valores de ambiente ja lidos.
 #[derive(Clone, Debug)]
 pub struct StateRoot(PathBuf);
@@ -240,26 +264,7 @@ impl StateRoot {
 
     /// Gravacao atomica: temporario ao lado, fsync, rename, fsync da pasta (como `store.atomic`).
     pub fn write_atomic(&self, relative: impl AsRef<Path>, bytes: &[u8]) -> io::Result<()> {
-        let path = self.join(relative)?;
-        let parent = path.parent().ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
-        mkdir_private(parent)?;
-        let stem = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let stem = match stem.rfind('.') {
-            Some(i) if i > 0 => stem[..i].to_string(),
-            _ => stem,
-        };
-        let temporary = parent.join(format!("{stem}.tmp.{}", std::process::id()));
-        let result = (|| {
-            let mut file = OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&temporary)?;
-            file.write_all(bytes)?;
-            file.flush()?;
-            file.sync_all()?;
-            fs::set_permissions(&temporary, fs::Permissions::from_mode(0o600))?;
-            fs::rename(&temporary, &path)?;
-            fsync_directory(parent)
-        })();
-        let _ = fs::remove_file(&temporary);
-        result
+        write_atomic_at(&self.join(relative)?, bytes)
     }
 
     /// Chave de arquivos por projeto: sha256 do caminho do projeto.

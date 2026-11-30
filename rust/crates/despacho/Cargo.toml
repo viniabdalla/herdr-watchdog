@@ -9,3 +9,4 @@ watchdog-entrega = { path = "../entrega" }
 watchdog-todo = { path = "../todo" }
 watchdog-identidade = { path = "../identidade" }
 watchdog-base = { path = "../base" }
+serde_json = { version = "1", features = ["preserve_order"] }

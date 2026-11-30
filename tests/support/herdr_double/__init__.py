@@ -62,6 +62,10 @@ class HerdrDouble:
     def consume_on_enter(self, value=True):
         self._edit(lambda s: s.update(consume_on_enter=value))
 
+    def needs_tab(self, value=True):
+        """Enter leaves the draft in place; only Tab submits it (a busy Codex queueing a message)."""
+        self._edit(lambda s: s.update(needs_tab=value))
+
     def change_identity(self, pane_id, terminal_id):
         self.update_pane(pane_id, terminal_id=terminal_id)
 

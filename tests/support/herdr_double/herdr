@@ -54,12 +54,19 @@ def agent_dict(p):
 
 
 def screen(p, fmt):
-    """Composer line: `› draft`, or the placeholder when empty (like Codex)."""
+    """Composer line: `› draft`, or the placeholder when empty (like Codex).
+
+    In ANSI the placeholder is dim (`\\x1b[2m`), which is how the delivery tells an empty composer
+    from a draft; a draft that merely spells the placeholder words stays a draft."""
     draft = p.get('draft', '')
+    if p.get('collapsed') and draft:  # a long paste folded into a label: the text is not visible
+        draft = '[Pasted text #1]'
     body = p.get('screen', '')
-    composer = '› ' + draft if draft else '› Ask to do anything'
-    text = (body + '\n' if body else '') + composer + '\n'
-    return text.replace('› ', '\x1b[0m› ') if fmt == 'ansi' else text
+    if fmt == 'ansi':
+        composer = '\x1b[0m› ' + draft if draft else '\x1b[0m› \x1b[2mAsk to do anything\x1b[0m'
+    else:
+        composer = '› ' + draft if draft else '› Ask to do anything'
+    return (body + '\n' if body else '') + composer + '\n'
 
 
 def cli(args):
@@ -100,10 +107,13 @@ def cli(args):
             return json.dumps({'result': {}}), 0, ''
         if (g, v) == ('pane', 'send-keys'):
             p = pane_of(state, rest[0])
-            if rest[1] == 'Enter' and state.get('consume_on_enter', True):
+            p.setdefault('keys', []).append(rest[1])
+            # `needs_tab`: a busy Codex only takes the message into its queue with Tab (Enter does nothing).
+            takes = 'Tab' if state.get('needs_tab') else 'Enter'
+            if rest[1] == takes and state.get('consume_on_enter', True) and p.get('draft'):
                 p.setdefault('submitted', []).append(p.get('draft', ''))
                 p['draft'] = ''
-                save(state)
+            save(state)
             return json.dumps({'result': {}}), 0, ''
         if state.get('fail', {}).get(g + ' ' + v):
             return '', 1, state['fail'][g + ' ' + v]

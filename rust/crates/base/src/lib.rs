@@ -7,6 +7,8 @@
 //! Parte do Herdr (T29): `herdr` (CLI e socket, limite de 20 s, mutacao incerta
 //! nunca repetida) e `exec` (processo com limite de tempo).
 //!
+//! Parte de travas (T30): `panelock` (a trava por pane e seu registro, no formato do Python).
+//!
 //! Parte de disco (T27): `disk` (leitura limitada de arquivo regular, gravacao
 //! atomica na pasta de estado, trava `flock` igual a do Python, troca atomica
 //! de arquivo), mais utilitarios com a semantica do Python que os arquivos em
@@ -15,6 +17,7 @@ pub mod clock;
 pub mod disk;
 pub mod exec;
 pub mod herdr;
+pub mod panelock;
 pub mod pyjson;
 pub mod pytext;
 pub mod sha256;
