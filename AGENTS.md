@@ -21,8 +21,8 @@ TODO.md no formato do Watchdog, com tipos, quem cria em cada etapa e arquivos ob
 Ao receber uma meta ou atualização do grupo, leia o [padrão do dispatch](docs/dispatch.md)
 e os ponteiros de aceite de cada tarefa em `docs/issues/`.
 
-Branch de integração: `feat/tasks-somente-leitura`
-Checkout de integração: `/home/tropico/Projects/herdr-watchdog/.worktrees/tasks-somente-leitura`
+Branch de integração: `drawers`
+Checkout de integração: `/home/tropico/.herdr/worktrees/herdr-watchdog/drawers`
 Modelo dos executores: `gpt-6.1-sol`
 Esforço dos executores: médio
 Permissões dos executores: full access
