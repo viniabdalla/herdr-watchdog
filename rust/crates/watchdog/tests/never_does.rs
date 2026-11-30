@@ -39,19 +39,27 @@ fn entrega_does_not_know_the_kit_the_leader_the_group_or_the_todo() {
 #[test]
 fn despacho_types_into_panes_only_through_the_entrega_and_never_pushes_or_uses_the_curador() {
     // DRAWERS.md Despacho: "digitar num pane sem passar pela Entrega", "fazer push, deploy ou merge", "usar o Curador".
+    // T32: o kit abre o pane do executor pelo Herdr da Base, entrega o contrato (`agent prompt`) so com a trava do
+    // pane presa e nunca digita texto ou teclas (`send-text`, `send-keys`); o aviso segue pela Entrega.
     let text = code(&sources("despacho"));
-    for forbidden in ["send-text", "send-keys", "herdr::", "Herdr", "\"push\"", "git ", "watchdog_curador"] {
+    for forbidden in ["send-text", "send-keys", "\"push\"", "\"merge\"", "watchdog_curador"] {
         assert!(!text.contains(forbidden), "despacho mentions {forbidden}");
     }
     assert!(!manifest("despacho").contains("watchdog-curador"));
     assert!(text.contains("watchdog_entrega"), "the notice goes through the Entrega");
+    let kit = code(&fs::read_to_string(crate_dir("despacho").join("src/kit.rs")).unwrap());
+    let prompt = kit.find("\"agent\", \"prompt\"").expect("o contrato e entregue por `agent prompt`");
+    let hold = kit[..prompt].rfind("context.locks.hold(&pane_id").expect("a trava do pane vem antes do contrato");
+    assert!(hold < prompt);
+    assert_eq!(kit.matches("\"agent\", \"prompt\"").count(), 1);
 }
 
 #[test]
 fn despacho_never_edits_the_todo_file() {
-    // DRAWERS.md Despacho: "editar o TODO.md sem passar pela gaveta TODO".
+    // DRAWERS.md Despacho: "editar o TODO.md sem passar pela gaveta TODO". O kit so le a foto do TODO (encerrar).
     let text = code(&sources("despacho"));
-    assert!(!text.contains("TODO.md") && !text.contains("watchdog_todo"), "the notice only writes the executor registry");
+    assert!(!text.contains("TODO.md") && !text.contains("edit::") && !text.contains("migrate::"), "o Despacho nao edita o TODO");
+    assert!(!text.contains("long_run::save") && !text.contains("long_run::reset"), "o grupo e do Tasks");
 }
 
 #[test]

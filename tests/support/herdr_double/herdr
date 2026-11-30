@@ -69,6 +69,51 @@ def screen(p, fmt):
     return (body + '\n' if body else '') + composer + '\n'
 
 
+def kit_verb(state, g, v, rest):
+    """What the leader kit (T32) needs: a new tab or split pane, an agent started in it, a contract prompted.
+
+    A new pane has no agent until `agent start`; `start_as` makes the double start another harness than
+    the one asked for (a launch that cannot be confirmed). Scripted failures win over everything."""
+    if state.get('fail', {}).get(g + ' ' + v):
+        return '', 1, state['fail'][g + ' ' + v]
+
+    def new_pane(workspace, tab_id=None):
+        n = state['next_pane'] = state.get('next_pane', 100) + 1
+        pane = dict(pane_id=workspace + ':p' + str(n), terminal_id='term-new-' + str(n), workspace_id=workspace,
+                    tab_id=tab_id or workspace + ':t' + str(n), agent=None, agent_status='idle', session='',
+                    draft='', screen='', cwd=None, submitted=[], pids=[], session_kind='id')
+        state['panes'].append(pane)
+        return pane
+
+    def option(name):
+        return rest[rest.index(name) + 1]
+    if (g, v) == ('tab', 'create'):
+        pane = new_pane(option('--workspace'))
+        pane['cwd'] = option('--cwd')
+        pane['tab_label'] = option('--label')
+        save(state)
+        return json.dumps({'result': {'tab': {'tab_id': pane['tab_id']}, 'root_pane': pane}}), 0, ''
+    if (g, v) == ('pane', 'split'):
+        anchor = pane_of(state, rest[0])
+        pane = new_pane(anchor['workspace_id'], anchor['tab_id'])
+        pane['cwd'] = option('--cwd')
+        save(state)
+        return json.dumps({'result': {'pane': pane}}), 0, ''
+    if (g, v) == ('agent', 'start'):
+        pane = pane_of(state, option('--pane'))
+        pane['agent'] = state.get('start_as') or option('--kind')
+        pane['session'] = 'native-' + pane['pane_id']
+        pane['agent_session'] = dict(kind='id', value=pane['session'])  # what `pane get` reports for a started agent
+        pane['started'] = rest[rest.index('--') + 1:]
+        save(state)
+        return json.dumps({'result': {}}), 0, ''
+    pane = pane_of(state, rest[0])  # agent prompt PANE TEXT --wait ...
+    pane.setdefault('prompts', []).append(rest[1])
+    pane['agent_status'] = 'working'
+    save(state)
+    return json.dumps({'result': {'status': 'working'}}), 0, ''
+
+
 def cli(args):
     """Returns (stdout, code, stderr)."""
     state = load()
@@ -89,6 +134,8 @@ def cli(args):
                 'shell_pid': 1, 'foreground_processes': [{'pid': pid} for pid in p.get('pids', [])]}}}), 0, ''
         if (g, v) == ('plugin', 'pane'):  # `plugin pane open ...`
             return json.dumps({'result': {'pane_id': 'w1:picker', 'entrypoint': 'picker', 'focused': True}}), 0, ''
+        if (g, v) in (('tab', 'create'), ('pane', 'split'), ('agent', 'start'), ('agent', 'prompt')):
+            return kit_verb(state, g, v, rest)
         if (g, v) == ('pane', 'get'):
             return json.dumps({'result': {'pane': pane_of(state, rest[0])}}), 0, ''
         if (g, v) == ('agent', 'get'):
