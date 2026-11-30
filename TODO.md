@@ -203,26 +203,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Pronto para despacho pelo Tasks (treino do Watchdog).
   Aceite:
     Os critérios da issue #48.
-- [ ] T31 (#55) Serve `watchdog pane` recovery commands from Rust
-  ID: 57ae6ce2-8bd1-4193-a026-7d0bc9ab4379
-  Resumo:
-    Serve `pane resume`, `watch`, `reconcile`, `queue-snapshot`, `resolve-queue` and `recover-notice` from Rust over the delivery records written by either implementation, so the leader can unstick a queue the same way as today.
-  Origem: pedido-humano
-  Referência: spec #49 and issue #55 (docs/issues/55-t31-pane-recuperacao-em-rust.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T30 (#54).
-  Aceite:
-    The criteria of issue #55.
-- [ ] T32 (#56) Serve `kit abrir`, `listar`, `checar` and `encerrar` from Rust
-  ID: c40da07f-8689-4938-9fa0-5cc5643da555
-  Resumo:
-    Port the executor side of the leader kit into the Despacho: create the worktree and branch from the integration branch, open the executor pane in the wave tab, deliver the contract (own pane and leader pane) through the Entrega, retain it under the run folder, and keep `.watchdog/executors.json` version 1 unchanged.
-  Origem: pedido-humano
-  Referência: spec #49 and issue #56 (docs/issues/56-t32-kit-abrir-listar-em-rust.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T30 (#54), T27 (#51).
-  Aceite:
-    The criteria of issue #56.
 - [ ] T33 (#57) Serve `kit fechar`, `perguntar`, `responder` and `desbloquear` from Rust
   ID: d3b22aea-c7a1-48e7-9c84-50b37643582a
   Resumo:
@@ -233,26 +213,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: T32 (#56).
   Aceite:
     The criteria of issue #57.
-- [ ] T34 (#58) Serve `watchdog religar` from Rust (Identity proves, Despacho sends)
-  ID: 6d32f48b-8f91-41ee-8cc3-5a8c86d4d73e
-  Resumo:
-    Port the Religar end to end with the new split: Identity persists the request and returns the command text, the Despacho sends it through the Entrega, and Identity confirms only when the marker comes back.
-  Origem: pedido-humano
-  Referência: spec #49 and issue #58 (docs/issues/58-t34-religar-em-rust.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T30 (#54).
-  Aceite:
-    The criteria of issue #58.
-- [ ] T35 (#59) Serve `watchdog artifacts` from Rust (Curator drawer)
-  ID: b6f4b217-2ad1-41cc-84a5-26b62e6ce649
-  Resumo:
-    Port the artifact listing into the Curator: it receives the conversation already verified by Identity and returns the files created by successful tools in that conversation.
-  Origem: pedido-humano
-  Referência: spec #49 and issue #59 (docs/issues/59-t35-artifacts-curador-em-rust.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T29 (#53).
-  Aceite:
-    The criteria of issue #59.
 - [ ] T36 (#60) Serve the launcher, `layout N` and the picker from Rust
   ID: d657c7ef-5b3a-4193-8b4b-1c37012da59f
   Resumo:
@@ -327,6 +287,46 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: O teste com modelo real já ocorreu. Falta o aceite do Vini previsto na tarefa.
 
 ## Feito
+- [x] 2026-11-30 T31 (#55) Serve `watchdog pane` recovery commands from Rust
+  ID: 57ae6ce2-8bd1-4193-a026-7d0bc9ab4379
+  Resumo:
+    Serve `pane resume`, `watch`, `reconcile`, `queue-snapshot`, `resolve-queue` and `recover-notice` from Rust over the delivery records written by either implementation, so the leader can unstick a queue the same way as today.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #55 (docs/issues/55-t31-pane-recuperacao-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Sonnet executor opened by `watchdog kit abrir` (pane wA:p7), commit 40da928, integrated into drawers in 1b51a7c. Rust serves pane resume|watch|reconcile|queue-snapshot|resolve-queue|recover-notice; Python and Rust records interoperate. Integration checks at de58c6e in an isolated PID namespace: rust/check.sh OK (parity 173/173 both modes); Python suites 956 tests per mode OK except test_mission_provider process-ancestry, which fails only inside the PID namespace and passes outside in both modes. Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #55.
+- [x] 2026-11-30 T32 (#56) Serve `kit abrir`, `listar`, `checar` and `encerrar` from Rust
+  ID: c40da07f-8689-4938-9fa0-5cc5643da555
+  Resumo:
+    Port the executor side of the leader kit into the Despacho: create the worktree and branch from the integration branch, open the executor pane in the wave tab, deliver the contract (own pane and leader pane) through the Entrega, retain it under the run folder, and keep `.watchdog/executors.json` version 1 unchanged.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #56 (docs/issues/56-t32-kit-abrir-listar-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Sonnet executor via kit (wA:p8), commit ceae9d0, integrated in 75b4fa5 (union conflicts resolved by the leader). Rust serves kit abrir|listar|checar|encerrar; Base gains git and notify-send. Integration checks at de58c6e in an isolated PID namespace: rust/check.sh OK (parity 173/173 both modes); Python suites 956 tests per mode OK except test_mission_provider process-ancestry, which fails only inside the PID namespace and passes outside in both modes. Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #56.
+- [x] 2026-11-30 T34 (#58) Serve `watchdog religar` from Rust (Identity proves, Despacho sends)
+  ID: 6d32f48b-8f91-41ee-8cc3-5a8c86d4d73e
+  Resumo:
+    Port the Religar end to end with the new split: Identity persists the request and returns the command text, the Despacho sends it through the Entrega, and Identity confirms only when the marker comes back.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #58 (docs/issues/58-t34-religar-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Sonnet executor via kit (wA:pA), commit 12383a4, integrated in de58c6e. Rust serves religar: Identidade proves, Despacho sends through the Entrega. Leader merged the never-does test so the Despacho may call the kit Herdr verbs (pane get|list|split, tab create). Integration checks at de58c6e in an isolated PID namespace: rust/check.sh OK (parity 173/173 both modes); Python suites 956 tests per mode OK except test_mission_provider process-ancestry, which fails only inside the PID namespace and passes outside in both modes. Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #58.
+- [x] 2026-11-30 T35 (#59) Serve `watchdog artifacts` from Rust (Curator drawer)
+  ID: b6f4b217-2ad1-41cc-84a5-26b62e6ce649
+  Resumo:
+    Port the artifact listing into the Curator: it receives the conversation already verified by Identity and returns the files created by successful tools in that conversation.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #59 (docs/issues/59-t35-artifacts-curador-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Sonnet executor via kit (wA:pB), commit dea4939, integrated in 98c6ebd. Rust serves artifacts: the Curator receives the conversation proved by the Identidade. Integration checks at de58c6e in an isolated PID namespace: rust/check.sh OK (parity 173/173 both modes); Python suites 956 tests per mode OK except test_mission_provider process-ancestry, which fails only inside the PID namespace and passes outside in both modes. Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #59.
 - [x] 2026-11-30 T30 (#54) Serve `watchdog aviso` from Rust, with the full pane delivery and lock interop
   ID: 53ef05ec-a2e0-4abb-884c-6fe1790ba88a
   Resumo:
