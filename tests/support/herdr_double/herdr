@@ -118,6 +118,49 @@ def kit_verb(state, g, v, rest):
     return json.dumps({'result': {'status': 'working'}}), 0, ''
 
 
+def layout_option(rest, name):
+    return rest[rest.index(name) + 1] if name in rest else None
+
+
+def layout_new_pane(state, tab_id, workspace_id, cwd):
+    state['next'] = state.get('next', 100) + 1
+    n = state['next']
+    pane = dict(pane_id='%s:n%d' % (workspace_id, n), terminal_id='term-n%d' % n, workspace_id=workspace_id,
+                tab_id=tab_id, agent='', agent_status='idle', session='', draft='', screen='', cwd=cwd,
+                submitted=[], pids=[], session_kind='id', foreground=[])
+    state['panes'].append(pane)
+    return pane
+
+
+def layout_call(state, g, v, rest):
+    """The calls the launcher makes to build a layout; None for any other call."""
+    import shlex
+    if (g, v) == ('tab', 'create'):
+        state['next'] = state.get('next', 100) + 1
+        tab = 't-new%d' % state['next']
+        return {'tab': {'tab_id': tab}, 'root_pane': layout_new_pane(state, tab, layout_option(rest, '--workspace'), layout_option(rest, '--cwd'))}
+    if (g, v) == ('pane', 'split'):
+        target = pane_of(state, rest[0])
+        return {'pane': layout_new_pane(state, target['tab_id'], target['workspace_id'], layout_option(rest, '--cwd'))}
+    if (g, v) == ('pane', 'move'):
+        pane = pane_of(state, rest[0])
+        if '--new-tab' in rest:
+            state['next'] = state.get('next', 100) + 1
+            tab = 't-new%d' % state['next']
+        else:
+            tab = layout_option(rest, '--tab')
+        changed = pane['tab_id'] != tab
+        pane['tab_id'] = tab
+        return {'move_result': {'changed': changed, 'pane': dict(pane)}}
+    if (g, v) == ('pane', 'rename'):
+        pane_of(state, rest[0])['title'] = rest[1]
+        return {}
+    if (g, v) == ('pane', 'run'):
+        pane_of(state, rest[0])['foreground'] = [{'pid': 4242, 'name': shlex.split(rest[1])[0].rsplit('/', 1)[-1], 'argv': shlex.split(rest[1])}]
+        return {}
+    return None
+
+
 def cli(args):
     """Returns (stdout, code, stderr)."""
     state = load()
@@ -134,8 +177,8 @@ def cli(args):
             return json.dumps({'result': {'panes': panes}}), 0, ''
         if (g, v) == ('pane', 'process-info'):
             p = pane_of(state, rest[rest.index('--pane') + 1])
-            return json.dumps({'result': {'process_info': {
-                'shell_pid': 1, 'foreground_processes': [{'pid': pid} for pid in p.get('pids', [])]}}}), 0, ''
+            foreground = p.get('foreground') or [{'pid': pid} for pid in p.get('pids', [])]
+            return json.dumps({'result': {'process_info': {'shell_pid': 1, 'foreground_processes': foreground}}}), 0, ''
         if (g, v) == ('plugin', 'pane'):  # `plugin pane open ...`
             return json.dumps({'result': {'pane_id': 'w1:picker', 'entrypoint': 'picker', 'focused': True}}), 0, ''
         if (g, v) in (('tab', 'create'), ('pane', 'split'), ('agent', 'start'), ('agent', 'prompt')):
@@ -176,6 +219,10 @@ def cli(args):
             return json.dumps({'result': {}}), 0, ''
         if state.get('fail', {}).get(g + ' ' + v):
             return '', 1, state['fail'][g + ' ' + v]
+        layout = layout_call(state, g, v, rest)  # T36: move / rename / run, used by the launcher
+        if layout is not None:
+            save(state)
+            return json.dumps({'result': layout}), 0, ''
         return json.dumps({'result': {}}), 0, ''  # recorded, otherwise a no-op
     except KeyError as error:
         return '', 1, 'unknown pane ' + str(error)

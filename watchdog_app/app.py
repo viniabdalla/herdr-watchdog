@@ -18,7 +18,7 @@ from .picker import choose_conversation, choose_layout
 from .store import Store
 
 ROOT = Path(__file__).resolve().parents[1]
-ALIASES = {'right-column': 1, 'column-bottom': 2, 'separate-tab': 3, 'slim-column': 4}
+ALIASES = {'right-column': 1, 'column-bottom': 2, 'separate-tab': 3, 'conversation-tasks-progress': 4}
 
 
 def context():
@@ -34,7 +34,7 @@ def preset_number(value):
         return ALIASES[value]
     if value in ('1', '2', '3', '4'):
         return int(value)
-    raise ValueError('Unknown layout. Use 1–4, right-column, column-bottom, separate-tab or slim-column.')
+    raise ValueError('Unknown layout. Use 1–4, right-column, column-bottom, separate-tab or conversation-tasks-progress.')
 
 
 def panel_process(api, pane, role, state):
@@ -146,11 +146,11 @@ def apply(binding, repo, preset):
         # Native LU can have replaced or closed its old panel since last time.
         reconcile_companion(binding, api, state)
         # Ownership checks happen before creating or moving any terminal.
-        roles = ('tasks', 'progress', 'artifacts')
-        if shutil.which('yazi'):
+        roles = ('tasks', 'progress') if preset == 4 else ('tasks', 'progress', 'artifacts')
+        if shutil.which('yazi') and preset != 4:
             roles += ('files',)
         for role, pane in state['panes'].items():
-            if role == 'files' and role not in roles:
+            if role in ('artifacts', 'files') and role not in roles:
                 continue
             if role == 'left_undone':
                 api.checked(pane)
@@ -164,8 +164,9 @@ def apply(binding, repo, preset):
         state['operation'] = 'arranging'
         save()
         panes = dict(state['panes'])
-        if 'files' not in roles:
-            panes.pop('files', None)
+        for role in ('artifacts', 'files'):
+            if role not in roles:
+                panes.pop(role, None)
         tab = arrange(api, conversation, panes, preset, save)
         bindings.verify(binding)
         state['layout'] = preset

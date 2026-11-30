@@ -4,14 +4,14 @@ PRESETS = {
     1: ('Right column', 'conversation     | tasks\n                 | progress\n                 | artifacts\n                 | files'),
     2: ('Column + bottom strip', 'conversation     | tasks\n                 | progress\n-----------------+---------\nartifacts | files'),
     3: ('Separate Watchdog tab', 'TAB 1: conversation\n\nTAB 2:\ntasks     | progress\n----------+---------\nartifacts | files'),
-    4: ('Slim column + tab', 'TAB 1:\nconversation | tasks\n             | progress\n\nTAB 2:\nartifacts | files'),
+    4: ('Conversation + Tasks + Progress', 'conversation     | tasks\n                 | progress'),
 }
 
 
 def arrange(api, conversation, panes, preset, save=lambda: None):
     if preset not in PRESETS:
         raise RuntimeError('Choose layout 1, 2, 3 or 4')
-    if not {'tasks', 'progress', 'artifacts'} <= panes.keys():
+    if not ({'tasks', 'progress'} if preset == 4 else {'tasks', 'progress', 'artifacts'}) <= panes.keys():
         raise RuntimeError('Watchdog panel set is incomplete')
     ids = [conversation['pane_id']] + [p['pane_id'] for p in panes.values()]
     if len(set(ids)) != len(ids):
@@ -82,12 +82,10 @@ def arrange(api, conversation, panes, preset, save=lambda: None):
             move('files', dashboard, progress, 'down')
         focus = dashboard
     else:
+        # Artifacts and Files are not part of this preset: they are neither created nor touched.
         tasks = move('tasks', target, live['pane_id'], ratio=.7)
         move('progress', target, tasks, 'down')
-        artifacts = move('artifacts', new_label='Watchdog files')
         focus = target
-        if 'files' in panes:
-            move('files', panes['artifacts']['tab_id'], artifacts, ratio=.4)
     if 'agents' in panes:
         tasks = panes['tasks']
         move('agents', tasks['tab_id'], panes['progress']['pane_id'], 'down')

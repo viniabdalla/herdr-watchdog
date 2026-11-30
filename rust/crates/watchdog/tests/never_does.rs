@@ -115,3 +115,19 @@ fn entrega_recovery_decisions_never_type_into_a_pane_or_ack_on_their_own() {
     let ui = code(&sources("ui"));
     assert!(!ui.contains("send-text") && !ui.contains("send-keys"), "the ui drawer only routes");
 }
+
+#[test]
+fn paineis_ui_never_mutate_before_the_picker_ends_never_recreate_terminals_and_never_edit_the_todo() {
+    // DRAWERS.md Paineis UI "Nunca faz" (T36): mudar o layout antes do Enter final do seletor; recriar terminais
+    // que ja existem; editar o TODO.md ou digitar num pane. Spec #49, linhas 48 e 49 (historias 2 e 3).
+    let picker = code(&fs::read_to_string(crate_dir("ui").join("src/picker.rs")).unwrap());
+    assert!(!picker.contains("Herdr") && !picker.contains("herdr"), "o seletor nem recebe o Herdr");
+    let layouts = code(&fs::read_to_string(crate_dir("ui").join("src/layouts.rs")).unwrap());
+    for forbidden in ["\"split\"", "\"create\"", "\"run\"", "send-text", "send-keys"] {
+        assert!(!layouts.contains(forbidden), "layouts nao cria terminal nem digita: {forbidden}");
+    }
+    let launcher = code(&fs::read_to_string(crate_dir("ui").join("src/launcher.rs")).unwrap());
+    for forbidden in ["TODO.md", "watchdog_todo", "send-text", "send-keys", "watchdog_entrega", "executors.json"] {
+        assert!(!launcher.contains(forbidden), "o lancador mencionou {forbidden}");
+    }
+}

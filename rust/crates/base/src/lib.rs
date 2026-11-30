@@ -9,6 +9,8 @@
 //!
 //! Parte de travas (T30): `panelock` (a trava por pane e seu registro, no formato do Python).
 //!
+//! Parte do estado por conversa (T36): `store` (arquivo, trava e preferencia de layout, no formato do Python).
+//!
 //! Parte de disco (T27): `disk` (leitura limitada de arquivo regular, gravacao
 //! atomica na pasta de estado, trava `flock` igual a do Python, troca atomica
 //! de arquivo), mais utilitarios com a semantica do Python que os arquivos em
@@ -22,4 +24,5 @@ pub mod panelock;
 pub mod pyjson;
 pub mod pytext;
 pub mod sha256;
+pub mod store;
 pub mod term;

@@ -30,7 +30,7 @@ class CliTests(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('Column + bottom strip', result.stdout)
-        self.assertIn('Slim column + tab', result.stdout)
+        self.assertIn('Conversation + Tasks + Progress', result.stdout)
 
     def test_invalid_layout_fails_before_any_conversation_lookup(self):
         result = subprocess.run(['python3', str(ROOT / 'watchdog'), 'layout', '9'],

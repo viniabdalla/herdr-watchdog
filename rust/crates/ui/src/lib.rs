@@ -11,8 +11,11 @@ use watchdog_todo::cli::Outcome;
 
 pub mod artifacts;
 pub mod env;
+pub mod launcher;
+pub mod layouts;
 pub mod list_status;
 pub mod pane_recovery;
+pub mod picker;
 pub mod religar;
 
 /// O que o binario deve fazer depois do roteamento.
@@ -25,7 +28,7 @@ pub enum Routed {
 }
 
 /// Subcomandos servidos por Rust. Tudo o mais e encaminhado.
-pub const SERVED: [&str; 10] = ["todo", "project-instructions", "project-plan", "list", "status", "aviso", "pane", "artifacts", "kit", "religar"];
+pub const SERVED: [&str; 13] = ["todo", "project-instructions", "project-plan", "list", "status", "aviso", "pane", "artifacts", "kit", "religar", "open", "layout", "pick"];
 
 /// Subcomando escondido: o vigia em segundo plano da Entrega (o binario se reinvoca com ele).
 pub const HIDDEN: [&str; 1] = [watchdog_entrega::WATCH_COMMAND];
@@ -42,8 +45,10 @@ pub struct Env {
     pub herdr_socket_path: Option<OsString>,
     /// Este executavel, para reinvocar o vigia em segundo plano.
     pub exe: Option<std::path::PathBuf>,
-    /// Raiz do Watchdog (onde ficam `watchdog` e `docs/dispatch.md`), para o contrato do kit.
+    /// Raiz do Watchdog Python (a pasta com `watchdog` e `watchdog_app/`), resolvida; sem ela o lancador fica com o Python.
     pub root: Option<std::path::PathBuf>,
+    /// Interpretador que os paineis usam (`WATCHDOG_PYTHON`, senao `python3` achado no PATH).
+    pub python: Option<String>,
 }
 
 impl Env {
@@ -149,7 +154,23 @@ pub fn route_env(args: &[OsString], prog: &str, env: &Env, cwd: &Path) -> Routed
             watchdog_base::disk::set_private_umask();
             Routed::Handled(watchdog_entrega::watch(&env.entrega(), Path::new(&strings[1])))
         }
-        _ => route(args, prog, env.columns.as_deref(), cwd),
+        _ => {
+            // `watchdog`, `open|layout|pick [N]` (T36): o que o lancador nao serve segue para `route`.
+            if let Some(root) = env.root.clone() {
+                let environment = self::env::Env::from_process();
+                let settings = launcher::Settings {
+                    root,
+                    python: env.python.clone().unwrap_or_else(|| "python3".into()),
+                    state: watchdog_base::disk::StateRoot::from_env_values(env.watchdog_state_dir.as_deref(), env.xdg_state_home.as_deref(), env.home.as_deref()),
+                };
+                let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
+                if let list_status::Outcome::Exit(code) = launcher::run(&strings, &environment, &settings, &mut out, &mut err) {
+                    let _ = out.flush();
+                    return Routed::Handled(code);
+                }
+            }
+            route(args, prog, env.columns.as_deref(), cwd)
+        }
     }
 }
 
