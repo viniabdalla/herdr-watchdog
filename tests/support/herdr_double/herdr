@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Herdr double: a fake `herdr` executable (CLI) and socket server for tests.
+
+Shared by the Python parity tests and the Rust tests (spec #49, Testing
+Decisions: the single seam is the `watchdog` CLI plus a Herdr double on PATH
+or on the socket). It speaks the protocol watchdog_app/herdr.py uses:
+  CLI    `herdr [--session S] <group> <verb> ...`; JSON `{"result": ...}` on stdout,
+         raw text for `pane read` / `agent read`; non-zero exit + stderr on error.
+  socket one JSON line `{"id","method","params"}` -> `{"result": ...}` or `{"error": ...}`.
+State (scripted by tests via herdr_double.py) lives in $HERDR_DOUBLE_DIR/state.json;
+every call is appended to $HERDR_DOUBLE_DIR/calls.jsonl as
+{"via": "cli"|"socket", "session": S|null, "args": [...]} (socket: "method", "params").
+"""
+import json
+import os
+import socketserver
+import sys
+from pathlib import Path
+
+
+def root():
+    return Path(os.environ['HERDR_DOUBLE_DIR'])
+
+
+def load():
+    return json.loads((root() / 'state.json').read_text())
+
+
+def save(state):
+    (root() / 'state.json').write_text(json.dumps(state))
+
+
+def record(entry):
+    with (root() / 'calls.jsonl').open('a') as f:
+        f.write(json.dumps(entry) + '\n')
+
+
+def pane_of(state, pane_id):
+    for p in state['panes']:
+        if p['pane_id'] == pane_id:
+            return p
+    raise KeyError(pane_id)
+
+
+def agent_of(state, pane_id):
+    p = pane_of(state, pane_id)
+    return dict(pane_id=p['pane_id'], terminal_id=p['terminal_id'], agent=p.get('agent', 'codex'),
+                agent_status=p.get('agent_status', 'idle'),
+                agent_session=dict(kind='id', value=p.get('session', '')))
+
+
+def screen(p, fmt):
+    """Composer line: `› draft`, or the placeholder when empty (like Codex)."""
+    draft = p.get('draft', '')
+    body = p.get('screen', '')
+    composer = '› ' + draft if draft else '› Ask to do anything'
+    text = (body + '\n' if body else '') + composer + '\n'
+    return text.replace('› ', '\x1b[0m› ') if fmt == 'ansi' else text
+
+
+def cli(args):
+    """Returns (stdout, code, stderr)."""
+    state = load()
+    try:
+        g, v, rest = args[0], args[1] if len(args) > 1 else '', args[2:]
+        if (g, v) == ('pane', 'list'):
+            panes = state['panes']
+            if '--workspace' in rest:
+                ws = rest[rest.index('--workspace') + 1]
+                panes = [p for p in panes if p.get('workspace_id') == ws]
+            return json.dumps({'result': {'panes': panes}}), 0, ''
+        if (g, v) == ('pane', 'get'):
+            return json.dumps({'result': {'pane': pane_of(state, rest[0])}}), 0, ''
+        if (g, v) == ('agent', 'get'):
+            return json.dumps({'result': {'agent': agent_of(state, rest[0])}}), 0, ''
+        if (g, v) == ('agent', 'list'):
+            return json.dumps({'result': {'agents': [agent_of(state, p['pane_id']) for p in state['panes']]}}), 0, ''
+        if v == 'read' and g in ('pane', 'agent'):
+            fmt = rest[rest.index('--format') + 1] if '--format' in rest else 'text'
+            return screen(pane_of(state, rest[0]), fmt), 0, ''
+        if (g, v) == ('pane', 'send-text'):
+            p = pane_of(state, rest[0])
+            p['draft'] = p.get('draft', '') + rest[1]
+            if state.get('change_identity_on_send'):
+                p['terminal_id'] = state['change_identity_on_send']
+            save(state)
+            return json.dumps({'result': {}}), 0, ''
+        if (g, v) == ('pane', 'send-keys'):
+            p = pane_of(state, rest[0])
+            if rest[1] == 'Enter' and state.get('consume_on_enter', True):
+                p.setdefault('submitted', []).append(p.get('draft', ''))
+                p['draft'] = ''
+                save(state)
+            return json.dumps({'result': {}}), 0, ''
+        if state.get('fail', {}).get(g + ' ' + v):
+            return '', 1, state['fail'][g + ' ' + v]
+        return json.dumps({'result': {}}), 0, ''  # recorded, otherwise a no-op
+    except KeyError as error:
+        return '', 1, 'unknown pane ' + str(error)
+
+
+def socket_call(method, params):
+    state = load()
+    if method == 'layout.export':
+        return {'result': {'layout': state.get('layout', {})}}
+    return {'result': {}}
+
+
+def serve(path):
+    class Handler(socketserver.StreamRequestHandler):
+        def handle(self):
+            req = json.loads(self.rfile.readline())
+            record({'via': 'socket', 'session': None, 'method': req['method'], 'params': req.get('params')})
+            reply = dict(socket_call(req['method'], req.get('params')), id=req.get('id'))
+            self.wfile.write((json.dumps(reply) + '\n').encode())
+    with socketserver.UnixStreamServer(path, Handler) as server:
+        server.serve_forever()
+
+
+def main(argv):
+    if argv[:1] == ['--serve-socket']:
+        return serve(argv[1])
+    session = None
+    if argv[:1] == ['--session']:
+        session, argv = argv[1], argv[2:]
+    record({'via': 'cli', 'session': session, 'args': argv})
+    out, code, err = cli(argv)
+    sys.stdout.write(out)
+    sys.stderr.write(err)
+    return code
+
+
+if __name__ == '__main__':
+    raise SystemExit(main(sys.argv[1:]))
