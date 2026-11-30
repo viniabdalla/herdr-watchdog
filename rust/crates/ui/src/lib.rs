@@ -9,8 +9,10 @@ use std::io::Write;
 use std::path::Path;
 use watchdog_todo::cli::Outcome;
 
+pub mod artifacts;
 pub mod env;
 pub mod list_status;
+pub mod pane_recovery;
 pub mod religar;
 
 /// O que o binario deve fazer depois do roteamento.
@@ -23,7 +25,7 @@ pub enum Routed {
 }
 
 /// Subcomandos servidos por Rust. Tudo o mais e encaminhado.
-pub const SERVED: [&str; 7] = ["todo", "project-instructions", "project-plan", "list", "status", "aviso", "religar"];
+pub const SERVED: [&str; 9] = ["todo", "project-instructions", "project-plan", "list", "status", "aviso", "pane", "artifacts", "religar"];
 
 /// Subcomando escondido: o vigia em segundo plano da Entrega (o binario se reinvoca com ele).
 pub const HIDDEN: [&str; 1] = [watchdog_entrega::WATCH_COMMAND];
@@ -97,6 +99,27 @@ pub fn route_env(args: &[OsString], prog: &str, env: &Env, cwd: &Path) -> Routed
             religar::Outcome::Exit(code) => Routed::Handled(code),
             religar::Outcome::Forward => Routed::ForwardToPython,
         },
+        // `pane <recuperacao>` (T31): so a forma canonica; o resto (papeis de painel, erro de uso) e do Python.
+        Some("pane") => match pane_recovery::parse(&strings[1..]) {
+            Some(command) => {
+                watchdog_base::disk::set_private_umask();
+                let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
+                let code = pane_recovery::run(&env.entrega(), &command, &mut out, &mut err);
+                let _ = out.flush();
+                Routed::Handled(code)
+            }
+            None => Routed::ForwardToPython,
+        },
+        Some("artifacts") => {
+            let mut out = std::io::stdout().lock();
+            match artifacts::run(&strings[1..], &env::Env::from_process(), &mut out) {
+                list_status::Outcome::Exit(code) => {
+                    let _ = out.flush();
+                    Routed::Handled(code)
+                }
+                list_status::Outcome::Forward => Routed::ForwardToPython,
+            }
+        }
         Some(watchdog_entrega::WATCH_COMMAND) if strings.len() == 2 => {
             watchdog_base::disk::set_private_umask();
             Routed::Handled(watchdog_entrega::watch(&env.entrega(), Path::new(&strings[1])))

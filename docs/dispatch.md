@@ -98,7 +98,7 @@ A materialização precisa ser verificável. Paste recolhido em um marcador,
 compositor sem leitura reconhecível ou texto alterado não autoriza enviar teclas
 às cegas: preserve o registro e informe BLOQUEIO com a evidência. Antes de
 retomar um registro suspenso, confira a identidade e o rascunho real. O módulo
-`python -m watchdog_app.pane_delivery resume <registro>` continua a etapa salva,
+`watchdog pane resume <registro>` (ou `python -m watchdog_app.pane_delivery resume <registro>`) continua a etapa salva,
 sem repetir o paste; ele não resolve uma entrega `uncertain` automaticamente.
 
 Despacho, Verify Leader e avisos usam a mesma trava por pane e socket Herdr em

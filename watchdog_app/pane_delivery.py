@@ -651,9 +651,13 @@ def reconcile(record, resolution, evidence):
     return 0
 
 
-if __name__ == '__main__':
+RECOVERY_COMMANDS = ('resume', 'watch', 'reconcile', 'queue-snapshot', 'resolve-queue', 'recover-notice')
+
+
+def main(argv=None, prog=None):
+    """`watchdog pane <comando>` e `python -m watchdog_app.pane_delivery <comando>`: a mesma CLI."""
     import argparse
-    parser = argparse.ArgumentParser(description='Recuperação de entrega pelo pane')
+    parser = argparse.ArgumentParser(prog=prog, description='Recuperação de entrega pelo pane')
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('resume').add_argument('record')
     commands.add_parser('watch').add_argument('record')
@@ -677,15 +681,26 @@ if __name__ == '__main__':
     recovery.add_argument('record')
     recovery.add_argument('--resolution', choices=('materialized', 'retired', 'consumed'), required=True)
     recovery.add_argument('--evidence', required=True)
-    args = parser.parse_args()
-    if args.command == 'recover-notice':
-        raise SystemExit(recover_notice(args.pane,args.incident,args.action,args.recovery_id,args.evidence,
-                                       session=args.session,not_delivered=args.not_delivered))
-    if args.command == 'queue-snapshot':
-        print(json.dumps(queue_snapshot(args.pane,args.session),ensure_ascii=False,indent=2))
-        raise SystemExit(0)
-    if args.command == 'resolve-queue':
-        raise SystemExit(resolve_queue(args.pane,args.keep,args.evidence,args.session))
-    if args.command == 'watch': raise SystemExit(watch(args.record))
-    raise SystemExit(resume(args.record) if args.command == 'resume' else
-                     reconcile(args.record, args.resolution, args.evidence))
+    args = parser.parse_args(argv)
+    try:
+        if args.command == 'recover-notice':
+            return recover_notice(args.pane, args.incident, args.action, args.recovery_id, args.evidence,
+                                  session=args.session, not_delivered=args.not_delivered)
+        if args.command == 'queue-snapshot':
+            print(json.dumps(queue_snapshot(args.pane, args.session), ensure_ascii=False, indent=2))
+            return 0
+        if args.command == 'resolve-queue':
+            return resolve_queue(args.pane, args.keep, args.evidence, args.session)
+        if args.command == 'watch':
+            return watch(args.record)
+        if args.command == 'resume':
+            return resume(args.record)
+        return reconcile(args.record, args.resolution, args.evidence)
+    except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
+        # Uma mensagem, nao um traceback: o binario Rust diz o mesmo (spec #49, historia 26).
+        print('Watchdog: ' + str(error), file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

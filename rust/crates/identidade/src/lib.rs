@@ -14,6 +14,7 @@
 pub mod binding;
 pub mod engine;
 pub mod error;
+pub mod panel;
 pub mod pathx;
 pub mod relink;
 pub mod repository;

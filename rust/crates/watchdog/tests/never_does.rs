@@ -94,3 +94,16 @@ fn base_panelock_stays_inside_the_pane_locks_folder() {
     assert!(text.contains("herdr-watchdog/pane-locks"));
     assert!(!text.contains("fs::write") && !text.contains("remove_file"));
 }
+
+#[test]
+fn entrega_recovery_decisions_never_type_into_a_pane_or_ack_on_their_own() {
+    // DRAWERS.md Entrega: "reenviar uma entrega incerta", "apagar ou sobrescrever rascunho de pessoa".
+    // reconcile, queue-snapshot, resolve-queue e recover-notice so arquivam, reabrem ou fecham registros;
+    // so `resume` (advance) fala com o pane, e a colagem so existe em `delivery.rs`.
+    let text = code(&fs::read_to_string(crate_dir("entrega").join("src/recovery.rs")).unwrap());
+    for forbidden in ["send-text", "send-keys", "\"send\""] {
+        assert!(!text.contains(forbidden), "recovery.rs mentions {forbidden}");
+    }
+    let ui = code(&sources("ui"));
+    assert!(!ui.contains("send-text") && !ui.contains("send-keys"), "the ui drawer only routes");
+}
