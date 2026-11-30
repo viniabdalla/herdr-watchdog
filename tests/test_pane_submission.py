@@ -53,6 +53,36 @@ class PaneSubmissionTests(SubmissionFixture):
         self.assertTrue(matches(actual,text))
         self.assertFalse(matches(actual,text.replace('inteiro ao','inteiro  ao')))
 
+    def test_real_claude_wrapped_composer_is_read_whole_and_matches(self):
+        # Spec #1 L58-60,137: materialization must see the whole own text before Enter.
+        # Real Claude capture (2026-11-30): no composer background, "❯" plus NBSP, continuation
+        # rows indented by two spaces and closed by a rule row; only the first row was read.
+        from pathlib import Path
+        from watchdog_app.pane_delivery import composer, matches
+        fixtures = Path(__file__).resolve().parent/'fixtures'
+        text = (fixtures/'claude-composer-wrapped.txt').read_text()
+        rows = composer((fixtures/'claude-composer-wrapped.ansi').read_text())
+        self.assertEqual(len(rows), 3)
+        self.assertFalse(rows[0].startswith('\xa0'))
+        self.assertTrue(matches(rows, text))
+        self.assertFalse(matches(rows, text.replace('OK.', 'OK!')))
+
+    def test_real_claude_empty_composer_is_empty(self):
+        # Spec #1 L58-60: an empty composer (marker plus NBSP) is not a draft.
+        from pathlib import Path
+        from watchdog_app.pane_delivery import composer
+        fixtures = Path(__file__).resolve().parent/'fixtures'
+        self.assertEqual(composer((fixtures/'claude-composer-empty.ansi').read_text()), [])
+
+    def test_claude_composer_cut_by_a_short_pane_never_confirms(self):
+        # Spec #1 L58-60,137: fail closed. A pane too short to show the continuation rows
+        # (real capture, 7-row viewport) must not confirm the text, so no Enter is sent.
+        from pathlib import Path
+        from watchdog_app.pane_delivery import composer, matches
+        fixtures = Path(__file__).resolve().parent/'fixtures'
+        rows = composer((fixtures/'claude-composer-cut-by-short-pane.ansi').read_text())
+        self.assertFalse(matches(rows, (fixtures/'claude-composer-wrapped.txt').read_text()))
+
     def test_real_proof_text_submits_after_visible_word_wrapping(self):
         # T6 proof 9c61a992 through the complete fake-Herdr transport.
         self.state.update(wrap=True,status='working',needs_tab=True);self.save()

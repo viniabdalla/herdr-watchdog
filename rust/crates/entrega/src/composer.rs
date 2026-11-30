@@ -97,7 +97,23 @@ pub fn composer(screen: &str) -> Result<Option<Vec<String>>, String> {
         (n, i) = found.unwrap_or((n, i));
     }
     let mut content: Vec<Vec<Cell>> = vec![rows[n][i + 1..].to_vec()];
-    for row in &rows[n + 1..] {
+    let mut rest: &[Vec<Cell>] = &rows[n + 1..];
+    if bg.is_none() {
+        // O Claude nao pinta o fundo do compositor: as linhas seguintes repetem a margem e uma
+        // regua fecha a caixa. Sem a regua (pane curto demais, layout desconhecido) so a linha do
+        // marcador e lida: falha fechada.
+        let margin = i + 2;
+        if let Some(rule) = (n + 1..rows.len()).find(|&k| is_rule(&rows[k])) {
+            if rows[n + 1..rule].iter().all(|row| row.iter().take(margin).all(|c| is_space(c.0))) {
+                content.extend(rows[n + 1..rule].iter().map(|row| row.get(margin..).unwrap_or(&[]).to_vec()));
+                while content.len() > 1 && !content.last().unwrap().iter().any(|c| !is_blank(c.0)) {
+                    content.pop();
+                }
+            }
+        }
+        rest = &[];
+    }
+    for row in rest {
         if !row.iter().any(|c| !is_blank(c.0)) {
             if bg.is_none() {
                 break;
@@ -119,11 +135,17 @@ pub fn composer(screen: &str) -> Result<Option<Vec<String>>, String> {
     }
     let mut text: Vec<String> = content.iter().map(|row| rstrip(&row.iter().map(|c| c.0).collect::<String>()).to_string()).collect();
     if let Some(first) = text.first_mut() {
-        if let Some(rest) = first.strip_prefix(' ') {
+        if let Some(rest) = first.strip_prefix(' ').or_else(|| first.strip_prefix('\u{a0}')) {
             *first = rest.to_string();
         }
     }
     Ok(Some(text))
+}
+
+/// Uma regua horizontal de caixa (a linha que o Claude desenha sob o compositor).
+fn is_rule(row: &[Cell]) -> bool {
+    let chars: Vec<char> = row.iter().map(|c| c.0).filter(|c| !is_space(*c)).collect();
+    chars.len() >= 3 && chars.iter().all(|c| *c == '─' || *c == '━')
 }
 
 fn is_blank(c: char) -> bool {
@@ -202,5 +224,34 @@ mod tests {
     fn empty_rows_never_match() {
         assert!(!matches(&Some(vec![]), ""));
         assert!(!matches(&None, "x"));
+    }
+}
+
+#[cfg(test)]
+mod claude_capture_tests {
+    //! Capturas reais do Claude (2026-11-30), as mesmas fixtures dos testes Python.
+    //! Spec #1 L58-60,137: o Enter so sai depois de ver o texto proprio inteiro.
+    use super::{composer, matches};
+    fn fixture(name: &str) -> String {
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tests/fixtures/").to_string() + name).unwrap()
+    }
+
+    #[test]
+    fn wrapped_claude_composer_is_read_whole() {
+        let rows = composer(&fixture("claude-composer-wrapped.ansi")).unwrap();
+        assert_eq!(rows.as_ref().map(Vec::len), Some(3));
+        assert!(!rows.as_ref().unwrap()[0].starts_with('\u{a0}'));
+        assert!(matches(&rows, &fixture("claude-composer-wrapped.txt")));
+    }
+
+    #[test]
+    fn empty_claude_composer_is_empty() {
+        assert_eq!(composer(&fixture("claude-composer-empty.ansi")).unwrap(), Some(vec![]));
+    }
+
+    #[test]
+    fn composer_cut_by_a_short_pane_never_confirms() {
+        let rows = composer(&fixture("claude-composer-cut-by-short-pane.ansi")).unwrap();
+        assert!(!matches(&rows, &fixture("claude-composer-wrapped.txt")));
     }
 }
