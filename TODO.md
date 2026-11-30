@@ -213,16 +213,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: T32 (#56).
   Aceite:
     The criteria of issue #57.
-- [ ] T36 (#60) Serve the launcher, `layout N` and the picker from Rust
-  ID: d657c7ef-5b3a-4193-8b4b-1c37012da59f
-  Resumo:
-    Port `watchdog` with no arguments, `layout N`, `pick` and `panel` with a ratatui/crossterm picker and the four layout presets, reusing terminals instead of recreating them.
-  Origem: pedido-humano
-  Referência: spec #49 and issue #60 (docs/issues/60-t36-lancador-layouts-em-rust.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T29 (#53).
-  Aceite:
-    The criteria of issue #60.
 - [ ] T37 (#61) Serve the Progress panel from Rust
   ID: 6a1c682f-9ff7-4628-a2d0-ccc99b7300fa
   Resumo:
@@ -287,6 +277,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: O teste com modelo real já ocorreu. Falta o aceite do Vini previsto na tarefa.
 
 ## Feito
+- [x] 2026-11-30 T36 (#60) Serve the launcher, `layout N` and the picker from Rust
+  ID: d657c7ef-5b3a-4193-8b4b-1c37012da59f
+  Resumo:
+    Port `watchdog` with no arguments, `layout N`, `pick` and `panel` with a ratatui/crossterm picker and the four layout presets, reusing terminals instead of recreating them.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #60 (docs/issues/60-t36-lancador-layouts-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Sonnet executor via kit (wA:pC), commit 3a7c99a, integrated into drawers in f028906. Rust serves the launcher, layout N and the picker; preset 4 is now Conversation + Tasks + Progress (alias conversation-tasks-progress, replaces Slim column + tab; Vini decided on 2026-11-30); artifacts and files are neither created nor touched by it. Integration checks at f028906 in an isolated PID namespace: rust/check.sh OK (parity 191/191 both modes); Python suites 977 tests per mode OK except the PID-namespace-only process-ancestry test. Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #60.
 - [x] 2026-11-30 T31 (#55) Serve `watchdog pane` recovery commands from Rust
   ID: 57ae6ce2-8bd1-4193-a026-7d0bc9ab4379
   Resumo:
