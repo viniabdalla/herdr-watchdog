@@ -213,44 +213,145 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: T32 (#56).
   Aceite:
     The criteria of issue #57.
+- [ ] T42 (#67) Capture real Claude and Codex composer screens and settle the send sequence
+  ID: 7edf106a-557d-4436-ba15-dfd11367ce04
+  Resumo:
+    In disposable panes, record what the Claude and Codex composers show and how they react to paste and Enter, as fixtures for the Herdr double and a findings note that fixes the send sequence for T43.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #67 (docs/issues/67-t42-capturas-compositor-claude-codex.md)
+  Execução:
+    Ready for dispatch from Tasks. First ticket of spec #66; it never types into an existing pane.
+  Aceite:
+    The criteria of issue #67.
+- [ ] T43 (#68) Deliver by asking only whether the composer is empty
+  ID: 1282a2ad-5d79-4c16-9a65-fe3ed4c29f2a
+  Resumo:
+    Every send waits for an empty composer, pastes, presses Enter and is consumed when the composer is empty again; no text comparison and no uncertain state. Python and Rust change together. Covers bug #32, criteria 1 and 2.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #68 (docs/issues/68-t43-entrega-compositor-vazio.md)
+  Execução:
+    Bloqueado por: T42 (#67).
+  Aceite:
+    The criteria of issue #68.
+- [ ] T44 (#69) A held delivery tells Vini, never the pane
+  ID: 61054c1f-f976-4ffb-a9c5-f1598ed6d3cd
+  Resumo:
+    A delivery waiting or held for two minutes shows in Tasks and Progress and sends one desktop notification; no queue notice is typed into a pane; Vini can discard it. Covers bug #32, criterion 3.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #69 (docs/issues/69-t44-entrega-parada-avisa-vini.md)
+  Execução:
+    Bloqueado por: T43 (#68).
+  Aceite:
+    The criteria of issue #69.
+- [ ] T45 (#70) Tasks is linked to the leader's pane
+  ID: f860bc89-823e-4d1d-844e-f0cc927d99ab
+  Resumo:
+    The link stores the project and the leader's pane ID and survives a cleared session, a reopened conversation and a harness swap; "Trocar líder" replaces the Religar button.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #70 (docs/issues/70-t45-vinculo-pelo-pane-tasks.md)
+  Execução:
+    Bloqueado por: T43 (#68).
+  Aceite:
+    The criteria of issue #70.
+- [ ] T46 (#71) Curator, Artifacts and Progress read whoever is in the leader's pane now
+  ID: fdb3ed9c-d839-4b81-b538-9ef9b52bdd54
+  Resumo:
+    Identity answers "who is in this pane now?" at every read, so the three panels follow the conversation in the leader's pane. Covers bug #33.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #71 (docs/issues/71-t46-curador-artifacts-progress-seguem-pane.md)
+  Execução:
+    Bloqueado por: T45 (#70).
+  Aceite:
+    The criteria of issue #71.
+- [ ] T47 (#72) Remove the reconciliation and link-transfer machinery and close the Entrega front
+  ID: 5c691cf5-eef8-495f-937c-4beda0ee2b50
+  Resumo:
+    Delete what T43 to T46 made unreachable (reconcile, resolve-queue, recover-notice, uncertain and stalled deliveries, link transfer) and make the Entrega the only place that types into a pane.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #72 (docs/issues/72-t47-limpeza-reconciliacao-frente-entrega.md)
+  Execução:
+    Bloqueado por: T44 (#69), T45 (#70), T46 (#71).
+  Aceite:
+    The criteria of issue #72.
+- [ ] T48 (#73) Give the Base named Herdr operations
+  ID: 4aa8ff55-b2ef-4a7f-b4d7-5c68c3cf8e1f
+  Resumo:
+    The Base offers named Herdr operations and stops exposing the generic call, so no Herdr argument list is written outside it. Rust only, no behavior change.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #73 (docs/issues/73-t48-herdr-operacoes-com-nome.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T47 (#72).
+  Aceite:
+    The criteria of issue #73.
+- [ ] T49 (#74) Each drawer declares the subcommands it serves
+  ID: 12c888db-5558-4468-867f-97e9e77aa91f
+  Resumo:
+    Each drawer declares its words and answers handled or not mine; only the binary knows about forwarding to Python; the central list of served subcommands is gone. Rust only, no behavior change.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #74 (docs/issues/74-t49-roteamento-por-gaveta.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T47 (#72).
+  Aceite:
+    The criteria of issue #74.
+- [ ] T50 (#75) Update DRAWERS.md to the new rack and quiet The Drawer's list
+  ID: 34cf220c-8cd9-448e-821d-1986d1188f68
+  Resumo:
+    DRAWERS.md, GLOSSARY.md and the README describe the rack after T43 to T49; the Python drawers declare their real Usa and tests are mapped to drawers, so `drawer gaps` shows only what is really missing. No code change.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #75 (docs/issues/75-t50-drawers-md-rack-novo.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T48 (#73), T49 (#74).
+  Aceite:
+    The criteria of issue #75.
+- [ ] T51 (#76) Run the installed Watchdog from a checkout with the new behavior
+  ID: 008ee57e-b79c-438f-a5cf-a87e2807ba25
+  Resumo:
+    The installed plugin and launcher run a legacy folder on main, without spec #66. After Vini decides how the integration reaches main, install from the canonical project folder and check a real dispatch to a Claude leader.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #76 (docs/issues/76-t51-instalacao-checkout-novo.md)
+  Execução:
+    Bloqueado por: T44 (#69), T45 (#70), T46 (#71).
+    Human-gated after that (issue labelled ready-for-human): merging into main is a one-way door and Vini's decision. No agent merges into main or pushes.
+  Aceite:
+    The criteria of issue #76.
 - [ ] T37 (#61) Serve the Progress panel from Rust
   ID: 6a1c682f-9ff7-4628-a2d0-ccc99b7300fa
   Resumo:
-    Port Progress: group bar, project bar and the AGENTES section with BLOQUEIO executors in red at the top and queued ones with a yellow dot, plus the Unblock button that asks the leader.
+    Port Progress: group bar, project bar and the AGENTES section with BLOQUEIO executors in red at the top and queued ones with a yellow dot, plus the Unblock button that asks the leader. Held deliveries and the agent in each pane follow spec #66.
   Origem: pedido-humano
-  Referência: spec #49 and issue #61 (docs/issues/61-t37-progress-em-rust.md); architecture in DRAWERS.md
+  Referência: spec #49, spec #66 and issue #61 (docs/issues/61-t37-progress-em-rust.md); architecture in DRAWERS.md
   Execução:
-    Bloqueado por: T36 (#60), T32 (#56), T27 (#51).
+    Bloqueado por: T36 (#60), T32 (#56), T27 (#51), T50 (#75).
   Aceite:
     The criteria of issue #61.
 - [ ] T38 (#62) Serve Tasks list, selection, preview and dispatch from Rust
   ID: 52d3cb1f-c258-4353-a399-bfca5b267e1d
   Resumo:
-    Port the first two Tasks screens: the task list with Space selection, and the send preview with the exact text and the leader pane for Despachar (p), Implementar aqui (h) and Verify Leader (v).
+    Port the first two Tasks screens: the task list with Space selection, and the send preview with the exact text and the leader pane for Despachar (p), Implementar aqui (h) and Verify Leader (v). Sends and the link follow spec #66.
   Origem: pedido-humano
-  Referência: spec #49 and issue #62 (docs/issues/62-t38-tasks-lista-previa-despacho-em-rust.md); architecture in DRAWERS.md
+  Referência: spec #49, spec #66 and issue #62 (docs/issues/62-t38-tasks-lista-previa-despacho-em-rust.md); architecture in DRAWERS.md
   Execução:
-    Bloqueado por: T36 (#60), T30 (#54), T27 (#51).
+    Bloqueado por: T36 (#60), T30 (#54), T27 (#51), T50 (#75).
   Aceite:
     The criteria of issue #62.
-- [ ] T39 (#63) Serve Tasks actions from Rust: curator suggestions, checkpoint, Matt skills, Religar
+- [ ] T39 (#63) Serve Tasks actions from Rust: curator suggestions, checkpoint, Matt skills, Trocar líder
   ID: b9b36be2-8ce7-4c44-a238-e3ac4e5d8b80
   Resumo:
-    Port the third Tasks screen.
+    Port the third Tasks screen. "Trocar líder" takes the place of the Religar button (spec #66).
   Origem: pedido-humano
-  Referência: spec #49 and issue #63 (docs/issues/63-t39-tasks-acoes-em-rust.md); architecture in DRAWERS.md
+  Referência: spec #49, spec #66 and issue #63 (docs/issues/63-t39-tasks-acoes-em-rust.md); architecture in DRAWERS.md
   Execução:
-    Bloqueado por: T38 (#62), T34 (#58).
+    Bloqueado por: T38 (#62), T34 (#58), T50 (#75).
   Aceite:
     The criteria of issue #63.
 - [ ] T40 (#64) Serve the Artifacts panel and the native plugin panel from Rust
   ID: db656234-3098-4158-bb1a-7a9ef21eb9aa
   Resumo:
-    Port the Artifacts panel and the native plugin pane entry (choose and persist the conversation link before opening the screen), and point `herdr-plugin.toml` actions and panels at the binary.
+    Port the Artifacts panel and the native plugin pane entry (store the leader's pane as the link before opening the screen, spec #66), and point `herdr-plugin.toml` actions and panels at the binary.
   Origem: pedido-humano
-  Referência: spec #49 and issue #64 (docs/issues/64-t40-artifacts-plugin-panel-em-rust.md); architecture in DRAWERS.md
+  Referência: spec #49, spec #66 and issue #64 (docs/issues/64-t40-artifacts-plugin-panel-em-rust.md); architecture in DRAWERS.md
   Execução:
-    Bloqueado por: T35 (#59), T37 (#61), T38 (#62).
+    Bloqueado por: T35 (#59), T37 (#61), T38 (#62), T50 (#75).
   Aceite:
     The criteria of issue #64.
 - [ ] T41 (#65) Build or download the binary per platform in the plugin and installer
@@ -275,6 +376,17 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Aceite:
     escolha explícita do modo, revisão pelo líder e evidências verificáveis antes de aceitar a entrega.
   Motivo: O teste com modelo real já ocorreu. Falta o aceite do Vini previsto na tarefa.
+- [ ] [Verificação] Decide whether Religar leaves the Watchdog
+  ID: fe69075a-e99b-4d1a-aaf4-9fe136f137aa
+  Resumo:
+    Spec #66 takes Religar out of the normal path: the link is the leader's pane and Tasks offers "Trocar líder". The `watchdog religar` command and its code stay untouched until this decision.
+  Origem: sugestao-agente
+  Referência: spec #66 (docs/issues/66-despacho-sem-bloqueio-compositor-vazio-vinculo-pane.md)
+  Execução:
+    Bloqueado por: decisão do Vini sobre o Religar.
+  Aceite:
+    Vini says keep or remove. If remove, a ticket is opened for the removal and for dropping the Religar exception in the architecture test (T47).
+  Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
 - [x] 2026-11-30 T36 (#60) Serve the launcher, `layout N` and the picker from Rust
