@@ -132,7 +132,7 @@ class TasksMonitorTests(unittest.TestCase):
         calls = [json.loads(line) for line in self.log.read_text().splitlines()]
         self.assertEqual(calls[0][:3], ['pane', 'send-text', 'project:p4'])
         self.assertIn('T2 — Worker de áudio', calls[0][3])
-        self.assertEqual(calls[1], ['pane', 'send-keys', 'project:p4', 'enter'])
+        self.assertEqual(calls[1], ['pane', 'send-keys', 'project:p4', 'Enter'])
         self.assertEqual((self.repo / 'TODO.md').read_text(), self.original)
 
     def test_verify_cancel_sends_nothing(self):

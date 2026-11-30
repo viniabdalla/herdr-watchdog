@@ -17,7 +17,7 @@ class ImplementHereTests(unittest.TestCase):
 
     def test_preview_and_delivery_implement_in_leader_session_for_both_controls_and_harnesses(self):
         # Spec #1 L29,43,87,138,160: wrong action/phrase or lost acceptance source fails.
-        for full, kind in ((False, 'codex'), (True, 'claude'), (False, 'other')):
+        for full, kind in ((False, 'codex'), (True, 'claude')):  # spec #66, story 22: 'other' panes are refused
             with self.subTest(full=full, kind=kind):
                 with patch.dict(os.environ, self.env):
                     long_run.path_for(self.repo).unlink(missing_ok=True)
