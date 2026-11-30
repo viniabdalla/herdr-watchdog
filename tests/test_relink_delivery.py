@@ -170,17 +170,6 @@ class RelinkDeliveryTests(unittest.TestCase):
         self.assertEqual(result['state'],'failed')
         self.assertEqual(self.api.sent,[])
 
-    def test_recovery_fence_prevents_worker_from_replacing_waiting_request_with_stall_notice(self):
-        # L20,37: the old queue stays intact while proof is pending, even if old.
-        self.start();pending=delivery.pending_path(self.b.pane)
-        old=dict(version=1,delivery_id='old',pane=self.b.pane,session=None,
-            identity=[self.b.pane,self.b.terminal,'codex',self.b.session],text='old A',
-            phase='waiting',enter='Enter',last_progress_at=0)
-        delivery.atomic(pending,old)
-        delivery.check_stalled(pending)
-        self.assertEqual(json.loads(pending.read_text()),old)
-        self.assertFalse(delivery.queue_state_path(pending).exists())
-
     def test_core_attempt_starts_under_same_pane_lease_as_its_transport_fence(self):
         # L16,37: do not create a proof window before pausing the old queue worker.
         session=SimpleNamespace(repo=self.root)

@@ -109,7 +109,7 @@ def resend(session, offer):
             raise RuntimeError('O líder ou o grupo mudou; confira uma nova prévia da meta')
         state = dict(offer['group'], goal=goal_identity(session.binding))
         try:
-            send(offer['pane'], offer['prompt'], binding=offer['binding'], on_confirm={
+            send(offer['pane'], offer['prompt'], on_confirm={
                 'path': str(long_run.path_for(session.repo)), 'expected': offer['group'], 'value': state})
         except DeliveryPending as error:
             raise DeliveryPending('Meta guardada; aguarde a confirmação, sem reenviar. '+str(error)) from error
@@ -141,7 +141,7 @@ def deliver(session, offer):
         atomic(long_run.path_for(snapshot.repo), staged)
         state = dict(offer['group'], goal=goal_identity(session.binding))
         try:
-            send(offer['pane'], offer['prompt'], binding=offer['binding'], on_confirm={
+            send(offer['pane'], offer['prompt'], on_confirm={
                 'path': str(long_run.path_for(snapshot.repo)), 'expected': staged, 'value': state})
         except DeliveryPending as error:
             raise DeliveryPending('Despacho guardado; aguarde a confirmação, sem reenviar. '+str(error)) from error

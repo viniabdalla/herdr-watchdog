@@ -58,22 +58,43 @@ def agent_dict(p):
 
 
 def screen(p, fmt):
-    """Composer line: `› draft`, or the placeholder when empty (like Codex).
+    """The composer as the harness draws it, with its empty hint dim (`\\x1b[2m`).
 
-    In ANSI the placeholder is dim (`\\x1b[2m`), which is how the delivery tells an empty composer
-    from a draft; a draft that merely spells the placeholder words stays a draft."""
+    Codex (default): `› draft` on a coloured row above a footer line. Claude (`style: claude`): `❯\\xa0draft`
+    between two rules. A long text wraps onto indented rows when the pane says `wrap`. The ANSI read is
+    what the delivery trusts; a draft that merely spells the hint words stays a draft."""
     raw = p.get('raw_ansi' if fmt == 'ansi' else 'raw_text')
     if raw is not None:  # a captured real screen, served verbatim (tests/fixtures/composer)
         return raw
     draft = p.get('draft', '')
+    if p.get('stale_reads'):  # right after a paste the screen still shows the old composer (T42: render delay)
+        draft = p.get('stale_draft', '')
     if p.get('collapsed') and draft:  # a long paste folded into a label: the text is not visible
         draft = '[Pasted text #1]'
     body = p.get('screen', '')
-    if fmt == 'ansi':
-        composer = '\x1b[0m› ' + draft if draft else '\x1b[0m› \x1b[2mAsk to do anything\x1b[0m'
+    rows = draft.split('\n')
+    if p.get('wrap') and draft:
+        import textwrap
+        rows = [line for part in rows for line in textwrap.wrap(part, int(p['wrap'])) or ['']]
+    if p.get('style') == 'claude':
+        gutter = '\u00a0' if p.get('nbsp', True) else ' '
+        rule = '\x1b[0m\x1b[38;2;136;136;136m' + '\u2500' * 40 + '\x1b[0m'
+        if draft:
+            lines = ['\x1b[0m\u276f' + gutter + rows[0]] + ['  ' + r for r in rows[1:]]
+        else:
+            lines = ['\x1b[0m\u276f' + gutter + '\x1b[0m\x1b[2mTry "something"\x1b[0m'] if fmt == 'ansi' else ['\u276f' + gutter + 'Try "something"']
+        out = [rule if fmt == 'ansi' else '\u2500' * 40] + lines + [rule if fmt == 'ansi' else '\u2500' * 40, '  auto mode on']
     else:
-        composer = '› ' + draft if draft else '› Ask to do anything'
-    return (body + '\n' if body else '') + composer + '\n'
+        bg = '\x1b[0m\x1b[48;2;51;30;30m'
+        if draft:
+            lines = [bg + '\u203a ' + rows[0] + '\x1b[0m'] + [bg + '  ' + r + '\x1b[0m' for r in rows[1:]]
+        else:
+            lines = [bg + '\u203a \x1b[2mAsk to do anything\x1b[0m'] if fmt == 'ansi' else ['\u203a Ask to do anything']
+        if fmt != 'ansi':
+            lines = [l.replace(bg, '').replace('\x1b[0m', '') for l in lines]
+            return (body + '\n' if body else '') + '\n'.join(lines) + '\n'
+        out = lines + ['', '  GPT-6 Context 10% used']
+    return (body + '\n' if body else '') + '\n'.join(out) + '\n'
 
 
 def kit_verb(state, g, v, rest):
@@ -194,9 +215,16 @@ def cli(args):
             return json.dumps({'result': {'agents': [agent_dict(p) for p in state['panes']]}}), 0, ''
         if v == 'read' and g in ('pane', 'agent'):
             fmt = rest[rest.index('--format') + 1] if '--format' in rest else 'text'
-            return screen(pane_of(state, rest[0]), fmt), 0, ''
+            pane = pane_of(state, rest[0])
+            out = screen(pane, fmt)
+            if pane.get('stale_reads'):
+                pane['stale_reads'] -= 1
+                save(state)
+            return out, 0, ''
         if (g, v) == ('pane', 'send-text'):
             p = pane_of(state, rest[0])
+            if p.get('render_delay_reads'):  # the screen lags behind the paste for a few reads
+                p['stale_reads'], p['stale_draft'] = p['render_delay_reads'], p.get('draft', '')
             p['draft'] = p.get('draft', '') + rest[1]
             if state.get('change_identity_on_send'):
                 p['terminal_id'] = state['change_identity_on_send']
@@ -207,6 +235,10 @@ def cli(args):
             p.setdefault('keys', []).append(rest[1])
             # `needs_tab`: a busy Codex only takes the message into its queue with Tab (Enter does nothing).
             takes = 'Tab' if state.get('needs_tab') else 'Enter'
+            if rest[1] == 'Enter' and p.get('swallow_enters'):  # Codex treats a fast burst as a paste: Enter does not submit
+                p['swallow_enters'] -= 1
+                save(state)
+                return json.dumps({'result': {}}), 0, ''
             if rest[1] == takes and state.get('consume_on_enter', True) and p.get('draft'):
                 p.setdefault('submitted', []).append(p.get('draft', ''))
                 p['draft'] = ''

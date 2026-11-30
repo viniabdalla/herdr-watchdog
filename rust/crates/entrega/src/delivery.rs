@@ -1,5 +1,5 @@
-//! `send`, `advance` e `suspend` (porta de `pane_delivery.py`).
-use crate::composer::{composer, matches};
+//! `send` e `advance` (porta de `pane_delivery.py`): a entrega faz ao compositor uma pergunta so, "esta vazio?".
+use crate::composer::{composer, state, State};
 use crate::job::*;
 use crate::Entrega;
 use serde_json::{json, Value};
@@ -28,12 +28,11 @@ pub struct SendOptions {
     /// 30 s no `aviso`.
     pub timeout: Duration,
     pub background: bool,
-    pub enter: String,
 }
 
 impl Default for SendOptions {
     fn default() -> Self {
-        SendOptions { timeout: Duration::from_secs(30), background: true, enter: "Enter".into() }
+        SendOptions { timeout: Duration::from_secs(30), background: true }
     }
 }
 
@@ -64,66 +63,77 @@ pub fn identity(agent: &Value) -> Res<Vec<Value>> {
     Ok(vec![field(map, "pane_id")?.clone(), field(map, "terminal_id")?.clone(), harness.clone(), value.cloned().unwrap_or(Value::Null)])
 }
 
-fn pinned_of(job: &Job) -> Res<Vec<Value>> {
-    Ok(field(job, "identity")?.as_array().cloned().unwrap_or_default())
+
+/// Uma frase, sem sessao, terminal ou conta (spec #66, "Recusas de envio").
+#[derive(Debug)]
+pub struct Refused(pub String);
+
+pub const HARNESSES: [&str; 2] = ["claude", "codex"];
+// docs/composer-captures.md, "Recommended send sequence (T43)".
+pub const PASTE_PAUSE: Duration = Duration::from_millis(300);
+pub const CONSUME_POLL: Duration = Duration::from_millis(250);
+pub const CONSUME_AFTER: f64 = 0.4;
+pub const ENTER_WINDOW: f64 = 1.5;
+pub const ENTER_RETRIES: usize = 2;
+pub const WAIT_POLL: Duration = Duration::from_millis(500);
+pub const HELD_POLL: Duration = Duration::from_millis(500);
+
+pub(crate) enum Stop {
+    Failure(Failure),
+    Refused(String),
 }
 
-pub(crate) fn live(api: &Herdr, pane: &str, pinned: &[Value]) -> Res<Value> {
-    let agent = agent_of(api, pane)?;
-    if identity(&agent)? != pinned {
-        return err("Identidade do líder mudou; entrega suspensa");
+impl From<Failure> for Stop {
+    fn from(f: Failure) -> Stop {
+        Stop::Failure(f)
+    }
+}
+
+type Step<T> = Result<T, Stop>;
+
+/// `composer_of`: `empty`, `busy` ou `unknown` (desconhecido conta como ocupado).
+pub(crate) fn composer_of(api: &Herdr, pane: &str) -> Res<State> {
+    let screen = api.output(["agent", "read", pane, "--source", "visible", "--format", "ansi"]).map_err(herdr_error)?;
+    state(&screen).map_err(Failure::Error)
+}
+
+fn gone(message: &str) -> bool {
+    let low = message.to_lowercase();
+    ["unknown pane", "not found", "no such", "not exist"].iter().any(|k| low.contains(k))
+}
+
+/// O agente do pane, ou a recusa de uma frase.
+pub(crate) fn pane_agent(api: &Herdr, pane: &str) -> Step<Value> {
+    let result = match api.call(["agent", "get", pane]) {
+        Ok(r) => r,
+        Err(e) => {
+            let message = e.to_string();
+            return Err(if gone(&message) { Stop::Refused(format!("O pane {pane} não existe mais.")) } else { Stop::Failure(Failure::Error(message)) });
+        }
+    };
+    let agent = field(result.as_object().ok_or_else(|| Failure::Error("'agent'".into()))?, "agent")?.clone();
+    let map = agent_map(&agent)?;
+    let harness = map.get("agent").and_then(Value::as_str).unwrap_or_default();
+    if map.get("pane_id").and_then(Value::as_str).is_some_and(|p| p != pane) || !HARNESSES.contains(&harness) {
+        return Err(Stop::Refused(format!("O pane {pane} não tem Claude nem Codex rodando.")));
     }
     Ok(agent)
 }
 
-/// `Some(linhas)` (vazio = compositor vazio) ou `None` (layout desconhecido).
+
+/// O compositor visivel do pane: `Some(linhas)` (vazio = sem rascunho) ou `None` (layout desconhecido).
 pub(crate) fn surface(api: &Herdr, pane: &str) -> Res<Option<Vec<String>>> {
     let screen = api.output(["agent", "read", pane, "--source", "visible", "--format", "ansi"]).map_err(herdr_error)?;
     composer(&screen).map_err(Failure::Error)
 }
 
-pub(crate) fn is_empty(rows: &Option<Vec<String>>) -> bool {
-    matches!(rows, Some(r) if r.is_empty())
+pub(crate) fn prefix_of(pending: &Path) -> String {
+    let name = pending.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    name.strip_suffix(".pending.json").unwrap_or(&name).to_string()
 }
 
-pub(crate) fn rows_value(rows: &Option<Vec<String>>) -> Value {
-    match rows {
-        Some(r) => json!(r),
-        None => Value::Null,
-    }
-}
-
-pub fn suspend(job: &mut Job, pending: &Path, error: &str, rows: Option<&Option<Vec<String>>>) -> Res<()> {
-    if job.get("phase").and_then(Value::as_str) != Some("uncertain") {
-        let phase = job.get("phase").cloned().unwrap_or(Value::Null);
-        set(job, "uncertain_phase", phase);
-        set(job, "phase", s("uncertain"));
-        set(job, "error", s(error));
-        set(job, "observed_composer", rows.map(rows_value).unwrap_or(Value::Null));
-        set(job, "suspended_at", number(now()));
-        atomic_job(pending, job)?;
-    }
-    Ok(())
-}
-
-fn pause(deadline: Option<Instant>) {
-    sleep(Duration::from_millis(if deadline.is_some() { 50 } else { 250 }));
-}
-
-fn check_timeout(job: &mut Job, pending: &Path, phase: &str, rows: &Option<Vec<String>>) -> Res<()> {
-    if phase != "waiting" {
-        let started = job.get("confirmation_started_at").and_then(Value::as_f64).unwrap_or(0.0);
-        if now() - started >= CONFIRM_TIMEOUT {
-            let error = "Confirmação ausente após colar; reconciliação explícita necessária";
-            suspend(job, pending, error, Some(rows))?;
-            return err(error);
-        }
-    }
-    Ok(())
-}
-
-fn consumed(api: &Herdr, job: &Job, pending: &Path) -> Res<()> {
-    live(api, field(job, "pane")?.as_str().unwrap_or_default(), &pinned_of(job)?)?;
+/// O compositor esvaziou: roda o callback de confirmacao e fecha o registro.
+pub(crate) fn consume(job: &Job, pending: &Path) -> Res<()> {
     if let Some(callback) = job.get("on_confirm").filter(|c| truthy(Some(c))) {
         let path = PathBuf::from(field(callback.as_object().ok_or_else(|| Failure::Error("on_confirm".into()))?, "path")?.as_str().unwrap_or_default());
         let expected = callback.get("expected").ok_or_else(|| Failure::Error("'expected'".into()))?;
@@ -134,109 +144,112 @@ fn consumed(api: &Herdr, job: &Job, pending: &Path) -> Res<()> {
     std::fs::remove_file(pending).map_err(|e| io(e, pending))
 }
 
-/// Avanca a entrega ate "consumida" (`Ok`), ate o prazo (`Pending`) ou ate falhar.
-pub fn advance(api: &Herdr, job: &mut Job, pending: &Path, deadline: Option<Instant>) -> Res<()> {
+/// O registro termina como falho e sai da fila, para a proxima entrega seguir.
+pub(crate) fn fail(job: &Job, pending: &Path, error: &str, source: &Path) -> Res<()> {
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let failed = pending.with_file_name(format!("{}.failed.{nanos}.json", prefix_of(pending)));
+    let mut record = job.clone();
+    set(&mut record, "phase", s("failed"));
+    set(&mut record, "error", s(error));
+    set(&mut record, "failed_at", number(now()));
+    atomic_job(&failed, &record)?;
+    let _ = std::fs::remove_file(source);
+    Ok(())
+}
+
+fn press_enter(api: &Herdr, job: &mut Job, pending: &Path, pane: &str) -> Res<()> {
+    let mut keys: Vec<Value> = job.get("keys").and_then(Value::as_array).cloned().unwrap_or_default();
+    keys.push(s("Enter"));
+    set(job, "keys", Value::Array(keys));
+    set(job, "last_key_at", number(now()));
+    set(job, "last_progress_at", number(now()));
+    atomic_job(pending, job)?; // gravado antes da tecla: um reinicio nunca a conta duas vezes
+    api.call(["pane", "send-keys", pane, "Enter"]).map_err(herdr_error)?;
+    Ok(())
+}
+
+fn float(job: &Job, key: &str) -> Option<f64> {
+    job.get(key).and_then(Value::as_f64)
+}
+
+/// Uma entrega ate o fim: consumida (`Ok`), `Pending` ate o prazo (ou parada), ou recusada.
+/// O pane existe com Claude/Codex -> espera `empty` -> cola -> pausa -> Enter -> consumida quando `empty` de novo
+/// -> Enter outra vez (duas repeticoes) -> senao parada. Nada compara a tela com o texto enviado.
+pub(crate) fn advance(api: &Herdr, job: &mut Job, pending: &Path, deadline: Option<Instant>) -> Step<()> {
     let pane = text_field(job, "pane")?;
-    let text = text_field(job, "text")?;
     let relink = sibling(pending, ".relink.json");
-    let mut stable = 0;
     loop {
         if deadline.is_some_and(|d| Instant::now() >= d) {
-            return Err(Failure::Pending(format!("Entrega guardada, aguardando confirmação em {}", path_str(pending))));
+            return Err(Failure::Pending(format!("Entrega guardada, aguardando confirmação em {}", path_str(pending))).into());
         }
         if relink.exists() {
-            return Err(Failure::Pending("Religar protege este pane; entrega anterior preservada".into()));
+            return Err(Failure::Pending("Religar protege este pane; entrega anterior preservada".into()).into());
         }
-        let agent = live(api, &pane, &pinned_of(job)?)?;
-        let mut rows = surface(api, &pane)?;
+        pane_agent(api, &pane)?;
         let phase = text_field(job, "phase")?;
-        let progress = (phase.clone(), keys_len(job));
-        if phase == "uncertain" {
-            return err(format!("Entrega suspensa; reconcilie explicitamente o registro {}", path_str(pending)));
-        }
-        // Registros antigos (R1) comecam uma janela de observacao persistida na primeira retomada.
-        if phase != "waiting" && !job.contains_key("confirmation_started_at") {
-            set(job, "confirmation_started_at", number(now()));
-            atomic_job(pending, job)?;
-        }
-        let status = agent_map(&agent)?.get("agent_status").and_then(Value::as_str).unwrap_or_default().to_string();
-        if !["idle", "done", "working"].contains(&status.as_str()) {
-            check_timeout(job, pending, &phase, &rows)?;
-            pause(deadline);
-            continue;
-        }
         match phase.as_str() {
+            // Registro de versao antiga, no meio do caminho: a colagem nunca se repete; so espera `empty`.
+            "pasting" | "materialized" | "submitting" => {
+                let sent_at = job.get("sent_at").cloned().unwrap_or_else(|| number(now()));
+                let keys = job.get("keys").cloned().unwrap_or_else(|| json!([]));
+                set(job, "phase", s("sent"));
+                set(job, "sent_at", sent_at);
+                set(job, "keys", keys);
+                atomic_job(pending, job)?;
+            }
             "waiting" => {
-                if is_empty(&rows) {
-                    // Confere identidade e superficie vazia imediatamente antes de colar.
-                    live(api, &pane, &pinned_of(job)?)?;
-                    if !is_empty(&surface(api, &pane)?) {
-                        continue;
-                    }
-                    set(job, "phase", s("pasting"));
-                    set(job, "confirmation_started_at", number(now()));
-                    atomic_job(pending, job)?;
-                    api.call(["pane", "send-text", pane.as_str(), text.as_str()]).map_err(herdr_error)?;
+                if composer_of(api, &pane)? != State::Empty || composer_of(api, &pane)? != State::Empty {
+                    sleep(WAIT_POLL);
+                    continue;
                 }
+                // Gravado antes da colagem: um reinicio nunca cola esta entrega duas vezes.
+                set(job, "phase", s("sent"));
+                set(job, "sent_at", number(now()));
+                set(job, "keys", json!([]));
+                set(job, "last_progress_at", number(now()));
+                atomic_job(pending, job)?;
+                let text = text_field(job, "text")?;
+                api.call(["pane", "send-text", pane.as_str(), text.as_str()]).map_err(herdr_error)?;
+                sleep(PASTE_PAUSE);
+                press_enter(api, job, pending, &pane)?;
             }
-            "pasting" => {
-                if matches(&rows, &text) {
-                    set(job, "phase", s("materialized"));
-                    set(job, "confirmation_started_at", number(now()));
-                    atomic_job(pending, job)?;
+            "sent" => {
+                let screen = composer_of(api, &pane)?;
+                let keys = job.get("keys").and_then(Value::as_array).map(Vec::len).unwrap_or(0);
+                let last = float(job, "last_key_at");
+                if screen == State::Empty {
+                    let since = match last {
+                        Some(t) => Some(now() - t),
+                        None => float(job, "sent_at").map(|t| now() - t),
+                    };
+                    if since.is_some_and(|d| d >= CONSUME_AFTER) {
+                        consume(job, pending)?;
+                        return Ok(());
+                    }
+                } else if last.is_none() {
+                    press_enter(api, job, pending, &pane)?;
+                } else if now() - last.unwrap_or(0.0) >= ENTER_WINDOW {
+                    if keys <= ENTER_RETRIES {
+                        press_enter(api, job, pending, &pane)?;
+                    } else {
+                        set(job, "phase", s("held"));
+                        set(job, "held_at", number(now()));
+                        set(job, "last_progress_at", number(now()));
+                        atomic_job(pending, job)?;
+                        return Err(Failure::Pending(format!("Entrega parada: o texto continua no compositor de {pane}; fecha sozinha quando ele esvaziar")).into());
+                    }
                 }
+                sleep(CONSUME_POLL);
             }
-            "materialized" | "submitting" => {
-                if phase == "submitting" && is_empty(&rows) {
-                    return consumed(api, job, pending);
+            "held" => {
+                if composer_of(api, &pane)? == State::Empty {
+                    consume(job, pending)?;
+                    return Ok(());
                 }
-                if !matches(&rows, &text) {
-                    let error = "O rascunho mudou; nenhum texto foi apagado ou reenviado";
-                    suspend(job, pending, error, Some(&rows))?;
-                    return err(error);
-                }
-                stable += 1;
-                let keys: Vec<Value> = job.get("keys").and_then(Value::as_array).cloned().unwrap_or_default();
-                let elapsed = now() - job.get("last_key_at").and_then(Value::as_f64).unwrap_or(0.0);
-                if phase == "materialized" || (stable >= 2 && elapsed >= 0.25 && keys.len() < 2) {
-                    let mut key = text_field(job, "enter")?;
-                    let harness = agent_map(&agent)?.get("agent").and_then(Value::as_str).unwrap_or_default();
-                    if !keys.is_empty() && harness == "codex" && status == "working" && !text.starts_with(['/', '$']) {
-                        key = "Tab".into();
-                    }
-                    // Um recurso so age sobre a nossa mensagem exata, ainda materializada.
-                    live(api, &pane, &pinned_of(job)?)?;
-                    rows = surface(api, &pane)?;
-                    if phase == "submitting" && is_empty(&rows) {
-                        return consumed(api, job, pending);
-                    }
-                    if !matches(&rows, &text) {
-                        let error = "O rascunho mudou antes da tecla; entrega suspensa";
-                        suspend(job, pending, error, Some(&rows))?;
-                        return err(error);
-                    }
-                    let mut all = keys;
-                    all.push(s(&key));
-                    set(job, "phase", s("submitting"));
-                    set(job, "keys", Value::Array(all));
-                    set(job, "last_key_at", number(now()));
-                    set(job, "confirmation_started_at", number(now()));
-                    atomic_job(pending, job)?;
-                    api.call(["pane", "send-keys", pane.as_str(), key.as_str()]).map_err(herdr_error)?;
-                    stable = 0;
-                }
+                sleep(HELD_POLL);
             }
-            _ => return err(format!("Entrega suspensa; confira o registro {}", path_str(pending))),
+            other => return Err(Failure::Error(format!("Registro de entrega desconhecido (fase '{other}'): {}", path_str(pending))).into()),
         }
-        // Depois de uma mutacao lenta, le o resultado antes de julgar o prazo.
-        let after = (text_field(job, "phase")?, keys_len(job));
-        if progress == after {
-            check_timeout(job, pending, &phase, &rows)?;
-        } else {
-            set(job, "last_progress_at", number(now()));
-            atomic_job(pending, job)?;
-        }
-        pause(deadline);
     }
 }
 
@@ -247,7 +260,7 @@ pub fn oldest(queued: &Path, pending: &Path) -> bool {
 }
 
 fn background_waiter(entrega: &Entrega, pending: &Path) -> Res<u32> {
-    // O processo solto so continua este aperto de mao salvo; nunca cola uma segunda copia.
+    // O processo solto so continua este registro salvo; nunca cola uma segunda copia.
     let Some(watcher) = &entrega.watcher else { return err("vigia em segundo plano indisponivel") };
     let log = {
         let name = pending.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -258,7 +271,7 @@ fn background_waiter(entrega: &Entrega, pending: &Path) -> Res<u32> {
     watchdog_base::exec::spawn_detached(&watcher.program, &args, &log).map_err(|e| io(e, &log))
 }
 
-/// Entrega `text` ao `pane`, fixando a identidade que o pane tem agora.
+/// Entrega `text` ao `pane`. O destino e o pane: nenhuma sessao, terminal ou conta e conferida.
 pub fn send(entrega: &Entrega, pane: &str, text: &str, session: Option<&str>, options: &SendOptions) -> Result<Outcome, SendError> {
     let api = entrega.herdr(session);
     let session = session.filter(|s| !s.is_empty());
@@ -266,41 +279,34 @@ pub fn send(entrega: &Entrega, pane: &str, text: &str, session: Option<&str>, op
         Ok(p) => p,
         Err(e) => return Err(SendError::Failed(disk_message(&e))),
     };
+    let _ = crate::queue::archive_legacy(pending.parent().unwrap_or(Path::new(".")));
     let mut queued: Option<PathBuf> = None;
     let mut claimed = false;
     let mut job: Job = Job::new();
-    let attempt = (|| -> Res<()> {
-        let agent = agent_of(&api, pane)?;
-        let pinned = identity(&agent)?;
-        if pinned[0].as_str() != Some(pane) {
-            return err("Pane de destino mudou");
-        }
-        job.insert("version".into(), json!(1));
-        job.insert("delivery_id".into(), s(&watchdog_base::disk::uuid4_hex()));
-        job.insert("pane".into(), s(pane));
-        job.insert("session".into(), session.map(s).unwrap_or(Value::Null));
-        job.insert("identity".into(), Value::Array(pinned));
-        job.insert("text".into(), s(text));
-        job.insert("phase".into(), s("waiting"));
-        job.insert("on_confirm".into(), Value::Null);
-        job.insert("enter".into(), s(&options.enter));
-        job.insert("last_progress_at".into(), number(now()));
-        let name = pending.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let prefix = name.strip_suffix(".pending.json").unwrap_or(&name).to_string();
+    job.insert("version".into(), json!(2));
+    job.insert("delivery_id".into(), s(&watchdog_base::disk::uuid4_hex()));
+    job.insert("pane".into(), s(pane));
+    job.insert("session".into(), session.map(s).unwrap_or(Value::Null));
+    job.insert("text".into(), s(text));
+    job.insert("phase".into(), s("waiting"));
+    job.insert("on_confirm".into(), Value::Null);
+    job.insert("last_progress_at".into(), number(now()));
+    let attempt = (|| -> Step<()> {
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-        let path = pending.with_file_name(format!("{prefix}.queued.{nanos}.{}.json", watchdog_base::disk::uuid4_hex()));
+        let path = pending.with_file_name(format!("{}.queued.{nanos}.{}.json", prefix_of(&pending), watchdog_base::disk::uuid4_hex()));
         // Salva antes de esperar a trava: um B concorrente sobrevive enquanto A espera um rascunho humano.
         atomic_job(&path, &job)?;
         queued = Some(path.clone());
+        pane_agent(&api, pane)?;
         let deadline = Instant::now() + options.timeout;
         let guard = match entrega.locks.hold(pane, session, Some(deadline)) {
             Ok(g) => g,
-            Err(HoldError::Busy) => return Err(Failure::Pending("Aguardando a entrega anterior ao mesmo pane".into())),
-            Err(HoldError::Io(e)) => return Err(Failure::Error(disk_message(&e))),
+            Err(HoldError::Busy) => return Err(Failure::Pending("Aguardando a entrega anterior ao mesmo pane".into()).into()),
+            Err(HoldError::Io(e)) => return Err(Failure::Error(disk_message(&e)).into()),
         };
         let _held = &guard;
-        if pending.exists() || crate::queue::queue_state_path(&pending).exists() || !oldest(&path, &pending) {
-            return Err(Failure::Pending(format!("Entrega guardada atrás da anterior em {}", path_str(&path))));
+        if pending.exists() || !oldest(&path, &pending) {
+            return Err(Failure::Pending(format!("Entrega guardada atrás da anterior em {}", path_str(&path))).into());
         }
         std::fs::rename(&path, &pending).map_err(|e| io(e, &path))?;
         claimed = true;
@@ -308,7 +314,7 @@ pub fn send(entrega: &Entrega, pane: &str, text: &str, session: Option<&str>, op
     })();
     match attempt {
         Ok(()) => Ok(Outcome::Consumed),
-        Err(Failure::Pending(message)) => {
+        Err(Stop::Failure(Failure::Pending(message))) => {
             let record = if claimed { pending.clone() } else { queued.clone().unwrap_or_else(|| pending.clone()) };
             if options.background {
                 return match background_waiter(entrega, &record) {
@@ -318,12 +324,15 @@ pub fn send(entrega: &Entrega, pane: &str, text: &str, session: Option<&str>, op
             }
             Err(SendError::Pending(message))
         }
-        Err(Failure::Error(message)) => {
-            if claimed && pending.exists() {
-                let _ = suspend(&mut job, &pending, &message, None);
-                if options.background {
-                    let _ = background_waiter(entrega, &pending);
-                }
+        Err(Stop::Refused(message)) => {
+            if let Some(source) = if claimed { Some(pending.clone()) } else { queued.clone() } {
+                let _ = fail(&job, &pending, &message, &source);
+            }
+            Err(SendError::Failed(message))
+        }
+        Err(Stop::Failure(Failure::Error(message))) => {
+            if claimed && pending.exists() && options.background {
+                let _ = background_waiter(entrega, &pending); // a entrega salva segue, sem segunda colagem
             }
             Err(SendError::Failed(format!("Envio não confirmado ao pane {pane}; nada foi apagado ou reenviado: {message}")))
         }

@@ -84,7 +84,8 @@ class GroupDispatchTests(unittest.TestCase):
 
     def test_first_dispatch_preview_cancel_then_delivery_group_and_integration_base(self):
         # Spec #1 L29,49,65-66,139,153-154: no effects before confirmation.
-        for full, kind in ((False, 'codex'), (True, 'claude'), (False, 'other')):
+        # spec #66, story 22: a pane that hosts neither Claude nor Codex is refused, so no 'other' kind is delivered to.
+        for full, kind in ((False, 'codex'), (True, 'claude')):
             with self.subTest(full=full, kind=kind):
                 state = self.repo/'state'
                 shutil.rmtree(state, ignore_errors=True)

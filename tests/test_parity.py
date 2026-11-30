@@ -960,7 +960,7 @@ class ProjectPlanParityTests(unittest.TestCase):
 
 # -- `watchdog aviso` (T30) -----------------------------------------------------------------------
 # Times, nanosecond ids and background PIDs differ between two runs of the same behavior.
-VOLATILE = ((re.compile(r'\b\d{10}\.\d+'), '0.0'), (re.compile(r'\.queued\.\d{15,}\.'), '.queued.<NS>.'),
+VOLATILE = ((re.compile(r'\b\d{10}\.\d+'), '0.0'), (re.compile(r'\.(queued|failed)\.\d{15,}\.'), r'.\1.<NS>.'),
             (re.compile(r'PID \d+'), 'PID <N>'))
 READY = ['aviso', '--lider', 'w1:p1', '--pane', 'w1:p9', '--ticket', 'T30', 'pronto', '--commit', 'abc1234',
          '--testes', '12 OK', '--resumo', 'Feito']
@@ -1118,67 +1118,7 @@ class AvisoParityTests(unittest.TestCase):
         seen = self.twin(scenario)
         self.assertEqual((seen['code'], seen['submitted']), (0, [BLOCKED_TEXT]))
 
-    # -- story 24: an uncertain delivery is never pasted again --------------------------------------
-    def test_identity_change_after_the_paste_suspends_as_uncertain_with_no_second_paste(self):
-        # Entrega "never does": follow when the pane identity changed or resend an uncertain delivery; story 24.
-        def scenario(box, binary):
-            box.herdr.change_identity_on_send('T-OUTRO')
-            p = box.run(binary, READY)
-            time.sleep(1.5)  # the background watcher must not paste again either
-            box.reap()
-            records = [json.loads(f.read_text()) for f in (box.root / 'state/herdr-watchdog/pane-locks').glob('*.pending.json')]
-            return observe_aviso(box, p, records=records)
-        seen = self.twin(scenario)
-        self.assertEqual(seen['code'], 1)
-        self.assertIn('Envio não confirmado ao pane w1:p1; nada foi apagado ou reenviado: '
-                      'Identidade do líder mudou; entrega suspensa', seen['stderr'])
-        self.assertEqual(verbs(seen), ['pane send-text'])
-        record, = seen['records']
-        self.assertEqual((record['phase'], record['uncertain_phase']), ('uncertain', 'pasting'))
-
-    def test_text_that_never_materializes_whole_gets_no_enter(self):
-        # Entrega "never does": Enter before the whole own text is visible (a folded paste is not the text).
-        def scenario(box, binary):
-            box.herdr.update_pane('w1:p1', collapsed=True)
-            p = box.run(binary, READY)
-            box.reap()
-            return observe_aviso(box, p)
-        seen = self.twin(scenario)
-        self.assertEqual(seen['code'], 1)
-        self.assertEqual(verbs(seen), ['pane send-text'])
-        self.assertEqual(seen['keys'], [])
-
-    def test_human_edit_after_the_paste_is_never_submitted(self):
-        def scenario(box, binary):
-            box.herdr.consume_on_enter(False)
-            box.herdr.needs_tab(True)
-            p = box.start(binary, READY)
-            deadline = time.monotonic() + 10
-            while time.monotonic() < deadline and not [c for c in box.herdr.calls() if c['args'][:3] == ['pane', 'send-keys', 'w1:p1']]:
-                time.sleep(.02)
-            box.herdr.set_draft('w1:p1', 'edição humana')
-            out, err = p.communicate(timeout=30)
-            box.reap()
-            return observe_aviso(box, subprocess.CompletedProcess(p.args, p.returncode, out, err))
-        seen = self.twin(scenario)
-        self.assertEqual(seen['code'], 1)
-        self.assertEqual(seen['submitted'], [])
-        self.assertEqual(seen['draft'], 'edição humana')
-        self.assertEqual(seen['keys'], ['Enter'])
-
-    # -- the Tab rule -------------------------------------------------------------------------------
-    def test_busy_codex_gets_tab_as_the_second_key_for_a_plain_notice(self):
-        # docs/dispatch.md (Tab only for a plain notice to a busy Codex); Entrega ficha, "Fluxo".
-        def scenario(box, binary):
-            box.herdr.update_pane('w1:p1', agent_status='working')
-            box.herdr.needs_tab(True)
-            p = box.run(binary, READY)
-            box.reap()
-            return observe_aviso(box, p)
-        seen = self.twin(scenario)
-        self.assertEqual(seen['code'], 0)
-        self.assertEqual(seen['keys'], ['Enter', 'Tab'])
-        self.assertEqual(seen['submitted'], [READY_TEXT])
+    # -- no Tab: the key is Enter for every harness (docs/composer-captures.md, T43) ------------------
 
     def test_idle_codex_and_busy_claude_never_get_tab(self):
         for agent, status in (('codex', 'idle'), ('claude', 'working')):
@@ -2563,49 +2503,9 @@ class RecoveryParityTests(unittest.TestCase):
         self.assertEqual(seen['calls'], [['pane', 'send-keys', 'w1:p1', 'Enter']], 'only the saved next step')
         self.assertEqual(seen['submitted'], ['Olá, líder'])
 
-    def test_resume_of_a_pasting_record_checks_the_text_then_submits_without_a_second_paste(self):
-        def prepare(box):
-            box.herdr.set_draft('w1:p1', 'Olá, líder')
-            save_json(pending_of(box), make_job(phase='pasting', confirmation_started_at=time.time()))
-            return dict(record=pending_of(box))
-        seen = self.run_case(prepare, ['pane', 'resume', '{record}'])
-        self.assertEqual(seen['code'], 0)
-        self.assertEqual([c[1] for c in seen['calls']], ['send-keys'], 'no send-text')
 
-    def test_resume_of_a_pasting_record_whose_text_never_appears_is_suspended_not_pasted_again(self):
-        # docs/dispatch.md R1: "falta de confirmacao por 2 s suspende a entrega em uncertain"; Entrega never re-sends.
-        def prepare(box):
-            save_json(pending_of(box), make_job(phase='pasting', confirmation_started_at=time.time() - 30))
-            return dict(record=pending_of(box))
-        seen = self.run_case(prepare, ['pane', 'resume', '{record}'])
-        self.assertEqual(seen['code'], 1)
-        self.assertTrue(seen['stderr'].startswith('Watchdog: Confirmação ausente após colar'), seen['stderr'])
-        self.assertEqual(seen['calls'], [])
-        record = json.loads(next(v for k, v in seen['files'].items() if k.endswith('.pending.json')))
-        self.assertEqual((record['phase'], record['uncertain_phase']), ('uncertain', 'pasting'))
 
-    def test_resume_never_resolves_an_uncertain_record(self):
-        # docs/dispatch.md R1: "resume nunca resolve uncertain".
-        def prepare(box):
-            save_json(pending_of(box), make_job(phase='uncertain', uncertain_phase='pasting', error='x',
-                                                observed_composer=[], suspended_at=time.time()))
-            return dict(record=pending_of(box))
-        seen = self.run_case(prepare, ['pane', 'resume', '{record}'])
-        self.assertEqual(seen['code'], 1)
-        self.assertIn('Entrega suspensa; reconcilie explicitamente o registro', seen['stderr'])
-        self.assertEqual(seen['calls'], [])
 
-    def test_resume_stops_when_the_pane_identity_changed(self):
-        # DRAWERS.md Entrega, "nunca faz": seguir quando a identidade do pane mudou.
-        def prepare(box):
-            box.herdr.change_identity('w1:p1', 'T9')
-            save_json(pending_of(box), make_job(phase='materialized', confirmation_started_at=time.time()))
-            return dict(record=pending_of(box))
-        seen = self.run_case(prepare, ['pane', 'resume', '{record}'])
-        self.assertEqual(seen['code'], 1)
-        self.assertIn('Identidade do líder mudou; entrega suspensa', seen['stderr'])
-        self.assertEqual(seen['calls'], [])
-        self.assertEqual(seen['keys'], [])
 
     def test_resume_of_the_oldest_queued_record_claims_the_pane_and_delivers_it(self):
         def prepare(box):
@@ -2635,8 +2535,7 @@ class RecoveryParityTests(unittest.TestCase):
         # docs/dispatch.md: queued items wait their turn; the lease is not held while waiting. Pending first, then queued.
         def scenario(box, binary):
             first = sidecar(box, '.queued.1700000000000000000.aaaa.json')
-            save_json(pending_of(box), make_job('primeira', phase='uncertain', uncertain_phase='pasting', error='x',
-                                                observed_composer=[], suspended_at=time.time()))
+            save_json(pending_of(box), make_job('primeira'))
             save_json(first, make_job('segunda'))
             p = box.start(binary, ['pane', 'resume', str(first)])
             time.sleep(1.5)
@@ -2656,257 +2555,29 @@ class RecoveryParityTests(unittest.TestCase):
         return make_job(phase='uncertain', uncertain_phase='pasting', error='Confirmação ausente', observed_composer=[],
                         suspended_at=time.time(), **fields)
 
-    def test_reconcile_materialized_needs_the_whole_own_text_and_continues_without_a_new_paste(self):
-        def prepare(box):
-            box.herdr.set_draft('w1:p1', 'Olá, líder')
-            save_json(pending_of(box), self.uncertain())
-            return dict(record=pending_of(box))
-        seen = self.run_case(prepare, ['pane', 'reconcile', '{record}', '--resolution', 'materialized', '--evidence', 'Texto conferido'])
-        self.assertEqual((seen['code'], seen['stderr'], seen['calls']), (0, '', []))
-        record = json.loads(next(v for k, v in seen['files'].items() if k.endswith('.pending.json')))
-        self.assertEqual(record['phase'], 'materialized')
-        archive = [json.loads(v) for k, v in seen['files'].items() if '.reconciled.' in k]
-        self.assertEqual([(a['resolution'], a['evidence']) for a in archive], [('materialized', 'Texto conferido')])
 
-    def test_reconcile_materialized_refuses_a_different_draft(self):
-        def prepare(box):
-            box.herdr.set_draft('w1:p1', 'outra coisa')
-            save_json(pending_of(box), self.uncertain())
-            return dict(record=pending_of(box))
-        seen = self.run_case(prepare, ['pane', 'reconcile', '{record}', '--resolution', 'materialized', '--evidence', 'x'])
-        self.assertEqual(seen['code'], 1)
-        self.assertIn('Continuação exige o texto próprio inteiro', seen['stderr'])
-        self.assertEqual(seen['draft'], 'outra coisa')
 
-    def test_reconcile_retired_cancels_without_acknowledging_and_keeps_the_human_draft(self):
-        # docs/dispatch.md R1: retirar "cancela a entrega automatica, nao confirma envio" nem roda `on_confirm`.
-        def prepare(box):
-            callback = box.root / 'state/callback.json'
-            save_json(callback, {'status': 'awaiting'})
-            box.herdr.set_draft('w1:p1', 'rascunho humano')
-            save_json(pending_of(box), self.uncertain(on_confirm=dict(path=str(callback), expected={'status': 'awaiting'},
-                                                                      value={'status': 'confirmed'})))
-            return dict(record=pending_of(box))
-        seen = self.run_case(prepare, ['pane', 'reconcile', '{record}', '--resolution', 'retired', '--evidence', 'Cancelado a mão'])
-        self.assertEqual((seen['code'], seen['calls'], seen['draft']), (0, [], 'rascunho humano'))
-        self.assertEqual(json.loads(seen['files']['state/callback.json']), {'status': 'awaiting'})
-        self.assertEqual([f for f in seen['files'] if f.endswith('.pending.json')], [])
-        self.assertTrue([f for f in seen['files'] if '.reconciled.' in f])
 
-    def test_reconcile_consumed_only_for_the_stall_notice_with_an_empty_composer(self):
-        def prepare(box):
-            callback = box.root / 'state/callback.json'
-            save_json(callback, {'status': 'awaiting'})
-            save_json(pending_of(box), self.uncertain(stall_notice=True, on_confirm=dict(
-                path=str(callback), expected={'status': 'awaiting'}, value={'status': 'confirmed'})))
-            return dict(record=pending_of(box))
-        seen = self.run_case(prepare, ['pane', 'reconcile', '{record}', '--resolution', 'consumed', '--evidence', 'Líder leu'])
-        self.assertEqual((seen['code'], seen['calls']), (0, []))
-        self.assertEqual(json.loads(seen['files']['state/callback.json']), {'status': 'confirmed'})
 
-    def test_reconcile_consumed_is_refused_for_a_normal_delivery(self):
-        def prepare(box):
-            save_json(pending_of(box), self.uncertain())
-            return dict(record=pending_of(box))
-        seen = self.run_case(prepare, ['pane', 'reconcile', '{record}', '--resolution', 'consumed', '--evidence', 'x'])
-        self.assertEqual(seen['code'], 1)
-        self.assertIn('Confirmação manual exige aviso da trava, identidade e compositor vazio', seen['stderr'])
 
-    def test_reconcile_retired_refuses_the_stall_notice(self):
-        def prepare(box):
-            save_json(pending_of(box), self.uncertain(stall_notice=True))
-            return dict(record=pending_of(box))
-        seen = self.run_case(prepare, ['pane', 'reconcile', '{record}', '--resolution', 'retired', '--evidence', 'x'])
-        self.assertEqual(seen['code'], 1)
-        self.assertIn('não pode ser retirado', seen['stderr'])
 
-    def test_reconcile_errors_keep_the_records_untouched(self):
-        for args, message in ((['--resolution', 'retired', '--evidence', '  '], 'Informe a evidência da reconciliação'),):
-            def prepare(box):
-                save_json(pending_of(box), self.uncertain())
-                return dict(record=pending_of(box))
-            seen = self.run_case(prepare, ['pane', 'reconcile', '{record}'] + args)
-            self.assertEqual(seen['code'], 1)
-            self.assertIn(message, seen['stderr'])
-        def not_uncertain(box):
-            save_json(pending_of(box), make_job())
-            return dict(record=pending_of(box))
-        seen = self.run_case(not_uncertain, ['pane', 'reconcile', '{record}', '--resolution', 'retired', '--evidence', 'x'])
-        self.assertIn('Suspenda a entrega antes de reconciliar', seen['stderr'])
-        def queued(box):
-            path = sidecar(box, '.queued.1700000000000000000.aaaa.json')
-            save_json(path, self.uncertain())
-            return dict(record=path)
-        seen = self.run_case(queued, ['pane', 'reconcile', '{record}', '--resolution', 'retired', '--evidence', 'x'])
-        self.assertIn('Reconcilie somente o registro pendente do pane', seen['stderr'])
 
-    # -- queue-snapshot / resolve-queue ---------------------------------------------------------
-    def stalled(self, box, status='confirmed', extra=()):
-        """A confirmed stall: the front and one waiting item archived in the snapshot, plus optional later arrivals."""
-        archive = lock_dir(box) / (pane_key(box) + '.stalled.' + 'a' * 32)
-        archive.mkdir(parents=True, mode=0o700)
-        front = make_job('frente', 'id-frente', phase='uncertain', uncertain_phase='pasting', error='x', observed_composer=[])
-        second = make_job('segunda', 'id-segunda')
-        second_path = sidecar(box, '.queued.1700000000000000001.bbbb.json')
-        save_json(second_path, second)
-        for path, job in extra:
-            save_json(sidecar(box, path), job)
-        state = dict(status=status, archive=str(archive), front=front, queued=[second], queue_sources=[str(second_path)],
-                     front_serialized='{}', queue_serialized=['{}'], notice=make_job('aviso', 'id-aviso', stall_notice=True))
-        save_json(sidecar(box, '.stalled.json'), state)
-        return archive
+    # -- queue-snapshot -------------------------------------------------------------------------
+    def waiting(self, box):
+        """A delivery waiting at the front and one saved behind it."""
+        save_json(pending_of(box), make_job('frente', 'id-frente'))
+        save_json(sidecar(box, '.queued.1700000000000000001.bbbb.json'), make_job('segunda', 'id-segunda'))
 
     def test_queue_snapshot_lists_the_front_and_the_queue_with_their_ids(self):
-        seen = self.run_case(lambda box: self.stalled(box) and None, ['pane', 'queue-snapshot', '--pane', 'w1:p1'])
+        # spec #66, story 35: "ver com `watchdog pane queue-snapshot` o que espera no meu pane, sem alterá-la".
+        seen = self.run_case(lambda box: self.waiting(box) and None, ['pane', 'queue-snapshot', '--pane', 'w1:p1'])
         self.assertEqual((seen['code'], seen['stderr'], seen['calls']), (0, '', []))
         listed = json.loads(seen['stdout'])
         self.assertEqual([item['id'] for item in listed], ['id-frente', 'id-segunda'])
 
-    def test_queue_snapshot_without_a_stalled_queue_fails_the_same_way(self):
+    def test_queue_snapshot_of_a_pane_with_nothing_waiting_is_an_empty_list(self):
         seen = self.run_case(lambda box: None, ['pane', 'queue-snapshot', '--pane', 'w1:p1'])
-        self.assertEqual(seen['code'], 1)
-        self.assertIn('[Errno 2] No such file or directory', seen['stderr'])
-
-    def test_resolve_queue_keeps_only_what_the_leader_chose_and_archives_every_original(self):
-        # docs/dispatch.md "Fila travada": a decisao arquiva tudo antes de liberar qualquer copia.
-        def prepare(box):
-            self.stalled(box)
-        seen = self.run_case(prepare, ['pane', 'resolve-queue', '--pane', 'w1:p1', '--keep', 'id-segunda', '--evidence', 'Paste antigo encerrado'])
-        self.assertEqual((seen['code'], seen['stderr'], seen['calls']), (0, '', []))
-        recovered = [k for k in seen['files'] if '.recovered.' in k]
-        self.assertEqual(len(recovered), 1)
-        self.assertEqual(json.loads(seen['files'][recovered[0]])['text'], 'segunda')
-        self.assertEqual(json.loads(seen['files'][recovered[0]])['phase'], 'waiting')
-        self.assertFalse([k for k in seen['files'] if k.endswith('.stalled.json')], 'the decision state is closed')
-        decision = next(json.loads(v) for k, v in seen['files'].items() if k.endswith('decision.json'))
-        self.assertEqual((decision['evidence'], decision['keep']), ('Paste antigo encerrado', ['id-segunda']))
-        self.assertTrue([k for k in seen['files'] if '/decision-' in k], 'every queued original is archived')
-
-    def test_resolve_queue_keeps_later_arrivals_even_when_absent_from_keep(self):
-        def prepare(box):
-            self.stalled(box, extra=[('.queued.1700000000000000009.cccc.json', make_job('chegou depois', 'id-depois'))])
-        seen = self.run_case(prepare, ['pane', 'resolve-queue', '--pane', 'w1:p1', '--keep', 'id-segunda', '--evidence', 'e'])
-        self.assertEqual(seen['code'], 0)
-        texts = sorted(json.loads(v)['text'] for k, v in seen['files'].items() if '.recovered.' in k)
-        self.assertEqual(texts, ['chegou depois', 'segunda'])
-
-    def test_resolve_queue_refuses_a_human_draft_an_unknown_id_and_a_blank_evidence(self):
-        def draft(box):
-            self.stalled(box)
-            box.herdr.set_draft('w1:p1', 'rascunho humano')
-        seen = self.run_case(draft, ['pane', 'resolve-queue', '--pane', 'w1:p1', '--keep', 'id-segunda', '--evidence', 'e'])
-        self.assertIn('Rascunho presente; preserve-o antes de liberar a fila', seen['stderr'])
-        self.assertEqual((seen['code'], seen['draft']), (1, 'rascunho humano'))
-        seen = self.run_case(lambda box: self.stalled(box) and None, ['pane', 'resolve-queue', '--pane', 'w1:p1', '--keep', 'nao-existe', '--evidence', 'e'])
-        self.assertIn('Decisão não corresponde à fila atual; releia os registros', seen['stderr'])
-        seen = self.run_case(lambda box: self.stalled(box) and None, ['pane', 'resolve-queue', '--pane', 'w1:p1', '--evidence', ' '])
-        self.assertIn('Informe a evidência da reconciliação', seen['stderr'])
-        seen = self.run_case(lambda box: self.stalled(box, status='awaiting') and None, ['pane', 'resolve-queue', '--pane', 'w1:p1', '--evidence', 'e'])
-        self.assertIn('Aguarde a confirmação do aviso ao líder', seen['stderr'])
-
-    # -- recover-notice -------------------------------------------------------------------------
-    def suspended_notice(self, box, queued=()):
-        archive = lock_dir(box) / (pane_key(box) + '.stalled.' + 'b' * 32)
-        archive.mkdir(parents=True, mode=0o700)
-        notice = make_job('Fila travada', 'id-notice', stall_notice=True, phase='uncertain', uncertain_phase='pasting',
-                          error='x', observed_composer=[], suspended_at=time.time(),
-                          on_confirm=dict(path=str(sidecar(box, '.stalled.json')), expected={}, value={}))
-        save_json(pending_of(box), notice)
-        for name, job in queued:
-            save_json(sidecar(box, name), job)
-        state = dict(status='awaiting', archive=str(archive), front=make_job('frente', 'id-frente'), queued=[],
-                     queue_sources=[], front_serialized='{}', queue_serialized=[], notice=notice)
-        save_json(sidecar(box, '.stalled.json'), state)
-        return archive
-
-    def recover(self, archive, *extra, action='rearm'):
-        return ['pane', 'recover-notice', '--pane', 'w1:p1', '--incident', str(archive), '--action', action,
-                '--recovery-id', 'rec-1', '--evidence', 'Histórico conferido', *extra]
-
-    def test_recover_notice_rearm_needs_the_explicit_not_delivered_decision(self):
-        # docs/dispatch.md "Fila travada": nunca inferir recibo de um campo vazio.
-        def scenario(box, binary):
-            archive = self.suspended_notice(box)
-            p = box.run(binary, self.recover(archive), timeout=60)
-            return observe_recovery(box, p)
-        seen = self.twin(scenario)
-        self.assertEqual(seen['code'], 1)
-        self.assertIn('Confirme NÃO entrega no histórico e encerramento do paste anterior', seen['stderr'])
-        self.assertEqual(seen['calls'], [])
-
-    def test_recover_notice_rearm_reopens_the_notice_without_typing_and_a_replay_does_nothing_more(self):
-        def scenario(box, binary):
-            archive = self.suspended_notice(box)
-            first = box.run(binary, self.recover(archive, '--not-delivered'), timeout=60)
-            after_first = observe_recovery(box, first)
-            replay = box.run(binary, self.recover(archive, '--not-delivered'), timeout=60)
-            return after_first, observe_recovery(box, replay)
-        first, replay = self.twin(scenario)
-        self.assertEqual((first['code'], first['stderr'], first['calls']), (0, '', []))
-        notice = json.loads(next(v for k, v in first['files'].items() if k.endswith('.pending.json')))
-        self.assertEqual((notice['phase'], notice['keys']), ('waiting', []))
-        self.assertEqual(notice['on_confirm']['expected']['status'], 'awaiting')
-        state = json.loads(next(v for k, v in first['files'].items() if k.endswith('.stalled.json')))
-        self.assertEqual((state['status'], len(state['notice_recoveries'])), ('awaiting', 1))
-        receipt = next(json.loads(v) for k, v in first['files'].items() if 'notice-recovery.' in k)
-        self.assertEqual(receipt['status'], 'complete')
-        self.assertEqual((replay['code'], replay['calls']), (0, []))
-        self.assertEqual(replay['files'].keys(), first['files'].keys())
-
-    def test_recover_notice_rearm_is_refused_when_the_notice_text_is_already_in_the_composer(self):
-        def scenario(box, binary):
-            archive = self.suspended_notice(box)
-            box.herdr.set_draft('w1:p1', 'Fila travada')
-            return observe_recovery(box, box.run(binary, self.recover(archive, '--not-delivered'), timeout=60))
-        seen = self.twin(scenario)
-        self.assertIn('Aviso materializado; use a reconciliação R1, sem novo paste', seen['stderr'])
-        self.assertEqual((seen['code'], seen['calls'], seen['draft']), (1, [], 'Fila travada'))
-
-    def test_recover_notice_close_retires_obsolete_requests_and_keeps_the_current_ones_in_order(self):
-        # docs/dispatch.md: fechar nunca reaponta pedidos obsoletos nem confirma seus retornos.
-        def scenario(box, binary):
-            archive = self.suspended_notice(box, queued=[
-                ('.queued.1700000000000000001.aaaa.json', make_job('atual', 'id-atual', identity=OTHER)),
-                ('.queued.1700000000000000002.bbbb.json', make_job('velha', 'id-velha'))])
-            box.herdr.change_identity('w1:p1', 'T9')
-            p = box.run(binary, self.recover(archive, action='close'), timeout=60)
-            return observe_recovery(box, p)
-        seen = self.twin(scenario)
-        self.assertEqual((seen['code'], seen['stderr'], seen['calls']), (0, '', []))
-        self.assertEqual([f for f in seen['files'] if f.endswith('.pending.json')], [])
-        recovered = [json.loads(v)['text'] for k, v in seen['files'].items() if '.recovered.' in k]
-        self.assertEqual(recovered, ['atual'])
-        receipt = next(json.loads(v) for k, v in seen['files'].items() if 'notice-recovery.' in k)
-        self.assertEqual([r['text'] for r in receipt['retired']], ['velha'])
-        self.assertTrue([k for k in seen['files'] if '/recovery-notice-recovery.' in k], 'originals stay archived')
-
-    def test_recover_notice_close_is_refused_while_the_identity_is_still_the_old_one(self):
-        def scenario(box, binary):
-            archive = self.suspended_notice(box)
-            return observe_recovery(box, box.run(binary, self.recover(archive, action='close'), timeout=60))
-        seen = self.twin(scenario)
-        self.assertIn('Encerramento documental exige identidade antiga obsoleta', seen['stderr'])
-        self.assertEqual(seen['code'], 1)
-
-    def test_recover_notice_reusing_an_id_for_another_decision_is_refused(self):
-        def scenario(box, binary):
-            archive = self.suspended_notice(box)
-            box.run(binary, self.recover(archive, '--not-delivered'), timeout=60)
-            p = box.run(binary, ['pane', 'recover-notice', '--pane', 'w1:p1', '--incident', str(archive), '--action', 'rearm',
-                                 '--recovery-id', 'rec-1', '--evidence', 'Outra evidência', '--not-delivered'], timeout=60)
-            return observe_recovery(box, p)
-        seen = self.twin(scenario)
-        self.assertIn('ID de recuperação já usado por outra decisão', seen['stderr'])
-        self.assertEqual(seen['code'], 1)
-
-    def test_recover_notice_with_a_blank_id_or_evidence_changes_nothing(self):
-        def scenario(box, binary):
-            archive = self.suspended_notice(box)
-            p = box.run(binary, ['pane', 'recover-notice', '--pane', 'w1:p1', '--incident', str(archive), '--action', 'rearm',
-                                 '--recovery-id', ' ', '--evidence', 'e', '--not-delivered'], timeout=60)
-            return observe_recovery(box, p)
-        seen = self.twin(scenario)
-        self.assertIn('Informe identificação e evidência da recuperação', seen['stderr'])
+        self.assertEqual((seen['code'], seen['stdout']), (0, '[]\n'))
 
     @unittest.skipIf(os.environ.get('WATCHDOG_SKIP_SLOW'), 'slow: waits the 30 s of the contract')
     def test_a_record_saved_by_one_implementation_is_resumed_by_the_other(self):
@@ -2956,10 +2627,18 @@ class RecoveryParityTests(unittest.TestCase):
         self.assertEqual((seen['code'], seen['stdout'], seen['stderr']), (0, '', ''))
 
     def test_argument_errors_and_spellings_only_argparse_decides_have_the_same_output(self):
-        for args in (['pane', 'resume'], ['pane', 'reconcile', 'x', '--resolution', 'bogus', '--evidence', 'e'],
-                     ['pane', 'queue-snapshot'], ['pane', 'resolve-queue', '--pane', 'w1:p1', '--evid', 'e'],
-                     ['pane', 'queue-snapshot', '--pane=w1:p1'], ['pane', 'recover-notice', '--pane', 'w1:p1'],
-                     ['pane', 'reconcile', '--help']):
+        for args in (['pane', 'resume'], ['pane', 'queue-snapshot'], ['pane', 'queue-snapshot', '--pane=w1:p1'],
+                     ['pane', 'queue-snapshot', '--help']):
             seen = self.run_case(lambda box: None, args)
             self.assertNotEqual(seen['code'], None)
             self.assertEqual(seen['calls'], [], args)
+
+    def test_the_commands_of_the_uncertain_state_are_gone_with_the_same_usage_error(self):
+        # spec #66, "Comandos de recuperação": `reconcile`, `resolve-queue` e `recover-notice` saem.
+        for args in (['pane', 'reconcile', 'x', '--resolution', 'retired', '--evidence', 'e'],
+                     ['pane', 'resolve-queue', '--pane', 'w1:p1', '--evidence', 'e'],
+                     ['pane', 'recover-notice', '--pane', 'w1:p1']):
+            seen = self.run_case(lambda box: None, args)
+            self.assertEqual(seen['code'], 2, args)
+            self.assertIn('invalid choice', seen['stderr'])
+            self.assertEqual(seen['calls'], [])
