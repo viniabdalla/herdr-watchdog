@@ -212,8 +212,14 @@ Depois de 30 s o comando sai com codigo 2 e a continuacao roda em segundo plano:
 `python -m watchdog_app.pane_delivery watch <registro>`, o binario reexecuta a si mesmo com o subcomando escondido
 `watchdog __entrega-watch <registro>` (nao listado em `--help`; so o Rust o conhece), em sessao propria e com a saida em
 `<registro>.log`, o mesmo vigia duravel do Python (`watch`). Um registro escrito por um lado e retomado pelo outro
-(`pane resume/watch` do Python le o que o Rust gravou, e `__entrega-watch` termina o que o Python gravou). Os
-subcomandos de recuperacao (`pane resume|reconcile|queue-snapshot|resolve-queue|recover-notice`) continuam no Python (T31).
+(`pane resume/watch` do Python le o que o Rust gravou, e `__entrega-watch` termina o que o Python gravou).
+
+**`watchdog pane <recuperacao>` em Rust (T31).** `watchdog pane resume|watch|reconcile|queue-snapshot|resolve-queue|recover-notice`
+(os mesmos argumentos de `python -m watchdog_app.pane_delivery <comando>`, que continua valendo) destravam uma fila sobre os
+registros gravados por qualquer um dos lados; o Rust e a Entrega (`rust/crates/entrega/src/recovery.rs`), o `ui` so analisa
+a forma canonica dos argumentos. Erro de uso, ajuda, `--opcao=valor` e abreviacoes voltam ao Python. Nos dois lados uma falha
+sai como `Watchdog: <mensagem>` no stderr e codigo 1 (o Python nao mostra mais traceback nesses comandos). `resume` consumido
+nao toca no pane; `reconcile`, `resolve-queue` e `recover-notice` so arquivam, reabrem ou fecham registros e nunca digitam.
 
 **Dubla do Herdr.** `tests/support/herdr_double/`: um `herdr` falso (CLI no PATH e servidor de socket) que registra
 cada chamada em `$HERDR_DOUBLE_DIR/calls.jsonl` e simula lista de panes, tela, compositor vazio ou com rascunho,
