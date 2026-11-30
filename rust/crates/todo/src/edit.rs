@@ -223,7 +223,7 @@ pub fn replace(snapshot: &Snapshot, raw: &[u8], root: &StateRoot) -> Result<Snap
     replace_locked(snapshot, raw, root, &[])
 }
 
-fn preserve(path: &Path, backup: &Path) {
+pub(crate) fn preserve(path: &Path, backup: &Path) {
     // Guarda tambem o inode: um editor ainda pode te-lo aberto para escrita.
     let destination = backup.join(format!("{}.md", disk::uuid4_hex()));
     if fs::rename(path, &destination).is_err() {

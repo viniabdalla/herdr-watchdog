@@ -19,7 +19,51 @@ pub enum Routed {
 }
 
 /// Subcomandos servidos por Rust. Tudo o mais e encaminhado.
-pub const SERVED: [&str; 1] = ["todo"];
+pub const SERVED: [&str; 3] = ["todo", "project-instructions", "project-plan"];
+
+/// Valores de ambiente que o roteamento precisa; quem chama le o ambiente (a Base nao o le por ninguem).
+#[derive(Default, Clone, Debug)]
+pub struct Env {
+    pub columns: Option<String>,
+    pub watchdog_state_dir: Option<OsString>,
+    pub xdg_state_home: Option<OsString>,
+    pub home: Option<OsString>,
+}
+
+fn answered(outcome: Outcome) -> Routed {
+    match outcome {
+        Outcome::Forward => Routed::ForwardToPython,
+        Outcome::Done { code, stdout, stderr } => {
+            let _ = std::io::stdout().write_all(&stdout);
+            let _ = std::io::stdout().flush();
+            let _ = std::io::stderr().write_all(&stderr);
+            Routed::Handled(code)
+        }
+    }
+}
+
+/// Roteamento com o ambiente completo (`project-instructions` grava na pasta de estado em conflito).
+pub fn route_env(args: &[OsString], prog: &str, env: &Env, cwd: &Path) -> Routed {
+    let Some(strings) = args.iter().map(|a| a.to_str().map(str::to_string)).collect::<Option<Vec<String>>>() else {
+        return Routed::ForwardToPython;
+    };
+    match strings.first().map(String::as_str) {
+        Some("project-instructions") => {
+            watchdog_base::disk::set_private_umask();
+            let root = watchdog_base::disk::StateRoot::from_env_values(
+                env.watchdog_state_dir.as_deref(),
+                env.xdg_state_home.as_deref(),
+                env.home.as_deref(),
+            );
+            answered(watchdog_todo::cli::run_instructions(&strings[1..], cwd, &root))
+        }
+        Some("project-plan") => {
+            watchdog_base::disk::set_private_umask();
+            answered(watchdog_todo::cli::run_plan(&strings[1..], cwd))
+        }
+        _ => route(args, prog, env.columns.as_deref(), cwd),
+    }
+}
 
 pub fn route(args: &[OsString], prog: &str, columns_env: Option<&str>, cwd: &Path) -> Routed {
     // Argumento que nao e UTF-8: o Python o le por substituicao; deixe com ele.

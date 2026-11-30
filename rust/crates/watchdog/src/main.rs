@@ -1,5 +1,5 @@
 //! Binario `watchdog`. A gaveta `ui` decide o que e servido por Rust (hoje:
-//! `watchdog todo`, T27); todo o resto, e os caminhos de `todo` que precisam do
+//! `watchdog todo`, T27; `project-instructions` e `project-plan`, T28); todo o resto, e os caminhos de `todo` que precisam do
 //! registro da geracao 1, sao repassados ao Watchdog Python com os mesmos
 //! argumentos, ambiente, stdin/stdout/stderr e codigo de saida (o processo
 //! Python substitui este via exec, entao nada e copiado nem reinterpretado).
@@ -45,9 +45,14 @@ fn main() -> ExitCode {
         .next()
         .and_then(|a| Path::new(&a).file_name().map(|n| n.to_string_lossy().into_owned()))
         .unwrap_or_else(|| "watchdog".into());
-    let columns = env::var("COLUMNS").ok();
+    let environment = watchdog_ui::Env {
+        columns: env::var("COLUMNS").ok(),
+        watchdog_state_dir: env::var_os("WATCHDOG_STATE_DIR"),
+        xdg_state_home: env::var_os("XDG_STATE_HOME"),
+        home: env::var_os("HOME"),
+    };
     let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
-    if let watchdog_ui::Routed::Handled(code) = watchdog_ui::route(&args, &prog, columns.as_deref(), &cwd) {
+    if let watchdog_ui::Routed::Handled(code) = watchdog_ui::route_env(&args, &prog, &environment, &cwd) {
         return ExitCode::from(code as u8);
     }
     let Some(entry) = find_entry() else {

@@ -123,6 +123,66 @@ pub fn read_regular(path: &Path, max: u64) -> io::Result<Vec<u8>> {
     Ok(data)
 }
 
+/// Por que a leitura de arquivo de projeto foi recusada (`read_regular` do Python:
+/// `O_NOFOLLOW`, arquivo regular com um unico link, limite de bytes). Quem le o
+/// arquivo e a Base: nenhuma gaveta repete essa checagem (ticket T28).
+#[derive(Debug)]
+pub enum Refusal {
+    /// O arquivo nao existe (`ENOENT`); o chamador decide se isso e erro.
+    Missing(io::Error),
+    /// Nao abriu sem seguir link (symlink, permissao, componente que nao e pasta).
+    Unsafe,
+    /// Abriu, mas nao e arquivo regular com um unico link.
+    NotRegular,
+    /// Diretorio: o Python abre (`O_RDONLY`) e so falha no `fdopen`, citando o descritor.
+    Directory(i32),
+    TooLarge,
+    Io(io::Error),
+}
+
+impl Refusal {
+    /// Texto do `RuntimeError`/`OSError` do Python para este caminho.
+    pub fn message(&self, path: &Path) -> String {
+        let shown = py_path_str(path);
+        match self {
+            Refusal::Missing(e) | Refusal::Io(e) => os_error_message(e, Some(Path::new(&shown))),
+            Refusal::Unsafe => format!("Unsafe file: {shown}"),
+            Refusal::Directory(fd) => format!("[Errno {}] Is a directory: {fd}", libc::EISDIR),
+            Refusal::NotRegular => format!("Regular file with a single link required: {shown}"),
+            Refusal::TooLarge => "File exceeds byte limit".to_string(),
+        }
+    }
+}
+
+/// Leitura limitada que recusa symlink, FIFO, diretorio e arquivo com mais de um link.
+/// Com `missing_ok`, arquivo ausente vira `Ok(None)`.
+pub fn read_strict(path: &Path, max: u64, missing_ok: bool) -> Result<Option<Vec<u8>>, Refusal> {
+    let mut file = match OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
+        .open(path)
+    {
+        Ok(f) => f,
+        Err(e) if e.raw_os_error() == Some(libc::ENOENT) => {
+            return if missing_ok { Ok(None) } else { Err(Refusal::Missing(e)) };
+        }
+        Err(_) => return Err(Refusal::Unsafe),
+    };
+    let meta = file.metadata().map_err(Refusal::Io)?;
+    if meta.is_dir() {
+        return Err(Refusal::Directory(file.as_raw_fd()));
+    }
+    if !meta.is_file() || std::os::unix::fs::MetadataExt::nlink(&meta) != 1 {
+        return Err(Refusal::NotRegular);
+    }
+    let mut data = Vec::new();
+    (&mut file).take(max + 1).read_to_end(&mut data).map_err(Refusal::Io)?;
+    if data.len() as u64 > max {
+        return Err(Refusal::TooLarge);
+    }
+    Ok(Some(data))
+}
+
 /// `mkdir(parents=True, exist_ok=True, mode=0o700)`: so a pasta final recebe 0700.
 pub fn mkdir_private(dir: &Path) -> io::Result<()> {
     if dir.is_dir() {
@@ -366,6 +426,30 @@ mod tests {
             os_error_message(&missing, Some(&dir.join("nope"))),
             format!("[Errno 2] No such file or directory: '{}'", dir.join("nope").display())
         );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn read_strict_refuses_links_special_files_and_excess() {
+        // Ticket T28: symlink e arquivo nao regular sao recusados pela Base, nao por cada chamador.
+        let dir = scratch("strict");
+        fs::write(dir.join("f"), b"12345").unwrap();
+        assert_eq!(read_strict(&dir.join("f"), 5, false).unwrap().unwrap(), b"12345");
+        assert!(matches!(read_strict(&dir.join("f"), 4, false), Err(Refusal::TooLarge)));
+        assert!(read_strict(&dir.join("none"), 5, true).unwrap().is_none());
+        assert!(matches!(read_strict(&dir.join("none"), 5, false), Err(Refusal::Missing(_))));
+        std::os::unix::fs::symlink(dir.join("f"), dir.join("link")).unwrap();
+        assert!(matches!(read_strict(&dir.join("link"), 5, true), Err(Refusal::Unsafe)));
+        std::os::unix::fs::symlink(dir.join("nada"), dir.join("dangling")).unwrap();
+        assert!(matches!(read_strict(&dir.join("dangling"), 5, true), Err(Refusal::Unsafe)));
+        assert!(matches!(read_strict(&dir, 5, false), Err(Refusal::Directory(_))));
+        fs::hard_link(dir.join("f"), dir.join("twin")).unwrap();
+        assert!(matches!(read_strict(&dir.join("f"), 5, false), Err(Refusal::NotRegular)));
+        fs::remove_file(dir.join("twin")).unwrap();
+        let fifo = CString::new(dir.join("p").as_os_str().as_bytes()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+        assert!(matches!(read_strict(&dir.join("p"), 5, false), Err(Refusal::NotRegular)));
+        assert_eq!(Refusal::Unsafe.message(&dir.join("link")), format!("Unsafe file: {}", dir.join("link").display()));
         fs::remove_dir_all(dir).unwrap();
     }
 
