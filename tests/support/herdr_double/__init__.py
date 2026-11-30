@@ -76,6 +76,10 @@ class HerdrDouble:
     def change_identity_on_send(self, terminal_id):
         self._edit(lambda s: s.update(change_identity_on_send=terminal_id))
 
+    def ignore_session_report(self, value=True):
+        """`pane report-agent-session` succeeds but the pane keeps announcing its old session."""
+        self._edit(lambda s: s.update(ignore_session_report=value))
+
     def delay(self, group_verb, seconds):
         """Answer `<group> <verb>` only after `seconds` (the call is logged first)."""
         self._edit(lambda s: s.setdefault('delay', {}).update({group_verb: seconds}))

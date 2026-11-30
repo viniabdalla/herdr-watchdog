@@ -47,15 +47,23 @@ pub struct Herdr {
     bin: OsString,
     session: Option<String>,
     timeout: Duration,
+    /// Ambiente proprio: todo `HERDR_*` herdado sai e estes valores entram (o servidor que o painel capturou).
+    environment: Option<Vec<(OsString, OsString)>>,
 }
 
 impl Herdr {
     pub fn new(bin: impl Into<OsString>, session: Option<String>) -> Self {
-        Herdr { bin: bin.into(), session, timeout: TIMEOUT }
+        Herdr { bin: bin.into(), session, timeout: TIMEOUT, environment: None }
     }
 
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
+        self
+    }
+
+    /// Usa o servidor indicado, nao o herdado do processo (`_TargetHerdr` do Religar).
+    pub fn with_environment(mut self, environment: Vec<(OsString, OsString)>) -> Self {
+        self.environment = Some(environment);
         self
     }
 
@@ -65,6 +73,14 @@ impl Herdr {
         S: AsRef<OsStr>,
     {
         let mut command = Command::new(&self.bin);
+        if let Some(environment) = &self.environment {
+            for (key, _) in std::env::vars_os() {
+                if key.to_string_lossy().starts_with("HERDR_") {
+                    command.env_remove(key);
+                }
+            }
+            command.envs(environment.iter().map(|(k, v)| (k, v)));
+        }
         if let Some(session) = &self.session {
             command.arg("--session").arg(session);
         }
@@ -118,6 +134,46 @@ impl Herdr {
         }
         let value: Value = serde_json::from_str(&output).map_err(|e| HerdrError::Failed(e.to_string()))?;
         reply(value)
+    }
+}
+
+impl Herdr {
+    /// `checked`: o pane existe e ainda e o mesmo terminal. Devolve o pane vivo.
+    pub fn checked(&self, pane_id: &str, terminal_id: &str) -> Result<Value, HerdrError> {
+        let live = self.pane_get(pane_id)?;
+        if live.get("terminal_id").and_then(Value::as_str) != Some(terminal_id) {
+            return Err(HerdrError::Failed("Pane terminal changed; refusing to rearrange it".into()));
+        }
+        Ok(live)
+    }
+
+    fn pane_get(&self, pane_id: &str) -> Result<Value, HerdrError> {
+        let result = self.call(["pane", "get", pane_id])?;
+        result.get("pane").cloned().ok_or_else(|| HerdrError::Failed("'pane'".into()))
+    }
+
+    /// `panel`: o registro de painel do Watchdog, atualizado quando o Herdr o restaurou depois de um
+    /// reinicio (mesmo pane e aba, ainda dentro da pasta do projeto); qualquer outra coisa foi substituida.
+    pub fn panel(&self, pane: &Value, repo: &Path) -> Result<Value, HerdrError> {
+        let key = |name: &str| HerdrError::Failed(format!("'{name}'"));
+        let pane_id = pane.get("pane_id").and_then(Value::as_str).ok_or_else(|| key("pane_id"))?;
+        let recorded = pane.get("terminal_id").and_then(Value::as_str).ok_or_else(|| key("terminal_id"))?;
+        let live = self.pane_get(pane_id)?;
+        let current = live.get("terminal_id").and_then(Value::as_str).ok_or_else(|| key("terminal_id"))?;
+        if current == recorded {
+            return Ok(pane.clone());
+        }
+        let root = crate::disk::resolve(repo);
+        let inside = ["cwd", "foreground_cwd"].iter().any(|name| {
+            live.get(*name).and_then(Value::as_str).filter(|v| !v.is_empty()).is_some_and(|v| crate::disk::resolve(Path::new(v)).starts_with(&root))
+        });
+        if live.get("tab_id") != pane.get("tab_id") || !inside {
+            return Err(HerdrError::Failed(format!("Panel {pane_id} was replaced by another terminal; reopen Watchdog panels")));
+        }
+        let mut restored = pane.as_object().cloned().unwrap_or_default();
+        restored.insert("terminal_id".into(), Value::String(current.to_string()));
+        restored.insert("restored_from".into(), Value::String(recorded.to_string()));
+        Ok(Value::Object(restored))
     }
 }
 

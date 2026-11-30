@@ -20,7 +20,11 @@ from pathlib import Path
 
 
 def root():
-    return Path(os.environ['HERDR_DOUBLE_DIR'])
+    # The Religar runs Herdr with only the server it captured (HERDR_* of the process are dropped), so the
+    # double also finds its folder from the socket path, which lives inside it.
+    if 'HERDR_DOUBLE_DIR' in os.environ:
+        return Path(os.environ['HERDR_DOUBLE_DIR'])
+    return Path(os.environ['HERDR_SOCKET_PATH']).parent
 
 
 def load():
@@ -161,6 +165,14 @@ def cli(args):
                 p.setdefault('submitted', []).append(p.get('draft', ''))
                 p['draft'] = ''
             save(state)
+            return json.dumps({'result': {}}), 0, ''
+        if (g, v) == ('pane', 'report-agent-session'):
+            # Like Herdr: the pane now announces this native session (unless a test says the report is ignored).
+            if not state.get('ignore_session_report'):
+                p = pane_of(state, rest[0])
+                p['session'] = rest[rest.index('--agent-session-id') + 1]
+                p['session_kind'] = 'id'
+                save(state)
             return json.dumps({'result': {}}), 0, ''
         if state.get('fail', {}).get(g + ' ' + v):
             return '', 1, state['fail'][g + ' ' + v]

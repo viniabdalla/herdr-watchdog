@@ -30,3 +30,23 @@ impl Binding {
         })
     }
 }
+
+impl Binding {
+    /// `Binding(**dict)`: todos os campos precisam existir com o tipo certo (senao `TypeError`/`KeyError`).
+    pub fn from_json(value: &Value) -> Result<Binding, String> {
+        let text = |name: &str| -> Result<String, String> {
+            value.get(name).and_then(Value::as_str).map(String::from).ok_or_else(|| format!("'{name}'"))
+        };
+        Ok(Binding {
+            kind: text("kind")?,
+            session: text("session")?,
+            account: text("account")?,
+            pane: text("pane")?,
+            terminal: text("terminal")?,
+            workspace: text("workspace")?,
+            history: text("history")?,
+            pid: value.get("pid").and_then(Value::as_i64).ok_or_else(|| "'pid'".to_string())?,
+            started: text("started")?,
+        })
+    }
+}

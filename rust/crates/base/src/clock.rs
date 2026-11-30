@@ -57,3 +57,16 @@ mod tests {
         assert!(utc_stamp().ends_with("+00:00"));
     }
 }
+
+/// Hora local ingenua (`datetime` sem fuso) em segundos desde a epoca, como `.timestamp()` do Python.
+pub fn local_epoch(year: i64, month: i64, day: i64, hour: i64, minute: i64, second: i64) -> i64 {
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    tm.tm_year = (year - 1900) as i32;
+    tm.tm_mon = (month - 1) as i32;
+    tm.tm_mday = day as i32;
+    tm.tm_hour = hour as i32;
+    tm.tm_min = minute as i32;
+    tm.tm_sec = second as i32;
+    tm.tm_isdst = -1;
+    unsafe { libc::mktime(&mut tm) as i64 }
+}

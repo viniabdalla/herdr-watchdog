@@ -6,6 +6,9 @@
 //! (`kit`, argumentos em `kit_args`), que cria worktree, branch, aba e pane, entrega o contrato de
 //! `docs/dispatch.md` e guarda o mesmo registro.
 //!
+//! O envio do Religar (T34) mora em `relink`: a Identidade abre o pedido e devolve o texto, o Despacho o
+//! envia pela Entrega.
+//!
 //! Nunca faz: digitar num pane sem passar pela Entrega (o unico texto que o kit entrega direto e o
 //! contrato ao pane que acabou de criar, com a trava do pane presa, como o Python); editar o TODO.md sem
 //! passar pela gaveta TODO (so le a foto); fazer push, deploy ou merge na branch principal; usar o Curador.
@@ -13,3 +16,4 @@ pub mod aviso;
 pub mod kit;
 pub mod kit_args;
 pub mod registry;
+pub mod relink;

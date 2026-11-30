@@ -13,6 +13,7 @@ pub mod artifacts;
 pub mod env;
 pub mod list_status;
 pub mod pane_recovery;
+pub mod religar;
 
 /// O que o binario deve fazer depois do roteamento.
 #[derive(Debug, PartialEq, Eq)]
@@ -24,7 +25,7 @@ pub enum Routed {
 }
 
 /// Subcomandos servidos por Rust. Tudo o mais e encaminhado.
-pub const SERVED: [&str; 9] = ["todo", "project-instructions", "project-plan", "list", "status", "aviso", "pane", "artifacts", "kit"];
+pub const SERVED: [&str; 10] = ["todo", "project-instructions", "project-plan", "list", "status", "aviso", "pane", "artifacts", "kit", "religar"];
 
 /// Subcomando escondido: o vigia em segundo plano da Entrega (o binario se reinvoca com ele).
 pub const HIDDEN: [&str; 1] = [watchdog_entrega::WATCH_COMMAND];
@@ -95,6 +96,10 @@ pub fn route_env(args: &[OsString], prog: &str, env: &Env, cwd: &Path) -> Routed
             }
             // Erro de uso, ajuda ou grafia que so o `argparse` decide: nada foi feito, o Python responde.
             None => Routed::ForwardToPython,
+        },
+        Some("religar") => match religar::run(&strings[1..], &religar::Process::from_env(env, cwd)) {
+            religar::Outcome::Exit(code) => Routed::Handled(code),
+            religar::Outcome::Forward => Routed::ForwardToPython,
         },
         // `pane <recuperacao>` (T31): so a forma canonica; o resto (papeis de painel, erro de uso) e do Python.
         Some("pane") => match pane_recovery::parse(&strings[1..]) {

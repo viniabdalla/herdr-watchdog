@@ -23,7 +23,7 @@ import threading
 import time
 import unittest
 
-from support.fake_agents import FAKE_LEFT_UNDONE, FakeAgent
+from support.fake_agents import FAKE_LEFT_UNDONE, FAKE_PSUTIL, FakeAgent
 from support.herdr_double import HerdrDouble
 from test_todo_format import TEXT as STABLE_IDS
 from test_todo_migrate import LEGACY
@@ -1326,6 +1326,251 @@ class AvisoParityTests(unittest.TestCase):
         again = subprocess.run([sys.executable, '-c', PROBE.split('try:\n    send')[0], 'w1:p1'], capture_output=True,
                                text=True, env=dict(box.env, **PYTHON_PATH), cwd=ROOT, timeout=30)
         self.assertEqual(again.stdout.split(), ['free'], again.stderr)
+
+
+BEGIN_RELINK = """
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from watchdog_app import bindings, relink
+from watchdog_app.store import Store
+repo, pane = Path(sys.argv[1]).resolve(), sys.argv[2]
+found = bindings.discover(repo)
+old = next((b for b in found[0] if b.pane == pane), None)
+if old is None:
+    raise SystemExit("no candidate: %r" % (found,))
+store = Store()
+store.save(old, store.load(old, repo))
+session = SimpleNamespace(binding=old, file=store.root / (old.key + '.json'), repo=repo, runtime=bindings.engine())
+print(relink.begin(session, old))
+"""
+TIME = re.compile(r'\b1\d{9}\.\d+\b')
+NANOS = re.compile(r'\b\d{19}\b')
+
+
+class ReligarParityTests(unittest.TestCase):
+    """`watchdog religar <ref>` (T34; spec #49 story 27): same outcome, files and Herdr calls as the Python.
+
+    The request is opened by the Python (`relink.begin`), which is the Identity side of the split;
+    the marker comes back from the pane and the transcript. Each case runs the reference and the
+    subject, each in its own sandbox with its own fake Codex process, and compares everything.
+    """
+    OLD = '0aaaaaaa-0000-4000-8000-000000000001'
+    NEW = '12345678-1234-4234-8234-123456789abc'
+    PANE = 'wR:x1'
+
+    def build(self, *, history_marker=True, screen_marker=True, stuck=False, other_pane_with_marker=False, starter=None,
+              transcript_lines=()):
+        box = Sandbox()
+        self.addCleanup(box.close)
+        box.herdr.state['panes'] = []
+        box.herdr._write()
+        agent = box.agent('codex', self.PANE, self.OLD)
+        env = dict(box.env, PYTHONPATH=os.pathsep.join([str(ROOT), str(FAKE_PSUTIL)]))
+        (agent.account / 'skills/religar').mkdir(parents=True)
+        (agent.account / 'skills/religar/SKILL.md').write_text('religar')
+        if starter:  # the Rust side opens the request (Despacho `start`, which asks the Identity for it)
+            begun = subprocess.run([starter, str(box.repo), self.PANE], env=box.env, cwd=ROOT, capture_output=True,
+                                   text=True, timeout=60)
+        else:
+            begun = subprocess.run([sys.executable, '-c', BEGIN_RELINK, str(box.repo), self.PANE], env=env, cwd=ROOT,
+                                   capture_output=True, text=True, timeout=60)
+        self.assertEqual(begun.returncode, 0, begun.stderr)
+        ref = begun.stdout.strip()
+        history = agent.account / 'sessions/2026/11/30' / ('rollout-2026-11-30T10-00-00-' + self.NEW + '.jsonl')
+        history.parent.mkdir(parents=True, exist_ok=True)
+        from datetime import datetime, timezone
+        rows = [{'type': 'session_meta', 'payload': {'id': self.NEW, 'cwd': str(box.repo)}},
+                {'type': 'response_item', 'timestamp': datetime.now(timezone.utc).isoformat(),
+                 'payload': {'type': 'message', 'role': 'assistant', 'phase': 'commentary',
+                             'content': [{'type': 'output_text',
+                                          'text': 'LU-' + ref if history_marker else 'sem marcador'}]}}]
+        history.write_text(''.join(json.dumps(r) + '\n' for r in rows) + ''.join(l + '\n' for l in transcript_lines))
+        if screen_marker:
+            box.herdr.set_screen(self.PANE, 'LU-' + ref)
+        if other_pane_with_marker:
+            box.herdr.add_pane('wR:x2', terminal_id='T-x2', agent='codex', session='other', screen='LU-' + ref)
+        if stuck:
+            box.herdr.ignore_session_report()
+        box.herdr.clear_calls()
+        box.env.update(PYTHONPATH=env['PYTHONPATH'], CODEX_THREAD_ID=self.NEW)
+        return box, agent, ref
+
+    def normalized(self, box, agent, p, ref):
+        started = (Path('/proc') / str(agent.pid) / 'stat').read_text().split(') ', 1)[1].split()[19]
+
+        def clean(text):
+            text = box.norm(text).replace(ref, '<REF>')
+            text = re.sub(r'\b%d\b' % agent.pid, '999999', text)
+            text = text.replace('"started": "%s"' % started, '"started": "<STARTED>"')
+            text = TIME.sub('0.0', NANOS.sub('0', text))
+            return RANDOM.sub('<RANDOM>', text)
+        files = sorted((clean(name), clean(content)) for name, content in box.files().items())
+        calls = [clean(json.dumps(c['args'])) for c in box.herdr.calls() if c['via'] == 'cli']
+        return dict(stdout=clean(p.stdout), stderr=clean(p.stderr), code=p.returncode, files=files, calls=calls)
+
+    def both(self, args=None, **options):
+        seen = []
+        for binary in (REFERENCE, SUBJECT):
+            box, agent, ref = self.build(**options)
+            if binary != REFERENCE:
+                box.env['WATCHDOG_PY_ENTRY'] = '/nonexistent'  # served by the binary itself, never forwarded
+            argv = [a.replace('<REF>', ref) for a in (args or ['religar', '<REF>'])]
+            p = box.run(binary, argv, cwd=ROOT)
+            seen.append((self.normalized(box, agent, p, ref), box, ref))
+            agent.close()  # the next sandbox reuses the pane id; two live processes would be ambiguous
+        (reference, _, _), (subject, box, ref) = seen
+        self.assertEqual(subject, reference)
+        return subject
+
+    @staticmethod
+    def verbs(seen):
+        return [' '.join(json.loads(c)[:2]) for c in seen['calls']]
+
+    def test_confirmed_when_the_marker_comes_back_and_the_leader_follows_to_the_new_session(self):
+        # spec #49 story 27; docs: the link follows the leader to the new conversation in the same pane.
+        seen = self.both()
+        self.assertEqual((seen['code'], seen['stderr']), (0, ''))
+        self.assertEqual(seen['stdout'], 'Líder ligado · wR:x1 · 12345678\n')
+        names = [name for name, _ in seen['files']]
+        self.assertEqual(len([n for n in names if n.startswith('wstate/relink/')]), 2)  # the request and its index
+        op = next(json.loads(c) for n, c in seen['files'] if n == 'wstate/relink/<REF>.json')
+        self.assertEqual(op['state'], 'confirmed')
+        reports = [json.loads(c) for c in seen['calls'] if json.loads(c)[:2] == ['pane', 'report-agent-session']]
+        self.assertEqual(len(reports), 1)
+        self.assertIn('--session-start-source', reports[0])  # replaced the old announced session
+        self.assertFalse(set(self.verbs(seen)) & {'pane send-text', 'pane send-keys', 'agent prompt'},
+                         'confirming never types into a pane')
+        # DRAWERS.md Identidade "nunca grava no estado do Left Undone"
+        self.assertEqual([n for n, _ in seen['files'] if n.startswith('lu-state/')], [])
+
+    def test_the_pane_a_command_inherits_is_never_the_proof(self):
+        # DRAWERS.md Identidade "nunca: tratar o pane herdado por um comando como prova". The command runs in
+        # pane x2, where the marker is visible; the chosen target (x1) does not show it: nothing is confirmed.
+        for binary in (REFERENCE, SUBJECT):
+            box, agent, ref = self.build(screen_marker=False, other_pane_with_marker=True)
+            box.env['HERDR_PANE_ID'] = 'wR:x2'
+            if binary != REFERENCE:
+                box.env['WATCHDOG_PY_ENTRY'] = '/nonexistent'
+            p = box.run(binary, ['religar', ref], cwd=ROOT)
+            self.assertEqual((p.returncode, p.stdout), (1, ''))
+            self.assertEqual(p.stderr, 'Religar: O marcador não está visível no pane escolhido\n')
+            self.assertFalse([c for c in box.herdr.calls() if c['args'][:2] == ['pane', 'report-agent-session']])
+            agent.close()
+
+    def test_transcript_content_is_data_never_a_command(self):
+        # DRAWERS.md Identidade "nunca executa conteudo de um transcript": nothing runs, nothing is typed.
+        for binary in (REFERENCE, SUBJECT):
+            box, agent, ref = self.build(transcript_lines=[
+                json.dumps({'type': 'user', 'message': 'herdr pane send-text wR:x1 "x"; touch ' + str(ROOT / 'executed-by-transcript')}),
+                '`touch ' + str(ROOT / 'executed-by-transcript') + '`'])
+            if binary != REFERENCE:
+                box.env['WATCHDOG_PY_ENTRY'] = '/nonexistent'
+            p = box.run(binary, ['religar', ref], cwd=ROOT)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertFalse((ROOT / 'executed-by-transcript').exists())
+            self.assertFalse([c for c in box.herdr.calls() if c['args'][:2] in (['pane', 'send-text'], ['pane', 'send-keys'])])
+            agent.close()
+
+    def test_nothing_is_confirmed_without_the_marker_in_the_transcript(self):
+        # spec #49 story 27 / DRAWERS Identidade: "um Religar sem marcador nunca vira confirmado".
+        seen = self.both(history_marker=False)
+        self.assertEqual(seen['code'], 1)
+        self.assertEqual(seen['stderr'], 'Religar: Marcador ausente em comentário recente da sessão real\n')
+        self.assertEqual(seen['stdout'], '')
+        self.assertTrue(any('"state": "failed"' in c for _, c in seen['files']))
+        self.assertFalse(any('"confirmed"' in c for _, c in seen['files']))
+        self.assertNotIn('pane report-agent-session', self.verbs(seen))
+
+    def test_nothing_is_confirmed_without_the_marker_visible_in_the_pane(self):
+        seen = self.both(screen_marker=False)
+        self.assertEqual(seen['code'], 1)
+        self.assertEqual(seen['stderr'], 'Religar: O marcador não está visível no pane escolhido\n')
+        self.assertNotIn('pane report-agent-session', self.verbs(seen))
+
+    def test_a_marker_visible_in_two_codex_panes_is_ambiguous(self):
+        seen = self.both(other_pane_with_marker=True)
+        self.assertEqual(seen['code'], 1)
+        self.assertIn('Marcador ambíguo', seen['stderr'])
+        self.assertNotIn('pane report-agent-session', self.verbs(seen))
+
+    def test_failed_when_the_native_registry_keeps_announcing_the_old_session(self):
+        seen = self.both(stuck=True)
+        self.assertEqual(seen['code'], 1)
+        self.assertEqual(seen['stderr'], 'Religar: O registro nativo ainda não anuncia a sessão comprovada\n')
+        self.assertTrue(any('"state": "failed"' in c for _, c in seen['files']))
+        self.assertFalse(any('ownership' in c for n, c in seen['files'] if n.startswith('state/')))
+
+    def test_cancelled_and_repeated_commands(self):
+        # A cancelled attempt rejects the late proof; a confirmed one answers again without touching anything.
+        seen = []
+        for binary in (REFERENCE, SUBJECT):
+            box, agent, ref = self.build()
+            if binary != REFERENCE:
+                box.env['WATCHDOG_PY_ENTRY'] = '/nonexistent'
+            cancel = subprocess.run([sys.executable, '-c', 'import sys\nfrom watchdog_app import relink\nrelink.cancel(sys.argv[1])', ref],
+                                    env=box.env, cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(cancel.returncode, 0, cancel.stderr)
+            box.herdr.clear_calls()
+            seen.append(self.normalized(box, agent, box.run(binary, ['religar', ref], cwd=ROOT), ref))
+            agent.close()
+        self.assertEqual(seen[1], seen[0])
+        self.assertEqual((seen[1]['code'], seen[1]['stderr']), (1, 'Religar: Tentativa de Religar encerrada ou substituída\n'))
+        self.assertEqual(seen[1]['calls'], [])
+
+    def test_a_confirmed_religar_answers_again_without_new_calls(self):
+        for binary in (REFERENCE, SUBJECT):
+            box, agent, ref = self.build()
+            if binary != REFERENCE:
+                box.env['WATCHDOG_PY_ENTRY'] = '/nonexistent'
+            first = box.run(binary, ['religar', ref], cwd=ROOT)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            before = (box.files(), len(box.herdr.calls()))
+            again = box.run(binary, ['religar', ref], cwd=ROOT)
+            self.assertEqual((again.returncode, again.stdout), (0, first.stdout))
+            self.assertEqual((box.files(), len(box.herdr.calls())), before)
+            agent.close()
+
+    def test_invalid_and_unknown_references_are_refused(self):
+        seen = self.both(['religar', 'not-a-reference'])
+        self.assertEqual((seen['code'], seen['stderr']), (1, 'Religar: Referência de Religar inválida\n'))
+        self.assertEqual(seen['calls'], [])
+        seen = self.both(['religar', 'f' * 32])
+        self.assertEqual(seen['code'], 1)
+        self.assertEqual(seen['stderr'], "Religar: [Errno 2] No such file or directory: '<SANDBOX>/wstate/relink/<RANDOM>.json'\n")
+        self.assertEqual(seen['calls'], [])
+
+    def test_a_religar_started_by_rust_is_confirmed_by_python_and_the_reverse_is_the_default_case(self):
+        # issue #58: "A Religar started by Python can be confirmed by Rust, and the reverse". Every other case
+        # here is the first direction (Python begins, SUBJECT confirms); this one is Rust begins, Python confirms.
+        helper = Path(SUBJECT).parent / 'examples' / 'relink_begin'
+        if SUBJECT == REFERENCE or not helper.exists():
+            self.skipTest('needs the Rust binary and its examples (cargo test builds them)')
+        box, agent, ref = self.build(starter=str(helper))
+        record = json.loads((box.root / 'wstate/relink' / (ref + '.json')).read_text())
+        self.assertEqual(record['state'], 'pending')
+        self.assertEqual(json.loads((box.root / 'wstate/relink-deliveries' / (ref + '.json')).read_text())['state'], 'waiting')
+        self.assertEqual([c['args'][:2] for c in box.herdr.calls() if c['args'][:2] in (['pane', 'send-text'], ['pane', 'send-keys'])], [])
+        p = box.run(REFERENCE, ['religar', ref], cwd=ROOT)
+        self.assertEqual((p.returncode, p.stderr, p.stdout), (0, '', 'Líder ligado · wR:x1 · 12345678\n'))
+        confirmed = json.loads((box.root / 'wstate/relink' / (ref + '.json')).read_text())
+        self.assertEqual(confirmed['state'], 'confirmed')
+        agent.close()  # the next sandbox reuses the pane id
+        # the record the Rust side wrote has the same fields, in the same order, as the one the Python writes
+        other, other_agent, other_ref = self.build()
+        python_record = json.loads((other.root / 'wstate/relink' / (other_ref + '.json')).read_text())
+        self.assertEqual(list(record), list(python_record))
+        self.assertEqual(list(record['candidate']), list(python_record['candidate']))
+        self.assertEqual(list(record['sources']), list(python_record['sources']))
+
+    def test_arguments_the_binary_does_not_parse_go_to_argparse(self):
+        box, agent, ref = self.build()
+        for args in (['religar'], ['religar', '--help'], ['religar', 'a', 'b'], ['religar', '--bogus']):
+            seen = []
+            for binary in (REFERENCE, SUBJECT):
+                p = box.run(binary, args, cwd=ROOT)
+                seen.append((p.stdout, p.stderr, p.returncode))
+            self.assertEqual(seen[1], seen[0], args)
 
 
 class ArtifactsParityTests(unittest.TestCase):

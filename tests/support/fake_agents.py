@@ -14,6 +14,7 @@ import signal
 import time
 
 FAKE_LEFT_UNDONE = Path(__file__).resolve().parent / 'fake_left_undone'
+FAKE_PSUTIL = Path(__file__).resolve().parent / 'fake_psutil'
 
 
 class FakeAgent:
@@ -42,6 +43,7 @@ class FakeAgent:
         env = {'PATH': '/usr/bin:/bin', 'HERDR_ENV': '1', 'HERDR_PANE_ID': pane, variable: str(self.account)}
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
+            os.chdir(str(repo))  # a real agent runs inside its project
             os.execve(str(exe), [kind, '600'], env)
         for _ in range(200):
             try:
