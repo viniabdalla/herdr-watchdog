@@ -14,16 +14,21 @@
 //!    caminho que o abra. Quem precisa saber se ha execucoes acabadas entrega a
 //!    lista de bloqueios pronta (`BlockedRuns`); o binario, nesse caso, encaminha
 //!    o subcomando ao Python (`cli`);
+//!  - (T28) gravar instrucoes sem a previa exata e `--confirm`, ou autorizar algo ao ler um
+//!    plano (`instructions`, `plans`);
 //!  - conhecer panes, conversas ou agentes.
 pub mod args;
 pub mod cli;
+pub mod difflib;
 pub mod dispatch_preview;
 pub mod edit;
 pub mod error;
 pub mod format;
 pub mod history;
+pub mod instructions;
 pub mod long_run;
 pub mod migrate;
+pub mod plans;
 pub mod snapshot;
 
 pub use error::{Error, Result};

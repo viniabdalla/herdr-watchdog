@@ -80,7 +80,7 @@ pub fn task_match(line: &str) -> Option<(char, &str)> {
 }
 
 /// `^\s*(`{3,}|~{3,})(.*)$` -> (cerca, resto).
-fn fence_match(line: &str) -> Option<(String, &str)> {
+pub(crate) fn fence_match(line: &str) -> Option<(String, &str)> {
     let rest = line.trim_start_matches(is_space);
     let c = rest.chars().next().filter(|c| matches!(c, '`' | '~'))?;
     let n = rest.chars().take_while(|x| *x == c).count();

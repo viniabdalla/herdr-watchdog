@@ -1,0 +1,19 @@
+Watchdog TODO instructions v1
+Use this project's TODO.md as the authoritative list (watchdog_todo: 1).
+At a human request, record/update its task during the conversation, without waiting
+for a commit, within the authorized project. The project leader maintains content.
+Keep a plain title and Resumo understandable to the person. Put technical scope,
+allowed files, dependencies and checks in Execução; put completion criteria in Aceite.
+Retain the canonical UUID in ID across edits, moves, completion and reopening.
+Origem distinguishes pedido-humano, sugestao-agente and legado-nao-confirmado.
+Keep agent suggestions visibly labelled; a suggestion is not a human request.
+Use Em andamento / Próximo / Bloqueado / Feito (or In progress / Next / Blocked / Done).
+An open checkbox belongs in an open state; a checked task belongs in Feito/Done.
+Record a concrete Motivo for blockers. Completion requires evidence against Aceite:
+what changed, verification results and limitations, with source references.
+Omission, dispatch, a worker result, or run approval alone never completes a task.
+Preview task changes and obtain the required human confirmation through Watchdog;
+apply only to the explicitly authorized project/action. Preserve existing rules.
+Read the installed block in the actual agent conversation and acknowledge its
+version and how a request/suggestion/completion will be handled. File installation
+alone does not establish that an agent read or followed these instructions.

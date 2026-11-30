@@ -194,6 +194,13 @@ classificacao de "Bloqueado por") e o disco da Base (`rust/crates/base`: leitura
 troca atomica compativeis com o Python) ja ficam prontos para Despacho e Tasks. O oraculo Python
 `tests/support/todo_reference.py` alimenta `rust/crates/todo/tests/python_parity.rs`.
 
+**`watchdog project-instructions` e `watchdog project-plan` em Rust (T28).** Servidos pela gaveta TODO
+(`rust/crates/todo`: `instructions`, `plans`, `difflib`), com a mesma foto/hash do TODO e a leitura limitada
+na Base (`disk::read_strict`: recusa symlink, FIFO, diretorio e arquivo com mais de um link). Os modelos de
+`docs/templates/` entram embutidos na compilacao (`include_str!`), entao mudar um modelo pede recompilar.
+So a forma comum de argumentos (`--opcao valor`, sem abreviacao nem `=`) e servida; ajuda, erro de uso, JSON
+que o Rust nao le igual ao Python e valores de tipo inesperado no plano ou na previa voltam ao Python.
+
 **Dubla do Herdr.** `tests/support/herdr_double/`: um `herdr` falso (CLI no PATH e servidor de socket) que registra
 cada chamada em `$HERDR_DOUBLE_DIR/calls.jsonl` e simula lista de panes, tela, compositor vazio ou com rascunho,
 consumo apos Enter e troca de identidade do pane. Em Python: `from support.herdr_double import HerdrDouble`.
