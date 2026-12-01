@@ -28,6 +28,10 @@ _Avoid_: cliente, CLI
 
 ## Trabalho
 
+**Triagem**:
+A caixa de entrada dos pedidos e defeitos que aguardam classificação do Vini antes de virarem tarefas do projeto.
+_Avoid_: backlog, Próximo, tarefa pronta
+
 **Seleção**:
 As tarefas marcadas agora no Tasks, ainda sem nenhum efeito.
 

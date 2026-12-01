@@ -430,6 +430,20 @@ class TodoParityTests(unittest.TestCase):
     def both(self, *args, **kwargs):
         return ParityTests.both(self, *args, **kwargs)
 
+    def test_triage_validate_status_and_invalid_files(self):
+        # #77 L33-36: both readers agree, including the new status command.
+        from test_triage import TEXT, KEY, OTHER
+        for action in ('validate', 'status'):
+            seen = self.both(['todo', action, '--repo', '{repo}'], todo=TEXT)
+            self.assertEqual(seen['code'], 0)
+            result = json.loads(seen['stdout'])
+            self.assertEqual((result['tasks'], result['open'], result['done'], result['triage']), (1, 1, 0, 1))
+        for text in (TEXT.replace('- [ ] Resolver', '- [x] Resolver'),
+                     TEXT.replace('  Origem: pedido-humano\n', '', 1), TEXT.replace(OTHER, KEY)):
+            seen = self.both(['todo', 'validate', '--repo', '{repo}'], todo=text)
+            self.assertEqual(seen['code'], 1)
+            self.assertRegex(seen['stderr'], r'linha \d+')
+
     def test_validate_old_positional_format(self):
         seen = self.both(['todo', 'validate', '--repo', '{repo}'], todo=LEGACY)
         self.assertEqual(json.loads(seen['stdout'])['format_version'], 0)

@@ -15,6 +15,7 @@ pub fn alias(plain_heading: &str) -> Option<&'static str> {
         "next" | "proximo" => "Next",
         "blocked" | "bloqueado" => "Blocked",
         "done" | "feito" => "Done",
+        "triagem" | "triage" => "Triage",
         _ => return None,
     })
 }
@@ -59,6 +60,7 @@ pub struct Snapshot {
     pub raw: Vec<u8>,
     pub digest: String,
     pub tasks: Vec<Task>,
+    pub triage: Vec<Task>,
     pub format_version: u8,
     pub migrations: Vec<MigrationRecord>,
 }
@@ -236,7 +238,8 @@ impl Snapshot {
         if tasks.iter().any(|t| retired.contains(&&t.id)) {
             return format::error(1, "ID aposentado reutilizado; revisar mudança de identidade explícita");
         }
-        Ok(Snapshot { repo, raw: raw.to_vec(), digest: sha256_hex(raw), tasks, format_version: version, migrations })
+        let (triage, tasks) = tasks.into_iter().partition(|task| task.section == "Triage");
+        Ok(Snapshot { repo, raw: raw.to_vec(), digest: sha256_hex(raw), tasks, triage, format_version: version, migrations })
     }
 
     pub fn selected(&self, ids: &[String]) -> Result<Vec<&Task>> {

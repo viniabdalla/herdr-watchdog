@@ -11,7 +11,7 @@ from . import todo_migrate
 
 def describe(snapshot):
     return {'repo': str(snapshot.repo), 'format_version': snapshot.format_version,
-            'digest': snapshot.digest, 'tasks': len(snapshot.tasks),
+            'digest': snapshot.digest, 'tasks': len(snapshot.tasks), 'triage': len(snapshot.triage),
             'open': sum(not t.done for t in snapshot.tasks),
             'done': sum(t.done for t in snapshot.tasks),
             'historical': sum(t.historical for t in snapshot.tasks)}
@@ -19,7 +19,7 @@ def describe(snapshot):
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('validate', 'preview', 'render', 'apply'))
+    parser.add_argument('action', choices=('validate', 'status', 'preview', 'render', 'apply'))
     parser.add_argument('--repo', type=Path, default=Path.cwd())
     parser.add_argument('--state-dir', type=Path, help='Run ledger directory, as in watchdog mission')
     parser.add_argument('--proposal', type=Path, help='JSON preview saved for review')
@@ -30,7 +30,7 @@ def main(argv):
     try:
         snapshot = Snapshot.read(args.repo)
         store = RunStore(args.state_dir)
-        if args.action == 'validate':
+        if args.action in ('validate', 'status'):
             result = describe(snapshot)
         elif args.action == 'preview':
             result = todo_migrate.preview(snapshot, store=store, task_id=args.task, new_id=args.new_id)

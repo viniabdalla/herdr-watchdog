@@ -14,8 +14,19 @@ Ele nasce no planejamento, mesmo sem o Watchdog ligado:
 - **`/to-tickets` publicou os tickets:** crie o `TODO.md` se faltar (modelo `docs/templates/todo.md`
   em `/home/tropico/Projects/herdr-watchdog`) e acrescente em `## Próximo` **um item por ticket**, na ordem das dependências.
   O gatilho está em `docs/agents/issue-tracker.md`, que as skills leem na hora de publicar.
-- **Issue de defeito aberta:** um item `[Bug #n]` por issue. Nunca junte vários bugs num item.
+- **Issue de defeito aberta:** an open defect issue (`[Bug #n]`) goes into `## Triagem`, not into `## Próximo`; one item per issue.
 - Fora desses momentos, só mexa no TODO para refletir uma mudança real de estado.
+
+## Triagem
+
+Pedido claro do Vini que não será concluído nesta mesma resposta vai para `## Triagem` na hora.
+Append undecided requests to this section immediately, before `## Em andamento`.
+Use the normal `watchdog_todo: 1` fields and `[ ]`; `Aceite` may be "a definir na triagem".
+The section is optional and may be empty; `Triage` is its English alias.
+These items await Vini's classification: they are excluded from task/progress counts,
+selection, dispatch and the group. Tasks shows them in a collapsed group at the top,
+with their origin; open it to read their summaries. Executors report findings to the leader,
+who records them; executors preserve TODO.md.
 
 ## Como escrever cada tipo
 

@@ -35,6 +35,7 @@ pub fn describe(snapshot: &Snapshot) -> Value {
         "format_version": snapshot.format_version,
         "digest": snapshot.digest,
         "tasks": snapshot.tasks.len(),
+        "triage": snapshot.triage.len(),
         "open": open,
         "done": done,
         "historical": snapshot.tasks.iter().filter(|t| t.historical).count(),
@@ -60,7 +61,7 @@ fn serve(parsed: &Parsed, cwd: &Path) -> Result<Answer> {
         None => cwd.to_path_buf(),
     };
     let snapshot = Snapshot::read(&repo)?;
-    if parsed.action == "validate" {
+    if matches!(parsed.action.as_str(), "validate" | "status") {
         let text = pyjson::dumps(&describe(&snapshot), pyjson::PRETTY_UTF8);
         return Ok(done(0, format!("{text}\n"), ""));
     }
