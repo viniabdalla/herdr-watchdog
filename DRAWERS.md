@@ -213,6 +213,7 @@ As fichas seguem por andar, de baixo para cima. Os campos `Arquivos`, `Segredo`,
 - Muda:
   - Porta para Rust em `rust/crates/ui` e o binário `rust/crates/watchdog` (T36 a T41).
   - As regras que hoje moram no Tasks descem para as gavetas donas; a tela só pergunta.
+  - O roteamento da linha de comando é por gaveta (T49, #74): cada gaveta declara as palavras que serve e responde "atendi" ou "não atendo"; o binário monta a tabela e é o único que conhece o Python. Os adaptadores de `list`/`status`, `pane`, `religar` e `artifacts` moram na Identidade, na Entrega, no Despacho e no Curador.
 - Camada: L4
 - Responsabilidade: mostrar e repassar toques para as gavetas de baixo.
 - Conhecimento que esconde: os quatro presets de layout e a reutilização de terminais; o desenho de Tasks (lista e seleção, prévia de envio, ações), Progress e Artifacts; as teclas; o seletor com Esc; qual subcomando vai para o Rust e qual é encaminhado ao Python.

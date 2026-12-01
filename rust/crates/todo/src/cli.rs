@@ -3,7 +3,7 @@
 //! Servido aqui: `validate` e `render`, e tambem toda a leitura de argumentos
 //! (ajuda, erros de uso, codigo 2).
 //!
-//! Encaminhado ao Python (`Outcome::Forward`), porque so o registro de
+//! Devolvido como "nao e meu" (`Answer::NotMine`), porque so o registro de
 //! execucoes da geracao 1 sabe responder, e esta gaveta nunca o abre:
 //!  - `preview`: a lista `blocked_runs` da proposta vem desse registro;
 //!  - `apply`: recusa a migracao enquanto houver execucoes inacabadas;
@@ -16,21 +16,14 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use watchdog_base::disk::{self, py_path_str, StateRoot};
 use watchdog_base::pyjson;
+use watchdog_base::route::Answer;
 use watchdog_base::pytext::decode_utf8;
 
-#[derive(Debug, PartialEq, Eq)]
-pub enum Outcome {
-    /// Resposta pronta: o chamador escreve e sai com o codigo.
-    Done { code: i32, stdout: Vec<u8>, stderr: Vec<u8> },
-    /// Este caminho precisa do Python: repassar a invocacao inteira.
-    Forward,
+fn done(code: i32, stdout: impl Into<Vec<u8>>, stderr: impl Into<Vec<u8>>) -> Answer {
+    Answer::done(code, stdout, stderr)
 }
 
-fn done(code: i32, stdout: impl Into<Vec<u8>>, stderr: impl Into<Vec<u8>>) -> Outcome {
-    Outcome::Done { code, stdout: stdout.into(), stderr: stderr.into() }
-}
-
-fn failure(error: Error) -> Outcome {
+fn failure(error: Error) -> Answer {
     done(1, "", format!("Watchdog: {error}\n"))
 }
 
@@ -49,19 +42,19 @@ pub fn describe(snapshot: &Snapshot) -> Value {
 }
 
 /// `args` sao os argumentos depois de `todo`; `cwd` e o diretorio atual.
-pub fn run(args: &[String], prog: &str, columns_env: Option<&str>, cwd: &Path) -> Outcome {
+pub fn run(args: &[String], prog: &str, columns_env: Option<&str>, cwd: &Path) -> Answer {
     let parsed = match parse(args, prog, columns_env) {
         ParseOutcome::Help(text) => return done(0, text, ""),
         ParseOutcome::Error(text) => return done(2, "", text),
         ParseOutcome::Parsed(p) => p,
     };
     match parsed.action.as_str() {
-        "preview" | "apply" => Outcome::Forward,
+        "preview" | "apply" => Answer::NotMine,
         _ => serve(&parsed, cwd).unwrap_or_else(failure),
     }
 }
 
-fn serve(parsed: &Parsed, cwd: &Path) -> Result<Outcome> {
+fn serve(parsed: &Parsed, cwd: &Path) -> Result<Answer> {
     let repo = match &parsed.repo {
         Some(r) => PathBuf::from(r),
         None => cwd.to_path_buf(),
@@ -80,7 +73,7 @@ fn serve(parsed: &Parsed, cwd: &Path) -> Result<Outcome> {
     let bytes = disk::read_regular(&full, disk::MAX_READ).map_err(|e| Error::os(&e, Some(Path::new(&shown))))?;
     let text = decode_utf8(&bytes).map_err(Error)?;
     let Ok(proposal) = serde_json::from_str::<Value>(text) else {
-        return Ok(Outcome::Forward);
+        return Ok(Answer::NotMine);
     };
     let raw = migrate::render(&snapshot, &proposal)?;
     Ok(done(0, raw, ""))
@@ -126,11 +119,11 @@ fn print_json(value: &Value) -> Vec<u8> {
 }
 
 /// `watchdog project-instructions ...` (T28). `args` vem depois do subcomando.
-pub fn run_instructions(args: &[String], cwd: &Path, root: &StateRoot) -> Outcome {
+pub fn run_instructions(args: &[String], cwd: &Path, root: &StateRoot) -> Answer {
     let Some(opts) = simple(args, &["--repo", "--preview-file"], &["--confirm", "--human"], &["preview", "check", "apply"]) else {
-        return Outcome::Forward;
+        return Answer::NotMine;
     };
-    let (Some(action), Some(repo)) = (opts.action.clone(), opts.values.get("--repo")) else { return Outcome::Forward };
+    let (Some(action), Some(repo)) = (opts.action.clone(), opts.values.get("--repo")) else { return Answer::NotMine };
     let human = opts.flags.contains("--human");
     let mut stderr = String::new();
     let result: Result<Value> = (|| {
@@ -143,7 +136,7 @@ pub fn run_instructions(args: &[String], cwd: &Path, root: &StateRoot) -> Outcom
             let raw = disk::read_strict(&full, instructions::PREVIEW_LIMIT, false)
                 .map_err(|r| Error(r.message(&given)))?
                 .unwrap_or_default();
-            let Ok(plan) = serde_json::from_slice::<Value>(&raw) else { return Err(Error::new("\0forward")) };
+            let Ok(plan) = serde_json::from_slice::<Value>(&raw) else { return Err(Error::new("\0declined")) };
             let Some(files) = plan.get("files").and_then(Value::as_array) else {
                 return Err(Error::new("Invalid instruction preview"));
             };
@@ -152,7 +145,7 @@ pub fn run_instructions(args: &[String], cwd: &Path, root: &StateRoot) -> Outcom
                 match map.get("diff") {
                     None => {}
                     Some(Value::String(diff)) => stderr.push_str(diff),
-                    Some(_) => return Err(Error::new("\0forward")),
+                    Some(_) => return Err(Error::new("\0declined")),
                 }
             }
             instructions::apply(Path::new(repo), &plan, opts.flags.contains("--confirm"), root, cwd)
@@ -162,7 +155,7 @@ pub fn run_instructions(args: &[String], cwd: &Path, root: &StateRoot) -> Outcom
         }
     })();
     match result {
-        Err(e) if e.0 == "\0forward" => Outcome::Forward,
+        Err(e) if e.0 == "\0declined" => Answer::NotMine,
         Err(e) => done(1, "", format!("{stderr}Watchdog: {e}\n")),
         Ok(value) => {
             let stdout = if human { instructions::render_human(&value).into_bytes() } else { print_json(&value) };
@@ -172,16 +165,16 @@ pub fn run_instructions(args: &[String], cwd: &Path, root: &StateRoot) -> Outcom
 }
 
 /// `watchdog project-plan ...` (T28). `args` vem depois do subcomando.
-pub fn run_plan(args: &[String], cwd: &Path) -> Outcome {
+pub fn run_plan(args: &[String], cwd: &Path) -> Answer {
     let Some(opts) = simple(args, &["--repo", "--source", "--format", "--expected-digest"], &["--human"], &[]) else {
-        return Outcome::Forward;
+        return Answer::NotMine;
     };
     let (Some(repo), Some(source), Some(format)) = (opts.values.get("--repo"), opts.values.get("--source"), opts.values.get("--format"))
     else {
-        return Outcome::Forward;
+        return Answer::NotMine;
     };
     let result = match plans::preview(Path::new(repo), source, format, cwd) {
-        Err(plans::Failure::Forward) => return Outcome::Forward,
+        Err(plans::Failure::Declined) => return Answer::NotMine,
         Err(plans::Failure::Error(e)) => Err(e),
         Ok(value) => match opts.values.get("--expected-digest") {
             Some(expected) if value["source_digest"].as_str() != Some(expected.as_str()) => Err(Error::new("Stale plan source")),

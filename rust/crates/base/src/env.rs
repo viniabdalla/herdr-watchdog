@@ -1,7 +1,9 @@
-//! O ambiente do processo, interpretado uma vez (e substituivel nos testes).
+//! O ambiente do processo, interpretado uma vez na entrada (e substituivel nos testes).
+//! A Base so guarda os valores; quem le o ambiente do processo e o binario (`Env::new`).
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+#[derive(Debug, Clone)]
 pub struct Env {
     vars: HashMap<String, String>,
     pub cwd: PathBuf,
@@ -11,15 +13,6 @@ pub struct Env {
 impl Env {
     pub fn new(vars: HashMap<String, String>, cwd: PathBuf, tty: bool) -> Self {
         Env { vars, cwd, tty }
-    }
-
-    pub fn from_process() -> Self {
-        use std::io::IsTerminal;
-        Env {
-            vars: std::env::vars().collect(),
-            cwd: std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/")),
-            tty: std::io::stdin().is_terminal() && std::io::stdout().is_terminal(),
-        }
     }
 
     /// Valor nao vazio (`os.environ.get(x) or ...`).

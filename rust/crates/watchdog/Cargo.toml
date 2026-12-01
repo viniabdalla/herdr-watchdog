@@ -9,6 +9,12 @@ name = "watchdog"
 path = "src/main.rs"
 
 [dependencies]
+watchdog-base = { path = "../base" }
+watchdog-todo = { path = "../todo" }
+watchdog-identidade = { path = "../identidade" }
+watchdog-entrega = { path = "../entrega" }
+watchdog-despacho = { path = "../despacho" }
+watchdog-curador = { path = "../curador" }
 watchdog-ui = { path = "../ui" }
 
 [dev-dependencies]

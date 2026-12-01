@@ -110,7 +110,7 @@ fn call_paths(name: &str, args: &Value) -> Result<Vec<(Value, String)>, Identity
                 None => Ok(vec![]),
                 Some(literal) => match serde_json::from_str::<Value>(literal) {
                     Ok(Value::String(patch)) => Ok(patch_paths(&patch).into_iter().map(|(p, o)| (Value::String(p), o)).collect()),
-                    _ => Err(IdentityError::Unsupported("patch literal only Python parses")),
+                    _ => Err(IdentityError::Unsupported("patch literal the Rust reader does not interpret")),
                 },
             };
         }
@@ -121,7 +121,7 @@ fn call_paths(name: &str, args: &Value) -> Result<Vec<(Value, String)>, Identity
             parsed = match serde_json::from_str::<Value>(text) {
                 Ok(value) => value,
                 Err(_) if matches!(name, "Write" | "Edit" | "MultiEdit") => {
-                    return Err(IdentityError::Unsupported("tool arguments only Python parses"))
+                    return Err(IdentityError::Unsupported("tool arguments the Rust reader does not interpret"))
                 }
                 Err(_) => return Ok(vec![]),
             };

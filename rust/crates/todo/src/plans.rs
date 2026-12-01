@@ -22,7 +22,7 @@ pub const FORMAT: &str = "watchdog-plan-v1";
 pub enum Failure {
     Error(Error),
     /// Caso em que a mensagem depende do Python (JSON invalido, tipos estranhos): encaminhar.
-    Forward,
+    Declined,
 }
 
 impl From<Error> for Failure {
@@ -132,7 +132,7 @@ pub fn preview(repo: &Path, source: &str, format: &str, cwd: &Path) -> Res<Value
     }
     let path = scoped_path(&repo, source)?;
     let raw = read_file(&path, LIMIT, false)?.unwrap_or_default();
-    let Ok(plan) = serde_json::from_slice::<Value>(&raw) else { return Err(Failure::Forward) };
+    let Ok(plan) = serde_json::from_slice::<Value>(&raw) else { return Err(Failure::Declined) };
     if has_duplicate_field(&raw) {
         return fail("Duplicate JSON field");
     }
@@ -173,7 +173,7 @@ pub fn preview(repo: &Path, source: &str, format: &str, cwd: &Path) -> Res<Value
             return fail("Unknown or duplicate dependency");
         };
         if list.iter().any(|d| d.is_array() || d.is_object()) {
-            return Err(Failure::Forward);
+            return Err(Failure::Declined);
         }
         let names: Vec<&str> = list.iter().filter_map(Value::as_str).collect();
         let unique: HashSet<&str> = names.iter().copied().collect();

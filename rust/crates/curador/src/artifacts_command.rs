@@ -1,12 +1,13 @@
 //! `watchdog artifacts --repo R (--pane ID | --binding-file F)` (porta de `artifacts.main`).
 //!
-//! A UI so roteia: a Identidade diz quem esta no pane agora (spec #66; ticket #71) e o Curador lista os
+//! O Curador responde: a Identidade diz quem esta no pane agora (spec #66; ticket #71) e o Curador lista os
 //! arquivos dessa conversa. Nenhuma sessao guardada e condicao da leitura: o arquivo de vinculo so diz
 //! qual e o pane. O que o Python resolveria gravando (seguir um lider trocado) ou que so ele interpreta
-//! volta como `Forward`, sem ter escrito nada; as duas recusas de uma frase (pane sumiu, pane sem agente)
+//! volta como `NotMine`, sem ter escrito nada; as duas recusas de uma frase (pane sumiu, pane sem agente)
 //! sao respondidas aqui, com as mesmas chamadas ao Herdr que o Python faz.
-use crate::env::Env;
-use crate::list_status::{lu_roots, lu_state, Outcome};
+use watchdog_base::env::Env;
+use watchdog_base::route::Answer;
+use watchdog_identidade::roots::{lu_roots, lu_state};
 use serde_json::Value;
 use std::io::Write;
 use std::path::PathBuf;
@@ -54,23 +55,23 @@ fn parse(argv: &[String]) -> Option<(String, Target)> {
 }
 
 /// Uma recusa de uma frase, igual a `Watchdog: <frase>` do Python; qualquer outro erro vai ao Python.
-fn refused(error: LeaderError, err: &mut dyn Write) -> Outcome {
+fn refused(error: LeaderError, err: &mut dyn Write) -> Answer {
     match error {
         LeaderError::Gone(sentence) => {
             let _ = writeln!(err, "Watchdog: {sentence}");
-            Outcome::Exit(1)
+            Answer::Exit(1)
         }
-        LeaderError::Other(_) => Outcome::Forward,
+        LeaderError::Other(_) => Answer::NotMine,
     }
 }
 
-pub fn run(argv: &[String], env: &Env, out: &mut dyn Write, err: &mut dyn Write) -> Outcome {
+pub fn run(argv: &[String], env: &Env, out: &mut dyn Write, err: &mut dyn Write) -> Answer {
     if !cfg!(target_os = "linux") {
-        return Outcome::Forward;
+        return Answer::NotMine;
     }
-    let Some((repo, target)) = parse(argv) else { return Outcome::Forward };
+    let Some((repo, target)) = parse(argv) else { return Answer::NotMine };
     let home = env.home();
-    let Some(_) = engine::locate(&lu_roots(env, &home)) else { return Outcome::Forward };
+    let Some(_) = engine::locate(&lu_roots(env, &home)) else { return Answer::NotMine };
     let context = Context { home: home.clone(), left_undone_state: lu_state(env, &home) };
     let herdr = Herdr::new(env.get("HERDR_BIN_PATH").unwrap_or("herdr"), None);
     let motor = engine::Engine::new(&herdr, &context);
@@ -87,22 +88,22 @@ pub fn run(argv: &[String], env: &Env, out: &mut dyn Write, err: &mut dyn Write)
                 Ok(agent) => agent,
                 Err(error) => return refused(error, err),
             };
-            let Ok(binding) = synthesized(&herdr, &pane, &agent) else { return Outcome::Forward };
+            let Ok(binding) = synthesized(&herdr, &pane, &agent) else { return Answer::NotMine };
             known(&binding).unwrap_or(binding)
         }
         Target::File(file) => {
             // `Session.for_panel(link=True)`: o arquivo so diz qual e o pane; a conversa e a de agora.
-            let Ok(raw) = std::fs::read(&file) else { return Outcome::Forward };
-            let Ok(data) = serde_json::from_slice::<Value>(&raw) else { return Outcome::Forward };
+            let Ok(raw) = std::fs::read(&file) else { return Answer::NotMine };
+            let Ok(data) = serde_json::from_slice::<Value>(&raw) else { return Answer::NotMine };
             let same_repo = data.get("repo").and_then(Value::as_str).map(|r| pathx::resolve(&PathBuf::from(r))) == Some(repo.clone());
             if !same_repo || data.get("ownership").and_then(Value::as_str) == Some("released") {
-                return Outcome::Forward;
+                return Answer::NotMine;
             }
             let Some(stored) = data.get("binding").and_then(|b| watchdog_identidade::panel::parse_binding(b).ok()) else {
-                return Outcome::Forward;
+                return Answer::NotMine;
             };
             if &stored.to_json() != data.get("binding").unwrap_or(&Value::Null) {
-                return Outcome::Forward;
+                return Answer::NotMine;
             }
             let agent = match agent_in(&herdr, &stored.pane) {
                 Ok(agent) => agent,
@@ -126,7 +127,7 @@ pub fn run(argv: &[String], env: &Env, out: &mut dyn Write, err: &mut dyn Write)
         *current.borrow_mut() = binding.clone();
         Ok(binding)
     };
-    let Ok(result) = watchdog_curador::artifacts::discover(&repo, &mut || verify()) else { return Outcome::Forward };
+    let Ok(result) = crate::artifacts::discover(&repo, &mut || verify()) else { return Answer::NotMine };
     let _ = writeln!(out, "{}", dumps(&result, STATE));
-    Outcome::Exit(0)
+    Answer::Exit(0)
 }

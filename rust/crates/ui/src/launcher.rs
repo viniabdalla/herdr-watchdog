@@ -8,9 +8,10 @@
 //!
 //! Nunca faz: mudar o layout antes do Enter final do seletor (Esc nao gera nenhuma chamada de mutacao);
 //! recriar um terminal que ja existe; reutilizar um terminal trocado.
-use crate::env::Env;
+use watchdog_base::env::Env;
+use watchdog_base::route::Answer;
 use crate::layouts::{self, field, Panes};
-use crate::list_status::{lu_roots, lu_state, Outcome};
+use watchdog_identidade::roots::{lu_roots, lu_state};
 use crate::picker;
 use serde_json::{json, Value};
 use std::io::Write;
@@ -272,11 +273,11 @@ fn ensure_panels(herdr: &Herdr, state: &mut Value, save: &dyn Fn(&Value) -> Resu
 }
 
 /// O motor portatil nao e daqui (so existe no Python): o sinal para encaminhar sem ter escrito nada.
-const FORWARD: &str = "\0forward";
+const DECLINED: &str = "\0declined";
 
 fn identity(error: IdentityError) -> String {
     match error {
-        IdentityError::Unsupported(_) => FORWARD.to_string(),
+        IdentityError::Unsupported(_) => DECLINED.to_string(),
         other => other.to_string(),
     }
 }
@@ -359,47 +360,47 @@ fn pane_leader(herdr: &Herdr, candidates: &[Binding], args: &Args, pane: Option<
     }
 }
 
-pub fn run(argv: &[String], env: &Env, settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> Outcome {
+pub fn run(argv: &[String], env: &Env, settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> Answer {
     if !cfg!(target_os = "linux") || env.raw("HERDR_ENV") != Some("1") {
-        return Outcome::Forward;
+        return Answer::NotMine;
     }
-    let Some(args) = parse(argv) else { return Outcome::Forward };
+    let Some(args) = parse(argv) else { return Answer::NotMine };
     disk::set_private_umask();
     if args.list {
         print_presets(out);
-        return Outcome::Exit(0);
+        return Answer::Exit(0);
     }
     let requested = args.layout.clone().or_else(|| env.raw("WATCHDOG_LAYOUT").filter(|v| !v.is_empty()).map(String::from)).or(args.preset.clone());
     let preset = match requested.as_deref() {
         None | Some("") => None,
         Some(value) => match preset_number(value) {
             Some(n) => Some(n),
-            None => return Outcome::Forward,
+            None => return Answer::NotMine,
         },
     };
     let focused_cwd = match context_value(env, "focused_pane_cwd") {
         None | Some(Value::Null) => None,
         Some(Value::String(s)) if !s.is_empty() => Some(s),
         Some(Value::String(_)) => None,
-        Some(_) => return Outcome::Forward,
+        Some(_) => return Answer::NotMine,
     };
     let home = env.home();
     let repo_arg = args.repo.clone().or_else(|| env.get("WATCHDOG_REPO").map(String::from)).or(focused_cwd).map(PathBuf::from).unwrap_or_else(|| env.cwd.clone());
     let repo = pathx::resolve(&pathx::expanduser(&repo_arg, &home));
     let pane = args.pane.clone().or_else(|| env.raw("WATCHDOG_PANE").map(String::from));
     let session = args.session.clone().or_else(|| env.raw("WATCHDOG_SESSION").map(String::from));
-    let Some(_) = engine::locate(&lu_roots(env, &home)) else { return Outcome::Forward };
+    let Some(_) = engine::locate(&lu_roots(env, &home)) else { return Answer::NotMine };
     let context = Context { home: home.clone(), left_undone_state: lu_state(env, &home) };
     let herdr = Herdr::new(env.get("HERDR_BIN_PATH").unwrap_or("herdr"), None);
     let motor = engine::Engine::new(&herdr, &context);
-    let fail = |err: &mut dyn Write, message: String| -> Outcome {
+    let fail = |err: &mut dyn Write, message: String| -> Answer {
         let _ = writeln!(err, "Watchdog: {message}");
-        Outcome::Exit(1)
+        Answer::Exit(1)
     };
     if !repo.is_dir() {
         return fail(err, format!("Project folder does not exist: {}", repo.display()));
     }
-    let result = (|| -> Result<Outcome, String> {
+    let result = (|| -> Result<Answer, String> {
         let (candidates, _errors) = discover(&motor, &repo).map_err(identity)?;
         let leader = pane_leader(&herdr, &candidates, &args, pane.as_deref(), session.as_deref(), env)?;
         let selected = match leader {
@@ -416,39 +417,39 @@ pub fn run(argv: &[String], env: &Env, settings: &Settings, out: &mut dyn Write,
                 let answer = open_selector(&herdr, &repo, target, pane.as_deref(), session.as_deref(), preset)?;
                 let _ = choices;
                 writeln!(out, "{}", dumps(&answer, COMPACT)).ok();
-                return Ok(Outcome::Exit(0));
+                return Ok(Answer::Exit(0));
             }
             Selection::ChoiceRequired(choices) => match picker::choose_conversation(&choices) {
                 Some(binding) => binding,
-                None => return Ok(Outcome::Exit(0)),
+                None => return Ok(Answer::Exit(0)),
             },
         };
         // O painel do Left Undone ao lado desta conversa: a prova de que esta vivo e codigo dele.
         let key = binding.key();
         if context.left_undone_state.join(format!("{key}.binding.json")).exists() && context.left_undone_state.join(format!("{key}.pane.json")).exists() {
-            return Ok(Outcome::Forward);
+            return Ok(Answer::NotMine);
         }
         let preset = match preset {
             Some(n) => n,
             None if !env.tty => {
                 let answer = open_selector(&herdr, &repo, Some(binding.pane.clone()), Some(&binding.pane), Some(&binding.session), None)?;
                 writeln!(out, "{}", dumps(&answer, COMPACT)).ok();
-                return Ok(Outcome::Exit(0));
+                return Ok(Answer::Exit(0));
             }
             None => match picker::choose_layout(Store::new(settings.state.clone()).preference()) {
                 Some(n) => n,
-                None => return Ok(Outcome::Exit(0)),
+                None => return Ok(Answer::Exit(0)),
             },
         };
         apply(&herdr, &binding, &repo, preset, env, settings)?;
         let name = repo.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         writeln!(out, "Watchdog / {name} / {} {} / layout {preset}: {}", binding.kind, binding.pane, layouts::preset(preset).map(|p| p.0).unwrap_or("")).ok();
         writeln!(out, "Layout is ready. Tasks and Progress are interactive; Artifacts retains its preview data source.").ok();
-        Ok(Outcome::Exit(0))
+        Ok(Answer::Exit(0))
     })();
     match result {
         Ok(outcome) => outcome,
-        Err(message) if message == FORWARD => Outcome::Forward,
+        Err(message) if message == DECLINED => Answer::NotMine,
         Err(message) => fail(err, message),
     }
 }
