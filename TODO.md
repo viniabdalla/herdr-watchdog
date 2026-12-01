@@ -24,16 +24,6 @@ O brainstorm foi encerrado na spec anterior. Em 25/11, Vini retirou do escopo a 
 Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado depois do `/to-tickets`).
 
 ## Em andamento
-- [ ] T24 (#46) Tasks só sai com Ctrl-Q, com confirmação sim/não
-  ID: 0c8b784e-dccc-40bd-a86e-77bf96c55961
-  Resumo:
-    Esc e q não fecham mais o Tasks; só Ctrl-Q (tecla ou botão [Quit Ctrl-Q]) sai, depois de confirmar sim/não.
-  Origem: pedido-humano
-  Referência: spec #45 e issue #46 (docs/issues/46-t24-tasks-sai-so-com-ctrl-q.md)
-  Execução:
-    Executor Claude Haiku (claude-haiku-5-5) aberto pelo kit em 2026-11-27: pane w0:pC (aba w0:t8), branch watchdog/6977c39c/T24, grupo teste-haiku-2026-11-27. Teste real do kit com --harness claude.
-  Aceite:
-    Os critérios da issue #46.
 - [ ] T52 (#77) Triage section in TODO.md, shown as a collapsible group at the top of Tasks
   ID: 255400a0-bd53-451e-9f60-3d65faae3e61
   Resumo:
@@ -329,6 +319,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-01 T24 (#46) Tasks só sai com Ctrl-Q, com confirmação sim/não
+  ID: 0c8b784e-dccc-40bd-a86e-77bf96c55961
+  Resumo:
+    Esc e q não fecham mais o Tasks; só Ctrl-Q (tecla ou botão [Quit Ctrl-Q]) sai, depois de confirmar sim/não.
+  Origem: pedido-humano
+  Referência: spec #45 e issue #46 (docs/issues/46-t24-tasks-sai-so-com-ctrl-q.md)
+  Execução:
+    The 2026-11-27 Haiku run (df7e4c9) only reached branch feat/tasks-somente-leitura of another clone. Sonnet executor via kit (wA:p11) ported it to the current tasks_ui: commit 8966a18, integrated in 45cc4d0. Esc and q no longer close Tasks; Ctrl-Q or [Quit Ctrl-Q] asks yes/no; IXON off; README updated; the Rust ui crate has only pickers, no change. Integration checks at 45cc4d0 in an isolated PID namespace: rust/check.sh OK (parity 188/188, pane-link 11/11, pane-follow 12/12, both modes); Python suites 1004 per mode OK. Issue still open: closing waits for Vini.
+  Aceite:
+    Os critérios da issue #46.
 - [x] 2026-12-01 T49 (#74) Each drawer declares the subcommands it serves
   ID: 12c888db-5558-4468-867f-97e9e77aa91f
   Resumo:
