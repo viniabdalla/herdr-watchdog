@@ -26,6 +26,16 @@ hosts neither Claude nor Codex, with one sentence that says so. In Tasks, **Troc
 with an agent in the workspace and stores the chosen one in the link file every panel shares. A link written
 by an older version keeps working (its pane is used); `watchdog religar` still works as before.
 
+**A send asks the composer one question: "is it empty?" (spec #66).** Watchdog waits for the leader's composer to be
+empty (a draft of yours is never pasted over), pastes the text, presses Enter and counts the delivery as consumed
+when the composer is empty again; it presses Enter again up to twice. If the text is still in the composer, the
+delivery is **held** ("Entrega parada"): nothing more is typed into the pane, Tasks and Progress list it under
+"ENTREGAS PARADAS" with the pane, the start of the text and what releases it (empty the composer, or press Enter
+there), and you get one desktop notification. The held delivery closes by itself, as consumed, once the composer
+empties, and the goal is then recorded in the group. In Tasks, `x` discards the oldest waiting or held delivery after a
+yes/no confirmation (`watchdog pane discard --pane PANE --id ID` does the same); discarding never touches the pane.
+`watchdog pane queue-snapshot --pane PANE` lists what waits, without changing it.
+
 Na instalação pelo terminal, o Watchdog confere o Herdr antes de fazer alterações. Se faltar o Herdr 0.9.1+, pergunta se deve instalá-lo. Recusar encerra a instalação. Em seguida, oferece o pacote Yazi se faltar `yazi` ou `ya`. Sem Yazi, os layouts abrem Tasks, Progress e Artifacts sem o painel Files. Sem `ya`, o Files abre, mas o Artifacts não consegue revelar o arquivo selecionado.
 
 Em Linux com systemd de usuário, o instalador também oferece mostrar o ID na borda de cada pane. Se você aceitar, instala e inicia o `herdr-pane-ids`, que exibe o ID no lugar do título. A configuração anterior das bordas fica em `~/.config/herdr/config.toml.bak-herdr-pane-ids` quando o arquivo de configuração já existe. O atalho `prefix+y` copia o ID quando está livre. Um serviço já instalado e parado recebe apenas a pergunta de ativação.
