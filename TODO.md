@@ -204,16 +204,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: T32 (#56).
   Aceite:
     The criteria of issue #57.
-- [ ] T50 (#75) Update DRAWERS.md to the new rack and quiet The Drawer's list
-  ID: 34cf220c-8cd9-448e-821d-1986d1188f68
-  Resumo:
-    DRAWERS.md, GLOSSARY.md and the README describe the rack after T43 to T49; the Python drawers declare their real Usa and tests are mapped to drawers, so `drawer gaps` shows only what is really missing. No code change.
-  Origem: pedido-humano
-  Referência: spec #66 and issue #75 (docs/issues/75-t50-drawers-md-rack-novo.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T48 (#73), T49 (#74).
-  Aceite:
-    The criteria of issue #75.
 - [ ] T51 (#76) Run the installed Watchdog from a checkout with the new behavior
   ID: 008ee57e-b79c-438f-a5cf-a87e2807ba25
   Resumo:
@@ -299,6 +289,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-01 T50 (#75) Update DRAWERS.md to the new rack and quiet The Drawer's list
+  ID: 34cf220c-8cd9-448e-821d-1986d1188f68
+  Resumo:
+    DRAWERS.md, GLOSSARY.md and the README describe the rack after T43 to T49; the Python drawers declare their real Usa and tests are mapped to drawers, so `drawer gaps` shows only what is really missing. No code change.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #75 (docs/issues/75-t50-drawers-md-rack-novo.md); architecture in DRAWERS.md
+  Execução:
+    Sonnet executor via kit (wA:p14; contract delivered by agent prompt because the kit's Entrega delivery was held on the fresh pane), commit 7a97aa0, integrated in 4f4cca5. DRAWERS.md describes the rack after T43 to T49; Frozen and Outside drawers declare their real Usa; tests mapped to owner drawers (drawer check: 267 files mapped; drawer gaps: no tray test file, no undeclared Python-drawer use); GLOSSARY gains Entrega parada; README on held deliveries. Integration checks at 4f4cca5 in an isolated PID namespace: rust/check.sh OK (parity 189/189, pane-link 11/11, pane-follow 12/12, both modes); Python suites 1017 per mode OK except one KitParity tab-capacity test in the full-controls run that passed 3/3 alone (timing flake). Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #75.
 - [x] 2026-12-01 T52 (#77) Triage section in TODO.md, shown as a collapsible group at the top of Tasks
   ID: 255400a0-bd53-451e-9f60-3d65faae3e61
   Resumo:
