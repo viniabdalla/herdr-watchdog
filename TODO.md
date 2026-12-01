@@ -213,16 +213,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: T32 (#56).
   Aceite:
     The criteria of issue #57.
-- [ ] T46 (#71) Curator, Artifacts and Progress read whoever is in the leader's pane now
-  ID: fdb3ed9c-d839-4b81-b538-9ef9b52bdd54
-  Resumo:
-    Identity answers "who is in this pane now?" at every read, so the three panels follow the conversation in the leader's pane. Covers bug #33.
-  Origem: pedido-humano
-  Referência: spec #66 and issue #71 (docs/issues/71-t46-curador-artifacts-progress-seguem-pane.md)
-  Execução:
-    Bloqueado por: T45 (#70).
-  Aceite:
-    The criteria of issue #71.
 - [ ] T47 (#72) Remove the reconciliation and link-transfer machinery and close the Entrega front
   ID: 5c691cf5-eef8-495f-937c-4beda0ee2b50
   Resumo:
@@ -349,6 +339,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-01 T46 (#71) Curator, Artifacts and Progress read whoever is in the leader's pane now
+  ID: fdb3ed9c-d839-4b81-b538-9ef9b52bdd54
+  Resumo:
+    Identity answers "who is in this pane now?" at every read, so the three panels follow the conversation in the leader's pane. Covers bug #33.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #71 (docs/issues/71-t46-curador-artifacts-progress-seguem-pane.md)
+  Execução:
+    Sonnet executor via kit (wA:pX), commit 28e680c, integrated in fd283b0. Curator, Artifacts and Progress read whoever is in the leader's pane now (one agent get, no stored session, no relink); with no agent the panels say so and keep running; `watchdog artifacts` works for a pane in Python and Rust. Integration checks at fd283b0 in an isolated PID namespace: rust/check.sh OK (parity 188/188, pane-link 11/11, pane-follow 12/12, both modes); Python suites 982 per mode OK. Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #71.
 - [x] 2026-12-01 T45 (#70) Tasks is linked to the leader's pane
   ID: f860bc89-823e-4d1d-844e-f0cc927d99ab
   Resumo:
