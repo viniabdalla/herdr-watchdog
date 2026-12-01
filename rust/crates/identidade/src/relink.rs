@@ -459,7 +459,7 @@ impl<'a> Relink<'a> {
         let herdr = |e: watchdog_base::herdr::HerdrError| e.to_string();
         self.process_proof(new, Path::new(str_of(op, "repo")?))?;
         api.checked(&new.pane, &new.terminal).map_err(herdr)?;
-        let live = api.call(["agent", "get", new.pane.as_str()]).map_err(herdr)?;
+        let live = api.agent_get(new.pane.as_str()).map_err(herdr)?;
         let live = live.get("agent").cloned().ok_or_else(|| "'agent'".to_string())?;
         let field = |name: &str| live.get(name).and_then(Value::as_str);
         if (field("pane_id"), field("terminal_id"), field("workspace_id"), field("agent"))
@@ -467,7 +467,7 @@ impl<'a> Relink<'a> {
         {
             return Err("A identidade do alvo Herdr mudou".into());
         }
-        let info = api.call(["pane", "process-info", "--pane", new.pane.as_str()]).map_err(herdr)?;
+        let info = api.process_info(new.pane.as_str()).map_err(herdr)?;
         let foreground = info
             .get("process_info").and_then(|p| p.get("foreground_processes")).and_then(Value::as_array)
             .ok_or_else(|| "'process_info'".to_string())?;
@@ -479,18 +479,18 @@ impl<'a> Relink<'a> {
         }
         let reference = str_of(op, "ref")?;
         let wanted = format!("LU-{reference}");
-        let visible = api.output(["pane", "read", new.pane.as_str(), "--source", "visible", "--format", "text"]).map_err(herdr)?;
+        let visible = api.screen_text(new.pane.as_str()).map_err(herdr)?;
         if !has_marker(&join_wrapped(&visible), &wanted) {
             return Err("O marcador não está visível no pane escolhido".into());
         }
-        let agents = api.call(["agent", "list"]).map_err(herdr)?;
+        let agents = api.agent_list().map_err(herdr)?;
         for other in agents.get("agents").and_then(Value::as_array).ok_or_else(|| "'agents'".to_string())? {
             let pane = other.get("pane_id").and_then(Value::as_str);
             if other.get("agent").and_then(Value::as_str) != Some("codex") || pane == Some(new.pane.as_str()) {
                 continue;
             }
             let Some(pane) = pane else { return key_error("pane_id") };
-            let text = api.output(["pane", "read", pane, "--source", "visible", "--format", "text"]).map_err(herdr)?;
+            let text = api.screen_text(pane).map_err(herdr)?;
             if has_marker(&join_wrapped(&text), &wanted) {
                 return Err("Marcador ambíguo: visível em mais de um pane Codex".into());
             }
@@ -568,16 +568,8 @@ impl<'a> Relink<'a> {
                 return Err("A sessão anunciada do alvo mudou durante a tentativa".into());
             }
             // Um marcador novo prova a substituicao neste exato processo e terminal.
-            let mut report: Vec<String> = ["pane", "report-agent-session", new.pane.as_str(), "--source", "herdr:codex", "--agent", "codex", "--seq"]
-                .iter().map(|s| s.to_string()).collect();
-            report.push(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0).to_string());
-            report.push("--agent-session-id".into());
-            report.push(session.clone());
-            if kind.as_deref() == Some("id") {
-                report.push("--session-start-source".into());
-                report.push("clear".into());
-            }
-            api.call(&report).map_err(herdr)?;
+            let seq = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0).to_string();
+            api.report_agent_session(new.pane.as_str(), &session, &seq, kind.as_deref() == Some("id")).map_err(herdr)?;
         }
         live = self.target(op, &new, !transferring)?;
         let (kind, value) = advertised(&live);

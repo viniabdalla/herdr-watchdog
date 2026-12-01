@@ -12,7 +12,7 @@ use crate::{Binding, Context};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use watchdog_base::herdr::{Herdr, HerdrError};
+use watchdog_base::herdr::{Herdr, HerdrError, RawError};
 
 const DAEMON_CLIENT: &str = "Codex runs on its shared background server (daemon), so Herdr cannot tell which \
 conversation this pane shows. Start it with codex --no-daemon, or ask it to run marker recovery.";
@@ -49,35 +49,20 @@ fn text(v: &Value) -> Option<&str> {
     v.as_str()
 }
 
-/// Como `raw_herdr` do Left Undone: erro de stderr (700 caracteres), JSON, `result`.
-fn raw_herdr(herdr: &Herdr, args: &[&str]) -> Result<Value, IdentityError> {
-    let out = herdr.exec(args.iter()).map_err(|e| match e {
-        HerdrError::Timeout => runtime(e.to_string()),
-        HerdrError::Failed(m) => IdentityError::Os(m),
-    })?;
-    if out.code != Some(0) {
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        let stderr = stderr.trim();
-        let message: String = stderr.chars().take(700).collect();
-        return Err(runtime(if message.is_empty() { "Herdr command failed".to_string() } else { message }));
+/// Mapeia a falha de uma leitura crua da Base (como `raw_herdr` do Left Undone) para o erro do motor.
+fn raw_error(error: RawError) -> IdentityError {
+    match error {
+        RawError::Timeout => runtime(HerdrError::Timeout.to_string()),
+        RawError::Spawn(message) => IdentityError::Os(message),
+        RawError::Exit(message) | RawError::Reported(message) => runtime(message),
+        RawError::Json(message) => IdentityError::Runtime(message),
+        RawError::NoResult => key("result"),
     }
-    let value: Value = serde_json::from_slice(&out.stdout).map_err(|e| IdentityError::Runtime(e.to_string()))?;
-    if let Some(error) = value.get("error") {
-        return Err(runtime(match error {
-            Value::String(s) => s.clone(),
-            other => other.to_string(),
-        }));
-    }
-    value.get("result").cloned().ok_or_else(|| key("result"))
 }
 
 impl<'a> Engine<'a> {
     pub fn new(herdr: &'a Herdr, context: &'a Context) -> Self {
         Engine { herdr, context, proc_root: PathBuf::from("/proc") }
-    }
-
-    fn herdr(&self, args: &[&str]) -> Result<Value, IdentityError> {
-        raw_herdr(self.herdr, args)
     }
 
     fn read_text(&self, pid: &str, file: &str) -> Result<String, ()> {
@@ -226,7 +211,7 @@ impl<'a> Engine<'a> {
 
     /// Conversas candidatas e, por pane, o motivo de nao haver uma.
     pub fn candidates(&self) -> Result<(Vec<Binding>, Vec<String>), IdentityError> {
-        let live = self.herdr(&["agent", "list"])?;
+        let live = self.herdr.agent_list_raw().map_err(raw_error)?;
         let live = live.get("agents").and_then(Value::as_array).ok_or_else(|| key("agents"))?.clone();
         let procs = self.processes();
         let reporters = self.detached_codex_reporters();
@@ -275,7 +260,7 @@ impl<'a> Engine<'a> {
 
     /// `verify`: tudo precisa continuar batendo (agente, terminal, sessao, processo, conta, transcript).
     pub fn verify(&self, binding: &Binding) -> Result<Value, IdentityError> {
-        let live = self.herdr(&["agent", "get", &binding.pane])?;
+        let live = self.herdr.agent_get_raw(&binding.pane).map_err(raw_error)?;
         let live = live.get("agent").cloned().ok_or_else(|| key("agent"))?;
         let session = live.get("agent_session").filter(|s| s.is_object());
         let same = live.get("pane_id").and_then(text) == Some(&binding.pane)
@@ -286,7 +271,7 @@ impl<'a> Engine<'a> {
         if !same {
             return Err(runtime("Link changed or session unknown. Reopen and select the conversation."));
         }
-        let info = self.herdr(&["pane", "process-info", "--pane", &binding.pane])?;
+        let info = self.herdr.process_info_raw(&binding.pane).map_err(raw_error)?;
         let foreground = info
             .get("process_info").ok_or_else(|| key("process_info"))?
             .get("foreground_processes").and_then(Value::as_array).ok_or_else(|| key("foreground_processes"))?;

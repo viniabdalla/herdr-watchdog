@@ -326,12 +326,8 @@ fn pane_value(call: Result<Value, watchdog_base::herdr::HerdrError>, name: &str)
     Ok(key(&result, name)?.clone())
 }
 
-fn call(api: &Herdr, args: &[&str]) -> Result<Value, String> {
-    api.call(args).map_err(|e| e.to_string())
-}
-
 fn checked(api: &Herdr, pane: &Value) -> Result<Value, String> {
-    let live = pane_value(api.call(["pane", "get", text(pane, "pane_id")?]), "pane")?;
+    let live = pane_value(api.pane_get(text(pane, "pane_id")?), "pane")?;
     if key(&live, "terminal_id")? != key(pane, "terminal_id")? {
         return Err("Pane terminal changed; refusing to rearrange it".into());
     }
@@ -465,7 +461,7 @@ fn launch(context: &Context, repo: &Path, a: &Abrir, config: &Config, api: &Herd
     }
     let mut target: Option<Value> = None;
     if !candidates.is_empty() {
-        let live = pane_value(api.call(["pane", "list", "--workspace", &a.workspace]), "panes")?;
+        let live = pane_value(api.pane_list(&a.workspace), "panes")?;
         let live = live.as_array().ok_or("'panes'")?;
         for candidate in &candidates {
             let mut members = Vec::new();
@@ -489,8 +485,8 @@ fn launch(context: &Context, repo: &Path, a: &Abrir, config: &Config, api: &Herd
         }
     }
     let pane = match &target {
-        Some(anchor) => pane_value(api.call(["pane", "split", text(anchor, "pane_id")?, "--direction", "down", "--cwd", &py_path_str(tree), "--no-focus"]), "pane")?,
-        None => pane_value(api.call(["tab", "create", "--workspace", &a.workspace, "--cwd", &py_path_str(tree), "--label", &a.leva, "--no-focus"]), "root_pane")?,
+        Some(anchor) => pane_value(api.pane_split_down(text(anchor, "pane_id")?, &py_path_str(tree)), "pane")?,
+        None => pane_value(api.tab_create(&a.workspace, &py_path_str(tree), &a.leva), "root_pane")?,
     };
     {
         let (id, terminal, tab) = (key(&pane, "pane_id")?.clone(), key(&pane, "terminal_id")?.clone(), key(&pane, "tab_id")?.clone());
@@ -507,9 +503,8 @@ fn launch(context: &Context, repo: &Path, a: &Abrir, config: &Config, api: &Herd
         Fail::Forward => "contract".into(),
     })?;
     std::fs::write(&file, &body).map_err(|e| disk::os_error_message(&e, Some(&file)))?;
-    let mut start: Vec<String> = ["agent", "start", &format!("wd-{}", &identity[..12]), "--kind", harness, "--pane", text(&data["executors"][index], "pane")?, "--timeout", "15000", "--"].iter().map(|s| s.to_string()).collect();
-    start.extend(agent_arguments(harness, model, &config.effort, &config.permissions));
-    call(api, &start.iter().map(String::as_str).collect::<Vec<_>>())?;
+    let argv = agent_arguments(harness, model, &config.effort, &config.permissions);
+    api.agent_start(&format!("wd-{}", &identity[..12]), harness, text(&data["executors"][index], "pane")?, 15000, &argv).map_err(|e| e.to_string())?;
     let live = checked(api, &pane)?;
     if live.get("agent").and_then(Value::as_str) != Some(harness) {
         return Err("Harness do executor não confirmado".into());

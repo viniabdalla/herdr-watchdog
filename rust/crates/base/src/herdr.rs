@@ -89,7 +89,7 @@ impl Herdr {
     }
 
     /// Executa uma vez, com o limite de tempo, e devolve a saida bruta.
-    pub fn exec<I, S>(&self, args: I) -> Result<Output, HerdrError>
+    fn exec<I, S>(&self, args: I) -> Result<Output, HerdrError>
     where
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
@@ -101,7 +101,7 @@ impl Herdr {
     }
 
     /// Saida bruta (inclui snapshots ANSI do compositor).
-    pub fn output<I, S>(&self, args: I) -> Result<String, HerdrError>
+    fn output<I, S>(&self, args: I) -> Result<String, HerdrError>
     where
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
@@ -123,7 +123,7 @@ impl Herdr {
     }
 
     /// `result` da resposta JSON; saida vazia vale `{}`.
-    pub fn call<I, S>(&self, args: I) -> Result<Value, HerdrError>
+    fn call<I, S>(&self, args: I) -> Result<Value, HerdrError>
     where
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
@@ -140,15 +140,15 @@ impl Herdr {
 impl Herdr {
     /// `checked`: o pane existe e ainda e o mesmo terminal. Devolve o pane vivo.
     pub fn checked(&self, pane_id: &str, terminal_id: &str) -> Result<Value, HerdrError> {
-        let live = self.pane_get(pane_id)?;
+        let live = self.live_pane(pane_id)?;
         if live.get("terminal_id").and_then(Value::as_str) != Some(terminal_id) {
             return Err(HerdrError::Failed("Pane terminal changed; refusing to rearrange it".into()));
         }
         Ok(live)
     }
 
-    fn pane_get(&self, pane_id: &str) -> Result<Value, HerdrError> {
-        let result = self.call(["pane", "get", pane_id])?;
+    fn live_pane(&self, pane_id: &str) -> Result<Value, HerdrError> {
+        let result = self.pane_get(pane_id)?;
         result.get("pane").cloned().ok_or_else(|| HerdrError::Failed("'pane'".into()))
     }
 
@@ -158,7 +158,7 @@ impl Herdr {
         let key = |name: &str| HerdrError::Failed(format!("'{name}'"));
         let pane_id = pane.get("pane_id").and_then(Value::as_str).ok_or_else(|| key("pane_id"))?;
         let recorded = pane.get("terminal_id").and_then(Value::as_str).ok_or_else(|| key("terminal_id"))?;
-        let live = self.pane_get(pane_id)?;
+        let live = self.live_pane(pane_id)?;
         let current = live.get("terminal_id").and_then(Value::as_str).ok_or_else(|| key("terminal_id"))?;
         if current == recorded {
             return Ok(pane.clone());
@@ -175,6 +175,203 @@ impl Herdr {
         restored.insert("restored_from".into(), Value::String(recorded.to_string()));
         Ok(Value::Object(restored))
     }
+}
+
+/// Falha de uma leitura "crua" do motor de identidade (como `raw_herdr` do Left Undone): a mensagem
+/// vem so do stderr (700 caracteres), sem reaproveitar o stdout.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RawError {
+    Timeout,
+    /// O Herdr nao pode ser executado.
+    Spawn(String),
+    /// Saiu com erro: stderr aparado e limitado a 700 caracteres (vazio vira "Herdr command failed").
+    Exit(String),
+    Json(String),
+    /// A resposta traz `error`.
+    Reported(String),
+    /// A resposta nao traz `result`.
+    NoResult,
+}
+
+/// Onde `pane move` coloca o pane.
+#[derive(Debug, Clone, Copy)]
+pub enum Placement<'a> {
+    /// Uma aba nova, com rotulo.
+    NewTab { workspace: &'a str, label: &'a str },
+    /// Dividindo `target_pane`, na aba `tab`.
+    Split { tab: &'a str, target_pane: &'a str, direction: &'a str, ratio: f64 },
+}
+
+/// As operacoes do Herdr, com nome (spec #66, "Herdr com operacoes com nome"; DRAWERS.md, Base). Nenhuma
+/// lista de argumentos da CLI existe fora desta gaveta; uma mutacao com resultado incerto nunca se repete.
+impl Herdr {
+    /// `agent get`: o resultado traz `agent`.
+    pub fn agent_get(&self, pane: &str) -> Result<Value, HerdrError> {
+        self.call(["agent", "get", pane])
+    }
+
+    /// `agent list`: o resultado traz `agents`.
+    pub fn agent_list(&self) -> Result<Value, HerdrError> {
+        self.call(["agent", "list"])
+    }
+
+    /// A tela visivel do pane, com ANSI (o compositor do agente).
+    pub fn screen_ansi(&self, pane: &str) -> Result<String, HerdrError> {
+        self.output(["agent", "read", pane, "--source", "visible", "--format", "ansi"])
+    }
+
+    /// A tela visivel do pane, em texto.
+    pub fn screen_text(&self, pane: &str) -> Result<String, HerdrError> {
+        self.output(["pane", "read", pane, "--source", "visible", "--format", "text"])
+    }
+
+    /// `pane get`: o resultado traz `pane`.
+    pub fn pane_get(&self, pane: &str) -> Result<Value, HerdrError> {
+        self.call(["pane", "get", pane])
+    }
+
+    /// `pane list` de um workspace: o resultado traz `panes`.
+    pub fn pane_list(&self, workspace: &str) -> Result<Value, HerdrError> {
+        self.call(["pane", "list", "--workspace", workspace])
+    }
+
+    /// `pane process-info`: o resultado traz `process_info`.
+    pub fn process_info(&self, pane: &str) -> Result<Value, HerdrError> {
+        self.call(["pane", "process-info", "--pane", pane])
+    }
+
+    /// Cola o texto no pane (mutacao).
+    pub fn paste(&self, pane: &str, text: &str) -> Result<Value, HerdrError> {
+        self.call(["pane", "send-text", pane, text])
+    }
+
+    /// Pressiona uma tecla no pane (mutacao).
+    pub fn press(&self, pane: &str, key: &str) -> Result<Value, HerdrError> {
+        self.call(["pane", "send-keys", pane, key])
+    }
+
+    /// Divide o pane para baixo, sem foco (mutacao): o resultado traz `pane`.
+    pub fn pane_split_down(&self, anchor: &str, cwd: &str) -> Result<Value, HerdrError> {
+        self.call(["pane", "split", anchor, "--direction", "down", "--cwd", cwd, "--no-focus"])
+    }
+
+    /// Cria uma aba, sem foco (mutacao): o resultado traz `root_pane`.
+    pub fn tab_create(&self, workspace: &str, cwd: &str, label: &str) -> Result<Value, HerdrError> {
+        self.call(["tab", "create", "--workspace", workspace, "--cwd", cwd, "--label", label, "--no-focus"])
+    }
+
+    /// Da foco a uma aba (mutacao).
+    pub fn tab_focus(&self, tab: &str) -> Result<Value, HerdrError> {
+        self.call(["tab", "focus", tab])
+    }
+
+    /// Renomeia o pane (mutacao).
+    pub fn pane_rename(&self, pane: &str, name: &str) -> Result<Value, HerdrError> {
+        self.call(["pane", "rename", pane, name])
+    }
+
+    /// Roda um comando de shell no pane (mutacao).
+    pub fn pane_run(&self, pane: &str, command: &str) -> Result<Value, HerdrError> {
+        self.call(["pane", "run", pane, command])
+    }
+
+    /// Move o pane, sem foco (mutacao): o resultado traz `move_result`.
+    pub fn pane_move(&self, pane: &str, placement: Placement<'_>) -> Result<Value, HerdrError> {
+        let mut args: Vec<String> = vec!["pane".into(), "move".into(), pane.into()];
+        match placement {
+            Placement::NewTab { workspace, label } => args.extend(["--new-tab".into(), "--workspace".into(), workspace.into(), "--label".into(), label.into()]),
+            Placement::Split { tab, target_pane, direction, ratio } => args.extend([
+                "--tab".into(), tab.into(), "--target-pane".into(), target_pane.into(),
+                "--split".into(), direction.into(), "--ratio".into(), py_float(ratio),
+            ]),
+        }
+        args.push("--no-focus".into());
+        self.call(args)
+    }
+
+    /// Troca dois panes de lugar (mutacao).
+    pub fn pane_swap(&self, source: &str, target: &str) -> Result<Value, HerdrError> {
+        self.call(["pane", "swap", "--source-pane", source, "--target-pane", target])
+    }
+
+    /// Inicia o agente num pane (mutacao). `argv` e o comando do agente, depois de `--`.
+    pub fn agent_start(&self, name: &str, kind: &str, pane: &str, timeout_ms: u32, argv: &[String]) -> Result<Value, HerdrError> {
+        let mut args: Vec<String> = ["agent", "start", name, "--kind", kind, "--pane", pane, "--timeout"].iter().map(|s| s.to_string()).collect();
+        args.push(timeout_ms.to_string());
+        args.push("--".into());
+        args.extend(argv.iter().cloned());
+        self.call(args)
+    }
+
+    /// Anuncia a sessao comprovada de um agente Codex (mutacao). `clear`: a sessao substitui outra.
+    pub fn report_agent_session(&self, pane: &str, session: &str, seq: &str, clear: bool) -> Result<Value, HerdrError> {
+        let mut args: Vec<String> = ["pane", "report-agent-session", pane, "--source", "herdr:codex", "--agent", "codex", "--seq", seq, "--agent-session-id", session]
+            .iter().map(|s| s.to_string()).collect();
+        if clear {
+            args.extend(["--session-start-source".into(), "clear".into()]);
+        }
+        self.call(args)
+    }
+
+    /// Abre o seletor do Watchdog ao lado de `target` (mutacao). `pane` e `session` vazios nao entram.
+    pub fn open_picker(&self, target: &str, repo: &str, pane: Option<&str>, session: Option<&str>, layout: Option<i64>) -> Result<Value, HerdrError> {
+        let mut args: Vec<String> = [
+            "plugin", "pane", "open", "--plugin", "watchdog", "--entrypoint", "picker", "--placement", "split", "--target-pane", target,
+            "--direction", "right", "--cwd", repo, "--focus", "--env",
+        ].iter().map(|s| s.to_string()).collect();
+        args.push(format!("WATCHDOG_REPO={repo}"));
+        if let Some(p) = pane.filter(|p| !p.is_empty()) {
+            args.extend(["--env".into(), format!("WATCHDOG_PANE={p}")]);
+        }
+        if let Some(s) = session.filter(|s| !s.is_empty()) {
+            args.extend(["--env".into(), format!("WATCHDOG_SESSION={s}")]);
+        }
+        if let Some(n) = layout {
+            args.extend(["--env".into(), format!("WATCHDOG_LAYOUT={n}")]);
+        }
+        self.call(args)
+    }
+
+    /// `agent get` na leitura crua do motor de identidade.
+    pub fn agent_get_raw(&self, pane: &str) -> Result<Value, RawError> {
+        self.raw(["agent", "get", pane])
+    }
+
+    /// `agent list` na leitura crua do motor de identidade.
+    pub fn agent_list_raw(&self) -> Result<Value, RawError> {
+        self.raw(["agent", "list"])
+    }
+
+    /// `pane process-info` na leitura crua do motor de identidade.
+    pub fn process_info_raw(&self, pane: &str) -> Result<Value, RawError> {
+        self.raw(["pane", "process-info", "--pane", pane])
+    }
+
+    /// Como `raw_herdr` do Left Undone: erro de stderr (700 caracteres), JSON, `result`.
+    fn raw<const N: usize>(&self, args: [&str; N]) -> Result<Value, RawError> {
+        let out = self.exec(args).map_err(|e| match e {
+            HerdrError::Timeout => RawError::Timeout,
+            HerdrError::Failed(message) => RawError::Spawn(message),
+        })?;
+        if out.code != Some(0) {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            let message: String = stderr.trim().chars().take(700).collect();
+            return Err(RawError::Exit(if message.is_empty() { "Herdr command failed".to_string() } else { message }));
+        }
+        let value: Value = serde_json::from_slice(&out.stdout).map_err(|e| RawError::Json(e.to_string()))?;
+        if let Some(error) = value.get("error") {
+            return Err(RawError::Reported(match error {
+                Value::String(s) => s.clone(),
+                other => other.to_string(),
+            }));
+        }
+        value.get("result").cloned().ok_or(RawError::NoResult)
+    }
+}
+
+/// `str(float)` do Python para as razoes usadas (0.64, 0.25, 0.3333333333333333...): a forma mais curta que volta ao mesmo numero.
+fn py_float(value: f64) -> String {
+    format!("{value:?}")
 }
 
 fn reply(value: Value) -> Result<Value, HerdrError> {
