@@ -64,7 +64,9 @@ Files. Watchdog reads that binding and never edits Left Undone's state.
 
 ## Painel de acompanhamento (branch feat/tasks-somente-leitura)
 
-Por padrão, **WATCHDOG / TASKS** mostra **[Review Curator r]**, **[Verify Leader v]**, **[Despachar p]** e **[Quit q]**.
+Por padrão, **WATCHDOG / TASKS** mostra **[Review Curator r]**, **[Verify Leader v]**, **[Despachar p]** e **[Quit Ctrl-Q]**.
+Esc e `q` não fecham o Tasks; só **Ctrl-Q** (tecla ou botão) sai, depois da pergunta **Sair do Tasks? [Sim y] [Não n]**.
+Esc na lista principal fica sem efeito; em diálogos e subtelas continua cancelando.
 Space seleciona tarefas, Enter/▸ abre o Resumo e o curador continua revisando cada resposta.
 **Verify Leader (v)** monta um pedido de verificação das tarefas selecionadas, mostra a prévia com o painel e a
 sessão do líder anotados e, com **y**, digita o pedido no prompt dessa sessão via
