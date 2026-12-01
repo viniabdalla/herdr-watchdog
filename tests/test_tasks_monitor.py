@@ -60,7 +60,7 @@ class TasksMonitorTests(unittest.TestCase):
         self.assertIn('v: Verify Leader', screen)
         self.assertIn('Despachar p', screen)
         self.assertNotIn('Acompanhar no Progress g', screen)
-        self.assertIn('Quit q', screen)
+        self.assertIn('Quit Ctrl-Q', screen)  # Spec #45 L49: Ctrl-Q, não q.
         for gone in ('Agents m', 'Send s', 'Done d', 'Start i', 'Next n', 'Orchestrate o',
                      'Clean sessions c', 'Auditoria A'):
             self.assertNotIn(gone, screen)
