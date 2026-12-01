@@ -124,16 +124,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: T32 (#56).
   Aceite:
     The criteria of issue #57.
-- [ ] T48 (#73) Give the Base named Herdr operations
-  ID: 4aa8ff55-b2ef-4a7f-b4d7-5c68c3cf8e1f
-  Resumo:
-    The Base offers named Herdr operations and stops exposing the generic call, so no Herdr argument list is written outside it. Rust only, no behavior change.
-  Origem: pedido-humano
-  Referência: spec #66 and issue #73 (docs/issues/73-t48-herdr-operacoes-com-nome.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T47 (#72).
-  Aceite:
-    The criteria of issue #73.
 - [ ] T50 (#75) Update DRAWERS.md to the new rack and quiet The Drawer's list
   ID: 34cf220c-8cd9-448e-821d-1986d1188f68
   Resumo:
@@ -319,6 +309,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-01 T48 (#73) Give the Base named Herdr operations
+  ID: 4aa8ff55-b2ef-4a7f-b4d7-5c68c3cf8e1f
+  Resumo:
+    The Base offers named Herdr operations and stops exposing the generic call, so no Herdr argument list is written outside it. Rust only, no behavior change.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #73 (docs/issues/73-t48-herdr-operacoes-com-nome.md); architecture in DRAWERS.md
+  Execução:
+    Sonnet executor via kit (wA:pZ; contract delivered by agent prompt because the kit's Entrega delivery was held on the fresh pane), commit 4a7e99f plus drawers merges, integrated in 3ca9bfc. The Base offers named Herdr operations (agent_get, pane_list, paste, pane_move, open_picker, ...); call/exec/output are private; forwarding helpers in kit and launcher gone; architecture tests forbid Herdr argument lists outside the Base and any public generic call. Integration checks at 3ca9bfc in an isolated PID namespace: rust/check.sh OK (parity 188/188, pane-link 11/11, pane-follow 12/12, both modes); Python suites 1004 per mode OK. Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #73.
 - [x] 2026-12-01 T24 (#46) Tasks só sai com Ctrl-Q, com confirmação sim/não
   ID: 0c8b784e-dccc-40bd-a86e-77bf96c55961
   Resumo:
