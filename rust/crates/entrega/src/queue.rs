@@ -35,13 +35,6 @@ pub fn queued_paths(pending: &Path) -> Vec<PathBuf> {
     found
 }
 
-pub(crate) fn object(value: Value) -> Res<serde_json::Map<String, Value>> {
-    match value {
-        Value::Object(map) => Ok(map),
-        _ => err("registro invalido"),
-    }
-}
-
 /// Primeira execucao depois da mudanca: registros incertos ou travados de versoes antigas vao para uma
 /// pasta propria do estado, sem reenvio e sem digitar em pane algum (spec #66, "Registros antigos").
 /// Um pane cuja frente e `uncertain`, um aviso de trava, ou cuja fila tem estado travado perde a fila

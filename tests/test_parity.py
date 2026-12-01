@@ -1696,8 +1696,11 @@ class ArtifactsParityTests(unittest.TestCase):
     def test_binding_files_the_binary_does_not_serve_go_to_python(self):
         box = self.box()
         data = json.loads(self.binding_file(box).read_text())
-        for name, changes in (('released', {'ownership': 'released', 'successor_binding_file': str(box.root / 'none.json')}),
-                              ('other-repo', {'repo': str(box.root / 'other')})):
+        # spec #66 / ticket #72, criterion 4: a released file is not followed on the normal path; the pane is the link
+        # (only Clean sessions, with full controls, reads the redirect), so Python and Rust both just serve it.
+        self.assertEqual(self.both(box, file=self.binding_file(
+            box, ownership='released', successor_binding_file=str(box.root / 'none.json')))['code'], 0)
+        for name, changes in (('other-repo', {'repo': str(box.root / 'other')}),):
             with self.subTest(name):
                 self.assertNotEqual(self.both(box, file=self.binding_file(box, **changes))['code'], 0)
         missing = box.root / 'wstate' / 'missing.json'
@@ -1861,7 +1864,9 @@ class KitParityTests(unittest.TestCase):
         self.assertEqual(seen['worktrees'], ['T40'])
         self.assertIn('watchdog/<ID8>/T40', seen['branches'])
         verbs = [' '.join(c[:2]) for c in seen['herdr']]
-        self.assertEqual(verbs, ['tab create', 'agent start', 'pane get', 'agent prompt', 'pane get'])
+        # spec #66, story 36: the contract goes through the send door (one paste, one Enter), never `agent prompt`
+        self.assertEqual(verbs, ['tab create', 'agent start', 'pane get', 'agent get', 'agent get', 'agent read', 'agent read',
+                                 'pane send-text', 'pane send-keys', 'agent get', 'agent read', 'agent get', 'agent read', 'pane get'])
         create = seen['herdr'][0]
         self.assertEqual(create[create.index('--label') + 1], 'Tema A')
         self.assertEqual(seen['panes'][-1]['agent'], 'codex')
@@ -1880,8 +1885,9 @@ class KitParityTests(unittest.TestCase):
             self.assertIn('Pane líder: w1:p1', contract)
             self.assertIn('git merge integration;', contract)
             self.assertIn(str(ROOT / 'watchdog') + ' aviso --lider w1:p1 --pane ' + record['pane'] + ' --ticket T40', contract)
-            prompt = box.herdr.pane(record['pane'])['prompts'][0]
-            self.assertEqual(prompt, contract, 'the pane gets exactly the retained contract')
+            submitted = box.herdr.pane(record['pane'])['submitted'][0]
+            # spec #66, story 36: the contract is typed by the Entrega's send door, in one paste and one Enter
+            self.assertEqual(submitted, contract, 'the pane gets exactly the retained contract')
             return observe_kit(box, p)
         self.twin(scenario)
 
@@ -1948,7 +1954,12 @@ class KitParityTests(unittest.TestCase):
         for call in seen['git']:
             self.assertNotIn('push', call)
             self.assertNotIn('merge', call)
-        self.assertEqual([c for c in seen['herdr'] if c[:2] in (['pane', 'send-text'], ['pane', 'send-keys'])], [])
+        # spec #66, story 36: the only text the kit types is each contract, once, through the Entrega's send door
+        pastes = [c for c in seen['herdr'] if c[:2] == ['pane', 'send-text']]
+        self.assertEqual(len(pastes), 2)
+        self.assertTrue(all(c[3].startswith('Executor T4') for c in pastes))
+        self.assertEqual([c[3] for c in seen['herdr'] if c[:2] == ['pane', 'send-keys']], ['Enter', 'Enter'])
+        self.assertEqual([c for c in seen['herdr'] if c[:2] == ['agent', 'prompt']], [])
 
     def test_a_repeated_ticket_in_the_same_group_is_refused_and_a_taken_worktree_is_preserved(self):
         seen = self.twin(self.steps(kit_open(), kit_open()))
@@ -1970,14 +1981,15 @@ class KitParityTests(unittest.TestCase):
         self.assertEqual((record['state'], record['error']), ('failed', 'Harness do executor não confirmado'))
         self.assertEqual(len([c for c in seen['herdr'] if c[:2] == ['agent', 'start']]), 1)
 
-    def test_a_failed_prompt_is_recorded_once_and_the_contract_is_kept(self):
+    def test_a_failed_send_is_recorded_once_and_the_contract_is_kept(self):
         def scenario(box, binary):
-            box.herdr.fail('agent prompt', 'agent_prompt_stalled')
+            box.herdr.fail('pane send-text', 'send_text_stalled')
             p = box.run(binary, kit_open())
             return observe_kit(box, p)
         seen = self.twin(scenario)
-        self.assertIn('agent_prompt_stalled', seen['results'][0]['stderr'])
-        self.assertEqual(len([c for c in seen['herdr'] if c[:2] == ['agent', 'prompt']]), 1)
+        self.assertIn('send_text_stalled', seen['results'][0]['stderr'])
+        self.assertEqual(len([c for c in seen['herdr'] if c[:2] == ['pane', 'send-text']]), 1)
+        self.assertEqual([c for c in seen['herdr'] if c[:2] == ['agent', 'prompt']], [])
         self.assertTrue([k for k in seen['files'] if k.endswith('-contrato.md')])
 
     def test_a_timed_out_mutation_is_reported_as_uncertain_and_never_retried(self):

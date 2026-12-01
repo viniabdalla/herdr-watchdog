@@ -231,6 +231,9 @@ sai como `Watchdog: <mensagem>` no stderr e codigo 1. `reconcile`, `resolve-queu
 incerto que tratavam (spec #66): a Entrega pergunta so se o compositor esta vazio, cola, da Enter e, se o texto ficar no
 compositor, a entrega fica **parada** e fecha sozinha quando ele esvaziar; nada e digitado no pane alem das entregas.
 Na primeira execucao, registros incertos ou travados de versoes antigas vao para `archived-deliveries/`, sem reenvio.
+Colar, teclar e ler o compositor pertencem so a Entrega: o `kit abrir` entrega o contrato ao executor novo pela porta de envio
+dela, sob a trava do pane (spec #66, historia 36), e so o envio do Religar ainda usa os passos soltos, como excecao nomeada no
+teste de arquitetura (`rust/crates/watchdog/tests/architecture.rs`, `tests/test_typing_architecture.py`).
 Parada ou aguardando por dois minutos, a entrega vai ao Tasks e ao Progress e dispara uma notificacao de desktop (uma
 por entrega, gravada em `notified_at` antes da chamada); `pane discard --pane P --id ID` remove o registro sem tocar no pane.
 

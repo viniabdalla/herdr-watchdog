@@ -54,11 +54,21 @@ elif args[:2]==['pane','get']:
  p=dict(next(p for p in panes if p['pane_id']==args[2]))
  if os.environ.get('KIT_SESSION_ON_PROMPT') and not (root/'prompted').exists():p['agent_session']=None
  result={'pane':p}
-elif args[:2]==['agent','prompt']:
+elif args[:2]==['agent','get']:
+ result={'agent':next(p for p in panes if p['pane_id']==args[2])}
+elif args[:2]==['agent','read']:
+ p=next(p for p in panes if p['pane_id']==args[2])
+ bg='\x1b[0m\x1b[48;2;51;30;30m'
+ print(bg+'\u203a '+p['draft']+'\x1b[0m' if p.get('draft') else bg+'\u203a \x1b[2mAsk to do anything\x1b[0m');sys.exit(0)
+elif args[:2]==['pane','send-text']:
  if os.environ.get('KIT_FAIL_PROMPT'):sys.exit('agent_prompt_stalled')
- (root/'prompted').touch()
- result={'status':'working'}
-elif args[:2] in (['agent','start'],['pane','send-text'],['pane','send-keys']):
+ next(p for p in panes if p['pane_id']==args[2])['draft']=args[3]
+ result={}
+elif args[:2]==['pane','send-keys']:
+ p=next(p for p in panes if p['pane_id']==args[2])
+ if args[3]=='Enter' and p.get('draft'):p['draft']='';(root/'prompted').touch()
+ result={}
+elif args[:2]==['agent','start']:
  if os.environ.get('KIT_FAIL_START') and args[:2]==['agent','start']:sys.exit('startup uncertain')
  if args[:2]==['agent','start']:
   target=args[args.index('--pane')+1]
@@ -118,7 +128,8 @@ p.write_text(json.dumps(v));print(json.dumps(v))
         calls = [json.loads(line) for line in (self.root/'herdr.jsonl').read_text().splitlines()]
         create = next(call for call in calls if call[:2] == ['tab', 'create'])
         self.assertEqual(create[create.index('--label')+1], 'Code Review')
-        prompts = [call[3] for call in calls if call[:2] == ['agent', 'prompt']]
+        # spec #66, story 36: each contract is pasted once through the Entrega's send door
+        prompts = [call[3] for call in calls if call[:2] == ['pane', 'send-text']]
         for reader, prompt in zip(readers, prompts):
             self.assertEqual(reader['review_base'], self.base)
             self.assertEqual(reader['review_head'], head)
@@ -161,11 +172,11 @@ p.write_text(json.dumps(v));print(json.dumps(v))
         calls=[json.loads(s) for s in (self.root/'herdr.jsonl').read_text().splitlines()]
         start=next(c for c in calls if c[:2]==['agent','start'])
         self.assertIn('--no-daemon',start[start.index('--')+1:])
-        prompt=next(c for c in calls if c[:2]==['agent','prompt'])
-        self.assertIn('--wait',prompt)
-        self.assertEqual(prompt[prompt.index('--until')+1],'working')
+        self.assertEqual([c for c in calls if c[:2]==['agent','prompt']],[])  # spec #66, story 36
+        prompt=next(c for c in calls if c[:2]==['pane','send-text'])
         self.assertEqual(prompt[2],result['pane'])
         self.assertEqual(prompt[3],Path(result['contract']).read_text())
+        self.assertEqual([c[3] for c in calls if c[:2]==['pane','send-keys']],['Enter'])
         self.assertIn('gpt-6.1-sol',start)
         self.assertIn('model_reasoning_effort="medium"',start)
         contract=Path(result['contract']).read_text()

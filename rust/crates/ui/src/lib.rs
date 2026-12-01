@@ -136,6 +136,7 @@ pub fn route_env(args: &[OsString], prog: &str, env: &Env, cwd: &Path) -> Routed
                     herdr_bin: env.herdr_bin.clone().unwrap_or_else(|| OsString::from("herdr")),
                     root: watchdog_base::disk::resolve(root),
                     cwd: cwd.to_path_buf(),
+                    watcher: env.entrega().watcher,
                 };
                 match watchdog_despacho::kit::run(&context, &kit) {
                     watchdog_despacho::kit::Outcome::Forward => Routed::ForwardToPython,

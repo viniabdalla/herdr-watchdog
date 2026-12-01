@@ -40,12 +40,6 @@ pub fn herdr_error(e: watchdog_base::herdr::HerdrError) -> Failure {
     Failure::Error(e.to_string())
 }
 
-/// `api.call(...)['agent']`.
-pub(crate) fn agent_of(api: &Herdr, pane: &str) -> Res<Value> {
-    let result = api.call(["agent", "get", pane]).map_err(herdr_error)?;
-    field(result.as_object().ok_or_else(|| Failure::Error("'agent'".into()))?, "agent").cloned()
-}
-
 fn agent_map(agent: &Value) -> Res<&serde_json::Map<String, Value>> {
     agent.as_object().ok_or_else(|| Failure::Error("agent invalido".into()))
 }
@@ -63,10 +57,6 @@ pub fn identity(agent: &Value) -> Res<Vec<Value>> {
     Ok(vec![field(map, "pane_id")?.clone(), field(map, "terminal_id")?.clone(), harness.clone(), value.cloned().unwrap_or(Value::Null)])
 }
 
-
-/// Uma frase, sem sessao, terminal ou conta (spec #66, "Recusas de envio").
-#[derive(Debug)]
-pub struct Refused(pub String);
 
 pub const HARNESSES: [&str; 2] = ["claude", "codex"];
 // docs/composer-captures.md, "Recommended send sequence (T43)".

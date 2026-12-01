@@ -225,6 +225,8 @@ def cli(args):
                 save(state)
             return out, 0, ''
         if (g, v) == ('pane', 'send-text'):
+            if state.get('fail', {}).get('pane send-text'):
+                return '', 1, state['fail']['pane send-text']
             p = pane_of(state, rest[0])
             if p.get('render_delay_reads'):  # the screen lags behind the paste for a few reads
                 p['stale_reads'], p['stale_draft'] = p['render_delay_reads'], p.get('draft', '')

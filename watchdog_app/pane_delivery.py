@@ -11,7 +11,7 @@ import sys
 import time
 import uuid
 
-from .composer import composer, is_rule, matches, state as composer_state  # noqa: F401 (the Religar still compares rows)
+from .composer import composer, matches, state as composer_state  # noqa: F401 (`composer` and `matches`: only the Religar sender, relink_delivery.py, still compares rows)
 from .herdr import Herdr
 from .store import atomic
 
@@ -39,19 +39,6 @@ def pane_lock(pane, session=None, *, deadline=None):
                     raise DeliveryPending('Aguardando a entrega anterior ao mesmo pane')
                 time.sleep(.05)
         yield pending
-
-
-def identity(agent):
-    session = agent['agent_session']
-    if not agent['agent'] or not session or session['kind'] != 'id' or not session['value']:
-        raise RuntimeError('Identidade nativa indisponível')
-    return (agent['pane_id'], agent['terminal_id'], agent['agent'], session['value'])
-
-
-def check_binding(agent, binding):
-    if identity(agent) != (binding.pane, binding.terminal, binding.kind, binding.session):
-        raise RuntimeError('O líder mudou; confira o vínculo antes de enviar')
-
 
 
 class DeliveryPending(RuntimeError):
@@ -125,6 +112,7 @@ def announce(job, path):
 
 
 def surface(api, pane):
+    # Exception named in tests/test_typing_architecture.py: only the Religar sender (relink_delivery.py) reads rows.
     return composer(api.output('agent', 'read', pane, '--source', 'visible', '--format', 'ansi'))
 
 
@@ -290,11 +278,6 @@ def archive_legacy(root=None):
 
 def queue_state_path(pending):
     return pending.with_name(prefix_of(pending)+'.stalled.json')
-
-
-def queue_notice(pane, session=None):
-    """No queue notice is typed any more (spec #66); Tasks and Progress read `held_deliveries` instead."""
-    return ''
 
 
 def held_deliveries(now=None, root=None):
