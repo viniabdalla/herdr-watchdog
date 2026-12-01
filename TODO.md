@@ -34,88 +34,18 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Executor Claude Haiku (claude-haiku-5-5) aberto pelo kit em 2026-11-27: pane w0:pC (aba w0:t8), branch watchdog/6977c39c/T24, grupo teste-haiku-2026-11-27. Teste real do kit com --harness claude.
   Aceite:
     Os critérios da issue #46.
+- [ ] T52 (#77) Triage section in TODO.md, shown as a collapsible group at the top of Tasks
+  ID: 255400a0-bd53-451e-9f60-3d65faae3e61
+  Resumo:
+    First slice of spec #44: a `## Triagem` section for what is not decided yet, shown as a collapsed TRIAGE group at the top of Tasks, outside Progress and dispatch. Asked by Vini because untriaged bugs filled the first screen of NEXT.
+  Origem: pedido-humano
+  Referência: spec #44 and issue #77 (docs/issues/77-t52-triagem-secao-e-grupo-no-tasks.md)
+  Execução:
+    Codex executor (gpt-6.1-sol, medium) opened by the kit on 2026-12-01 from the session in pane wA:pE, group spec44-triagem, worktree .worktrees/T52. It reports to wA:pE, not to the leader wA:p1. After integration, move the `[Bug #n]` and `[Feature]` items of Próximo into `## Triagem`.
+  Aceite:
+    The criteria of issue #77.
 
 ## Próximo
-- [ ] [Bug #29] Prévia do despacho classifica errado dependências em texto solto
-  ID: 1cdb7fd0-2848-4f93-a26d-9bfd2bd00a7a
-  Resumo:
-    Visto na rodada A/B/C do aceite T14 em test-watchdog-erase.
-  Origem: pedido-humano
-  Referência: docs/issues/29-previa-dependencia-texto-solto.md
-  Execução:
-    Aguarda a triagem do Vini (needs-triage).
-  Aceite:
-    Os critérios da issue #29.
-- [ ] [Bug #30] Um item do TODO sem ID derruba o Tasks inteiro
-  ID: d08d60fb-90ff-4286-9b3b-84573aa17eff
-  Resumo:
-    Visto na rodada A/B/C do aceite T14 em test-watchdog-erase.
-  Origem: pedido-humano
-  Referência: docs/issues/30-todo-item-sem-id-derruba-tasks.md
-  Execução:
-    Aguarda a triagem do Vini (needs-triage).
-  Aceite:
-    Os critérios da issue #30.
-- [ ] [Bug #31] Seleção guarda tarefas que sumiram do TODO e trava o despacho
-  ID: 1c768125-eac9-42cf-917d-394c99e7b9c2
-  Resumo:
-    Visto na rodada A/B/C do aceite T14 em test-watchdog-erase.
-  Origem: pedido-humano
-  Referência: docs/issues/31-selecao-fantasma-trava-despacho.md
-  Execução:
-    Aguarda a triagem do Vini (needs-triage).
-  Aceite:
-    Os critérios da issue #31.
-- [ ] [Bug #32] Meta colada no Claude sem Enter: despacho não confirmado e Fila travada falsa
-  ID: fabe3044-b23a-4475-a920-71c8c7077d63
-  Resumo:
-    Visto na rodada A/B/C do aceite T14 em test-watchdog-erase. É o mais grave: travou a fila do líder e deixou o grupo sem goal.
-  Origem: pedido-humano
-  Referência: docs/issues/32-meta-colada-sem-enter-no-claude.md
-  Execução:
-    Aguarda a triagem do Vini (needs-triage).
-  Aceite:
-    Os critérios da issue #32.
-- [ ] [Bug #33] Curador mostra falha em estados transitórios depois do /clear
-  ID: ee7dfc7b-de01-4441-a248-160bbfe66e3d
-  Resumo:
-    Visto na rodada A/B/C do aceite T14 em test-watchdog-erase.
-  Origem: pedido-humano
-  Referência: docs/issues/33-curador-falha-transitoria-apos-clear.md
-  Execução:
-    Aguarda a triagem do Vini (needs-triage).
-  Aceite:
-    Os critérios da issue #33.
-- [ ] [Bug #34] kit abrir para na tela de confiança do Codex e entrega sem trava
-  ID: 13e604b6-d07e-481a-9543-8b79a0857acb
-  Resumo:
-    Visto na rodada A/B/C do aceite T14 em test-watchdog-erase.
-  Origem: pedido-humano
-  Referência: docs/issues/34-kit-abrir-tela-de-confianca-codex.md
-  Execução:
-    Aguarda a triagem do Vini (needs-triage).
-  Aceite:
-    Os critérios da issue #34.
-- [ ] [Bug #35] Progress mostra executor ativo como Bloqueado com JSON cru
-  ID: 515fcc72-d3e2-40c3-a401-51733c0aef30
-  Resumo:
-    Visto na rodada A/B/C do aceite T14 em test-watchdog-erase.
-  Origem: pedido-humano
-  Referência: docs/issues/35-progress-executor-ativo-bloqueado.md
-  Execução:
-    Aguarda a triagem do Vini (needs-triage).
-  Aceite:
-    Os critérios da issue #35.
-- [ ] [Feature] Correções da revisão R3: três P2 no Progress e um P3 no instalador
-  ID: fb43c591-17d7-4201-b5a8-5b416e7bb648
-  Resumo:
-    Vini pediu spec antes de implementar; depois os tickets vão para o Dispatch.
-  Origem: pedido-humano
-  Referência: .watchdog/run/2026-11-25/R3-Integral-Spec-c6ed3067-relatorio.md e R3-Integral-Standards-8ea9753c-relatorio.md
-  Execução:
-    Ainda não iniciada.
-  Aceite:
-    Spec publicada com aprovação do Vini e tickets prontos para o Dispatch.
 - [ ] T21 (#26) Trocar e lembrar a pasta da aba
   ID: e81f510c-ae62-4ee9-8e2b-6b937b521fc4
   Resumo:
@@ -184,15 +114,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     O run cb0a2492-8455-45ed-ba2b-1b3b39638fdb integrou o trabalho em ae529e2. O comando project-instructions oferece preview, apply com confirmação e check. Conforme docs/project-instructions.md, resta o agente confirmar na conversa a versão lida, como registra pedidos e sugestões e qual evidência exige para concluir.
   Aceite:
     identificar instruções ausentes ou desatualizadas, apresentar a atualização antes de aplicá-la e verificar sua leitura pelo agente; não criar outra lista nem alterar TODOs de outros projetos sem autorização.
-- [ ] [Feature] Trazer a tradução já existente para os painéis desta branch
-  ID: ba3b21fa-c410-4952-8fe8-222a5bc6f9de
-  Resumo:
-    A tradução EN/pt-BR e o seletor compartilhado foram entregues no P9 da branch feat/bundled-matt-workflow.
-  Origem: legado-nao-confirmado
-  Execução:
-    Run 7aa353c2-9f6d-4e2f-b038-886a7fd92115, candidato b1b75b3 integrado naquela branch. O guia de lá é docs/interface-languages.md e o fechamento do P9 está em d45b935. Este checkout ainda tem rótulos em inglês e não contém o catálogo do P9. Resta conferir o reaproveitamento nos quatro painéis e o idioma inicial. O P9 inicia em inglês.
-  Aceite:
-    Demonstrar com evidência verificável o resultado já solicitado: apresentar primeiro os painéis Tarefas, Progresso, Arquivos e Agentes em português para facilitar o uso.
 - [ ] T25 (#48) Progress mostra os executores do checkout de integração
   ID: c00475cc-d266-4fb6-b8cd-31c2dc3219b7
   Resumo:
@@ -294,6 +215,95 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: T40 (#64).
   Aceite:
     The criteria of issue #65.
+- [ ] [Bug #29] Prévia do despacho classifica errado dependências em texto solto
+  ID: 1cdb7fd0-2848-4f93-a26d-9bfd2bd00a7a
+  Resumo:
+    Visto na rodada A/B/C do aceite T14 em test-watchdog-erase.
+  Origem: pedido-humano
+  Referência: docs/issues/29-previa-dependencia-texto-solto.md
+  Execução:
+    Aguarda a triagem do Vini (needs-triage).
+  Aceite:
+    Os critérios da issue #29.
+- [ ] [Bug #30] Um item do TODO sem ID derruba o Tasks inteiro
+  ID: d08d60fb-90ff-4286-9b3b-84573aa17eff
+  Resumo:
+    Visto na rodada A/B/C do aceite T14 em test-watchdog-erase.
+  Origem: pedido-humano
+  Referência: docs/issues/30-todo-item-sem-id-derruba-tasks.md
+  Execução:
+    Aguarda a triagem do Vini (needs-triage).
+  Aceite:
+    Os critérios da issue #30.
+- [ ] [Bug #31] Seleção guarda tarefas que sumiram do TODO e trava o despacho
+  ID: 1c768125-eac9-42cf-917d-394c99e7b9c2
+  Resumo:
+    Visto na rodada A/B/C do aceite T14 em test-watchdog-erase.
+  Origem: pedido-humano
+  Referência: docs/issues/31-selecao-fantasma-trava-despacho.md
+  Execução:
+    Aguarda a triagem do Vini (needs-triage).
+  Aceite:
+    Os critérios da issue #31.
+- [ ] [Bug #32] Meta colada no Claude sem Enter: despacho não confirmado e Fila travada falsa
+  ID: fabe3044-b23a-4475-a920-71c8c7077d63
+  Resumo:
+    Visto na rodada A/B/C do aceite T14 em test-watchdog-erase. É o mais grave: travou a fila do líder e deixou o grupo sem goal.
+  Origem: pedido-humano
+  Referência: docs/issues/32-meta-colada-sem-enter-no-claude.md
+  Execução:
+    Aguarda a triagem do Vini (needs-triage).
+  Aceite:
+    Os critérios da issue #32.
+- [ ] [Bug #33] Curador mostra falha em estados transitórios depois do /clear
+  ID: ee7dfc7b-de01-4441-a248-160bbfe66e3d
+  Resumo:
+    Visto na rodada A/B/C do aceite T14 em test-watchdog-erase.
+  Origem: pedido-humano
+  Referência: docs/issues/33-curador-falha-transitoria-apos-clear.md
+  Execução:
+    Aguarda a triagem do Vini (needs-triage).
+  Aceite:
+    Os critérios da issue #33.
+- [ ] [Bug #34] kit abrir para na tela de confiança do Codex e entrega sem trava
+  ID: 13e604b6-d07e-481a-9543-8b79a0857acb
+  Resumo:
+    Visto na rodada A/B/C do aceite T14 em test-watchdog-erase.
+  Origem: pedido-humano
+  Referência: docs/issues/34-kit-abrir-tela-de-confianca-codex.md
+  Execução:
+    Aguarda a triagem do Vini (needs-triage).
+  Aceite:
+    Os critérios da issue #34.
+- [ ] [Bug #35] Progress mostra executor ativo como Bloqueado com JSON cru
+  ID: 515fcc72-d3e2-40c3-a401-51733c0aef30
+  Resumo:
+    Visto na rodada A/B/C do aceite T14 em test-watchdog-erase.
+  Origem: pedido-humano
+  Referência: docs/issues/35-progress-executor-ativo-bloqueado.md
+  Execução:
+    Aguarda a triagem do Vini (needs-triage).
+  Aceite:
+    Os critérios da issue #35.
+- [ ] [Feature] Correções da revisão R3: três P2 no Progress e um P3 no instalador
+  ID: fb43c591-17d7-4201-b5a8-5b416e7bb648
+  Resumo:
+    Vini pediu spec antes de implementar; depois os tickets vão para o Dispatch.
+  Origem: pedido-humano
+  Referência: .watchdog/run/2026-11-25/R3-Integral-Spec-c6ed3067-relatorio.md e R3-Integral-Standards-8ea9753c-relatorio.md
+  Execução:
+    Ainda não iniciada.
+  Aceite:
+    Spec publicada com aprovação do Vini e tickets prontos para o Dispatch.
+- [ ] [Feature] Trazer a tradução já existente para os painéis desta branch
+  ID: ba3b21fa-c410-4952-8fe8-222a5bc6f9de
+  Resumo:
+    A tradução EN/pt-BR e o seletor compartilhado foram entregues no P9 da branch feat/bundled-matt-workflow.
+  Origem: legado-nao-confirmado
+  Execução:
+    Run 7aa353c2-9f6d-4e2f-b038-886a7fd92115, candidato b1b75b3 integrado naquela branch. O guia de lá é docs/interface-languages.md e o fechamento do P9 está em d45b935. Este checkout ainda tem rótulos em inglês e não contém o catálogo do P9. Resta conferir o reaproveitamento nos quatro painéis e o idioma inicial. O P9 inicia em inglês.
+  Aceite:
+    Demonstrar com evidência verificável o resultado já solicitado: apresentar primeiro os painéis Tarefas, Progresso, Arquivos e Agentes em português para facilitar o uso.
 
 ## Bloqueado
 - [ ] [Verificação] Dar aceite ao modo Para um agente
