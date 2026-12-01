@@ -19,7 +19,7 @@ from . import todo_format as schema
 SECTIONS = ('In progress', 'Next', 'Blocked', 'Done')
 ALIASES = {'in progress': 'In progress', 'em andamento': 'In progress',
            'next': 'Next', 'proximo': 'Next', 'blocked': 'Blocked',
-           'bloqueado': 'Blocked', 'done': 'Done', 'feito': 'Done'}
+           'bloqueado': 'Blocked', 'done': 'Done', 'feito': 'Done', 'triagem': 'Triage', 'triage': 'Triage'}
 TASK = re.compile(r'^(\s*[-*] )\[([ xX])\] (.+?)\s*$')
 
 
@@ -54,6 +54,7 @@ class Snapshot:
     tasks: tuple
     format_version: int = 0
     migrations: tuple = ()
+    triage: tuple = ()
 
     @classmethod
     def read(cls, repo):
@@ -146,7 +147,9 @@ class Snapshot:
         retired = {old for record in migrations if record['kind'] == 'identity' for old in record['ids']}
         if any(task.id in retired for task in tasks):
             schema.error(1, 'ID aposentado reutilizado; revisar mudança de identidade explícita')
-        return cls(repo, raw, hashlib.sha256(raw).hexdigest(), tuple(tasks), version, tuple(migrations))
+        return cls(repo, raw, hashlib.sha256(raw).hexdigest(),
+                   tuple(t for t in tasks if t.section != 'Triage'), version, tuple(migrations),
+                   tuple(t for t in tasks if t.section == 'Triage'))
 
     def selected(self, ids):
         ids = set(ids)

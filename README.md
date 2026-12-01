@@ -461,6 +461,17 @@ separate probe RunStores must explicitly share the main session-policy registry.
 
 ## Formato único do TODO.md
 
+A seção opcional `## Triagem` (alias `Triage`) vem antes de `## Em andamento`.
+Pode ficar vazia; seus itens usam `[ ]` e todos os campos normais, com `Aceite: a definir na triagem`
+quando o aceite ainda não estiver decidido. Eles aguardam classificação do Vini e ficam fora
+das contagens de tarefas e progresso, da seleção, do despacho e do grupo. No Tasks,
+aparecem no topo em `▶ TRIAGEM (n)`, inicialmente recolhida. Enter, setas e clique abrem
+o grupo; cada item mostra a origem e permite abrir o resumo. `watchdog todo status`
+mostra a quantidade em `triage`, separada de `tasks`, `open` e `done`.
+
+Pedido claro do Vini que não será concluído nesta mesma resposta vai para `## Triagem` na hora.
+Issue de defeito aberta (`[Bug #n]`) vai para `## Triagem`, não para `## Próximo`.
+
 O formato antigo continua aceito, sem conversão automática. Para adotar o formato
 versionado, o frontmatter declara `watchdog_todo: 1`. Cada tarefa tem UUID fixo,
 título na linha do checkbox, resumo, origem, execução e aceite no próprio TODO:

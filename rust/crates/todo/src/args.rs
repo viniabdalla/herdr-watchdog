@@ -6,7 +6,7 @@
 //! terminal) e a ajuda e desenhada para a largura de terminal, mas nao quebra
 //! os textos de ajuda em larguras menores que ~68 colunas.
 
-pub const CHOICES: [&str; 4] = ["validate", "preview", "render", "apply"];
+pub const CHOICES: [&str; 5] = ["validate", "status", "preview", "render", "apply"];
 const DESCRIPTION: &str = "Read/validate TODOs and explicitly preview, render or apply one migration.";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -445,7 +445,7 @@ mod tests {
     fn usage_wraps_like_argparse() {
         assert_eq!(
             usage("watchdog", 80),
-            "usage: watchdog [-h] [--repo REPO] [--state-dir STATE_DIR]\n                [--proposal PROPOSAL] [--task TASK] [--new-id NEW_ID]\n                [--confirm]\n                {validate,preview,render,apply}\n"
+            "usage: watchdog [-h] [--repo REPO] [--state-dir STATE_DIR]\n                [--proposal PROPOSAL] [--task TASK] [--new-id NEW_ID]\n                [--confirm]\n                {validate,status,preview,render,apply}\n"
         );
     }
 
@@ -460,7 +460,7 @@ mod tests {
         assert_eq!(error_line(&[]), "watchdog: error: the following arguments are required: action");
         assert_eq!(
             error_line(&["bogus"]),
-            "watchdog: error: argument action: invalid choice: 'bogus' (choose from 'validate', 'preview', 'render', 'apply')"
+            "watchdog: error: argument action: invalid choice: 'bogus' (choose from 'validate', 'status', 'preview', 'render', 'apply')"
         );
         assert_eq!(error_line(&["validate", "--x"]), "watchdog: error: unrecognized arguments: --x");
         assert_eq!(error_line(&["validate", "--repo"]), "watchdog: error: argument --repo: expected one argument");

@@ -132,6 +132,7 @@ class TasksUI:
         self.snapshot = None
         self.selected, self.proposal_selected = set(), set()
         self.expanded = set()
+        self.triage_open = False
         self.actions_visible = False
         self.cursor, self.scroll = 0, 0
         self.mode, self.pending = 'tasks', None
@@ -299,7 +300,7 @@ class TasksUI:
             snapshot = Snapshot.read(self.repo)
             if self.snapshot and snapshot.digest != self.snapshot.digest:
                 if self.snapshot.format_version == snapshot.format_version == 1:
-                    self.expanded.intersection_update(t.id for t in snapshot.tasks)
+                    self.expanded.intersection_update(t.id for t in (*snapshot.tasks, *snapshot.triage))
                 else:
                     self.expanded = remap(self.snapshot, snapshot, self.expanded) or set()
                 # Keep the selection when only other tasks changed (ideas added, rows moved).
@@ -525,6 +526,20 @@ class TasksUI:
         rows.extend(self.run_rows())
         if not self.snapshot:
             return rows + [('TODO.md is unavailable. Create or fix it in the project folder.', None, None)]
+        if self.snapshot.triage:
+            opened = getattr(self, 'triage_open', False)
+            rows.append((('▼' if opened else '▶') + f' TRIAGEM ({len(self.snapshot.triage)})', None, 'triage-header'))
+            if opened:
+                for task in self.snapshot.triage:
+                    origin = ('issue' if task.title.startswith('[Bug #') else
+                              {'pedido-humano': 'Vini', 'sugestao-agente': 'agente',
+                               'legado-nao-confirmado': 'legado'}.get(task.origin, 'legado'))
+                    arrow = '▾' if task.id in self.expanded else '▸'
+                    rows.append(('  ' + arrow + ' ' + task.title + ' (' + origin + ')', None, task.id))
+                    if task.id in self.expanded:
+                        rows.append(('    Resumo:', None, None))
+                        rows.extend(('      ' + line, None, None)
+                                    for line in task_summary(self.snapshot, task).splitlines())
         suggestions = {a['id']: a for a in (self.result or {}).get('actions', []) if 'id' in a}
         for section in SECTIONS:
             tasks = [t for t in self.snapshot.tasks if t.section == section]
@@ -670,8 +685,11 @@ class TasksUI:
             put(screen, y, text, attr)
             if identity is not None:
                 if self.mode == 'tasks':
-                    self.targets.append((4, y, w - 5, ('toggle', identity)))
-                    self.targets.append((0, y, 4, ('item', identity)))
+                    if identity == 'triage-header':
+                        self.targets.append((0, y, w - 1, ('toggle', identity)))
+                    else:
+                        self.targets.append((4, y, w - 5, ('toggle', identity)))
+                        self.targets.append((0, y, 4, ('item', identity)))
                 else:
                     self.targets.append((0, y, w - 1, ('item', identity)))
         for offset, x, label, action in packed:
@@ -1050,6 +1068,10 @@ class TasksUI:
             identities = getattr(self, 'visible_identifiers', [])
             if identities:
                 identity = identities[min(self.cursor, len(identities) - 1)]
+                if identity == 'triage-header':
+                    self.triage_open = (key == 'right' or
+                                        (key != 'left' and not getattr(self, 'triage_open', False)))
+                    return True
                 if key == 'right':
                     self.expanded.add(identity)
                 elif key == 'left':
@@ -1062,6 +1084,10 @@ class TasksUI:
             if not identities:
                 return True
             identity = identities[min(self.cursor, len(identities) - 1)]
+            if self.mode == 'tasks' and (identity == 'triage-header' or
+                                         any(t.id == identity for t in self.snapshot.triage)):
+                self.notice = 'Triagem: classifique o item antes de selecionar ou despachar.'
+                return True
             if self.mode == 'proposals':
                 selected = self.proposal_selected
             else:
