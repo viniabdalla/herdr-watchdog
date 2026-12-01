@@ -20,6 +20,26 @@ def safe(text):
     return ''.join(c if c.isprintable() else ' ' for c in str(text))
 
 
+def release_flow_control(fd):
+    """Spec #45 L50: Ctrl-Q (XON) precisa chegar ao painel; devolve o restauro do terminal.
+
+    Sem terminal (pipe, arquivo) não há nada a liberar e o restauro não faz nada.
+    Ctrl-C continua gerando SIGINT: só o IXON é desligado.
+    """
+    try:
+        import termios
+        saved = termios.tcgetattr(fd)
+    except Exception:  # not a tty: termios.error, OSError, ValueError or no termios module
+        return lambda: None
+    no_ixon = list(saved)
+    no_ixon[0] &= ~termios.IXON
+    termios.tcsetattr(fd, termios.TCSADRAIN, no_ixon)
+
+    def restore():
+        termios.tcsetattr(fd, termios.TCSADRAIN, saved)
+    return restore
+
+
 def put(screen, y, text, attr=0, x=0):
     h, w = screen.getmaxyx()
     if 0 <= y < h and 0 <= x < w - 1:
@@ -115,6 +135,7 @@ class TasksUI:
         self.actions_visible = False
         self.cursor, self.scroll = 0, 0
         self.mode, self.pending = 'tasks', None
+        self.quit_return = ('tasks', None)
         self.notice, self.review_status = '', 'Codex: waiting for a completed reply'
         self.result = None
         self.job = ReviewJob()
@@ -297,9 +318,9 @@ class TasksUI:
                     if self.pending['kind'] in ('orchestrate', 'fresh'):
                         self.pending['changes'] = pending(self.repo)
                     self.notice = 'TODO changed elsewhere; selected tasks unchanged, confirmation updated'
-                elif self.mode not in ('tasks', 'clean_setup', 'audit', 'skill_preview', 'relink_wait'):
+                elif self.resume_mode() not in ('tasks', 'clean_setup', 'audit', 'skill_preview', 'relink_wait'):
                     self.notice = 'A selected task changed; confirmation cancelled. Select again.'
-                    self.mode, self.pending = 'tasks', None
+                    self.drop_to_tasks()
             self.snapshot = snapshot
         except (OSError, RuntimeError, UnicodeError) as error:
             self.snapshot = None
@@ -538,6 +559,17 @@ class TasksUI:
             rows.append(('', None, None))
         return rows
 
+    def resume_mode(self):
+        """Modo a que a tela volta: o da pergunta de saída, quando ela está aberta."""
+        return self.quit_return[0] if self.mode == 'quit_confirm' else self.mode
+
+    def drop_to_tasks(self):
+        """Spec #45 L48: a pergunta de saída continua aberta; só o modo guardado volta para tasks."""
+        if self.mode == 'quit_confirm':
+            self.quit_return = ('tasks', None)
+        else:
+            self.mode, self.pending = 'tasks', None
+
     def draw(self):
         screen = self.screen
         screen.erase()
@@ -546,12 +578,18 @@ class TasksUI:
         put(screen, 0, 'WATCHDOG / TASKS', curses.A_BOLD)
         put(screen, 1, self.repo.name + ' · ' + self.session.label)
         if h < 10 or w < 24:
-            put(screen, h - 2, 'Enlarge this pane · q exits')
+            if self.mode == 'quit_confirm':
+                put(screen, h - 2, 'Sair do Tasks? y sim · n não', curses.A_BOLD)
+            else:
+                put(screen, h - 2, 'Enlarge this pane · Ctrl-Q sai')
             screen.refresh()
             return
         put(screen, 2, self.review_status)
-        put(screen, 3, self.notice, curses.A_BOLD)
-        if self.mode == 'relink_wait':
+        put(screen, 3, 'Sair do Tasks?' if self.mode == 'quit_confirm' else self.notice, curses.A_BOLD)
+        if self.mode == 'quit_confirm':
+            buttons = [('Sim y', 'y'), ('Não n', 'n')]
+            hint = 'y: sair do Tasks · n/Esc: continuar no painel'
+        elif self.mode == 'relink_wait':
             buttons = [('Cancelar Esc', 'escape')]
             hint = 'Aguardando a skill no destino escolhido · Esc invalida a tentativa'
         elif self.mode == 'skill_preview':
@@ -578,11 +616,11 @@ class TasksUI:
             buttons = [('Apply a', 'a'), ('Recheck R', 'R'), ('Back Esc', 'escape')]
             hint = 'Space: select · j/k: move · a: apply selected'
         elif not full_controls():
-            buttons = [('Review Curator r', 'r'), ('Verify Leader v', 'v'), ('Despachar p', 'p'), ('Implementar aqui h', 'h'), ('Quit q', 'q')]
+            buttons = [('Review Curator r', 'r'), ('Verify Leader v', 'v'), ('Despachar p', 'p'), ('Implementar aqui h', 'h'), ('Quit Ctrl-Q', '\x11')]
             hint = 'Space: selecionar · Enter/▸: resumo · r: Review Curator · v: Verify Leader'
         else:
             buttons = [('Auditoria A', 'A'), ('Agents m', 'm'), ('Clean sessions c', 'c'), ('Despachar p', 'p'), ('Implementar aqui h', 'h'), ('Orchestrate o', 'o'), ('Send s', 's'), ('Done d', 'd'), ('Review Curator r', 'r'), ('Verify Leader v', 'v'),
-                       ('Start i', 'i'), ('Next n', 'n'), ('Envio avançado D', 'D'), ('Quit q', 'q')]
+                       ('Start i', 'i'), ('Next n', 'n'), ('Envio avançado D', 'D'), ('Quit Ctrl-Q', '\x11')]
             hint = 'Space: select · Enter/▸: resumo · r: Review Curator · v: Verify Leader · 0: novo agente · P: planejar · C: opções'
         if self.mode == 'tasks' and not self.actions_visible:
             buttons = []
@@ -803,24 +841,38 @@ class TasksUI:
         self.mode, self.pending = 'tasks', None
         self.selected.clear();self.scroll = 0;self.cursor = 0;self.follow_cursor = True
 
+    def handle_quit(self, key):
+        """Spec #45 L48: y sai; n e Esc voltam ao estado guardado; outras teclas são ignoradas."""
+        if key == 'y':
+            return False
+        if key in ('n', 'escape'):
+            self.mode, self.pending = self.quit_return
+        return True
+
     def handle(self, key):
+        if self.mode == 'quit_confirm':
+            return self.handle_quit(key)
+        if key == '\x11':
+            # Spec #45 L47: Ctrl-Q abre a confirmação em qualquer modo, guardando onde estava.
+            self.quit_return = (self.mode, self.pending)
+            self.mode = 'quit_confirm'
+            return True
         if key == 'escape':
+            if self.mode == 'tasks':
+                return True  # Spec #45 L45: Esc na lista principal não fecha o painel.
             if self.mode == 'relink_wait':
                 from . import relink
                 from .relink_delivery import step
                 relink.cancel(self.relink_ref)
                 step(self.relink_ref, relink.read(self.relink_ref))
-            if self.mode != 'tasks':
-                self.mode, self.pending = 'tasks', None
-                self.notice = 'Cancelled';self.scroll = 0;self.cursor = 0;self.follow_cursor = True
-            else:
-                return False
+            self.mode, self.pending = 'tasks', None
+            self.notice = 'Cancelled';self.scroll = 0;self.cursor = 0;self.follow_cursor = True
             return True
         if self.mode == 'relink_wait':
-            return key != 'q'
+            return True
         h, w = self.screen.getmaxyx()
         if h < 10 or w < 24:
-            return key != 'q'
+            return True
         if self.mode == 'skill_preview':
             text = self.pending['prompt']
             position = self.skill_cursor
@@ -1029,7 +1081,7 @@ class TasksUI:
                 self.job.start(self.session, self.snapshot, force=True)
                 self.mode = 'tasks';self.open_when_ready = True
         elif key == 'q':
-            return False
+            return True  # Spec #45 L46: q não sai mais; só Ctrl-Q, com confirmação.
         elif not full_controls() and key in DISABLED_KEYS:
             return True
         elif key == 'L' and getattr(self.session, 'link', False):
@@ -1161,6 +1213,7 @@ class TasksUI:
             curses.curs_set(0)
         except curses.error:
             pass
+        restore_tty = release_flow_control(0)  # Spec #45 L50: Ctrl-Q chega ao painel (IXON desligado).
         screen.keypad(True);screen.timeout(300)
         curses.mouseinterval(150)
         curses.mousemask(curses.ALL_MOUSE_EVENTS)
@@ -1187,6 +1240,7 @@ class TasksUI:
                     if self.mode in ('confirm', 'audit'):
                         self.mode, self.pending = 'tasks', None
         finally:
+            restore_tty()
             self.job.close()
 
 

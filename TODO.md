@@ -24,18 +24,187 @@ O brainstorm foi encerrado na spec anterior. Em 25/11, Vini retirou do escopo a 
 Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado depois do `/to-tickets`).
 
 ## Em andamento
-- [ ] T24 (#46) Tasks só sai com Ctrl-Q, com confirmação sim/não
-  ID: 0c8b784e-dccc-40bd-a86e-77bf96c55961
+- [ ] T52 (#77) Triage section in TODO.md, shown as a collapsible group at the top of Tasks
+  ID: 255400a0-bd53-451e-9f60-3d65faae3e61
   Resumo:
-    Esc e q não fecham mais o Tasks; só Ctrl-Q (tecla ou botão [Quit Ctrl-Q]) sai, depois de confirmar sim/não.
+    First slice of spec #44: a `## Triagem` section for what is not decided yet, shown as a collapsed TRIAGE group at the top of Tasks, outside Progress and dispatch. Asked by Vini because untriaged bugs filled the first screen of NEXT.
   Origem: pedido-humano
-  Referência: spec #45 e issue #46 (docs/issues/46-t24-tasks-sai-so-com-ctrl-q.md)
+  Referência: spec #44 and issue #77 (docs/issues/77-t52-triagem-secao-e-grupo-no-tasks.md)
   Execução:
-    Executor Claude Haiku (claude-haiku-5-5) aberto pelo kit em 2026-11-27: pane w0:pC (aba w0:t8), branch watchdog/6977c39c/T24, grupo teste-haiku-2026-11-27. Teste real do kit com --harness claude.
+    Codex executor (gpt-6.1-sol, medium) opened by the kit on 2026-12-01 from the session in pane wA:pE, group spec44-triagem, worktree .worktrees/T52. It reports to wA:pE, not to the leader wA:p1. After integration, move the `[Bug #n]` and `[Feature]` items of Próximo into `## Triagem`.
   Aceite:
-    Os critérios da issue #46.
+    The criteria of issue #77.
 
 ## Próximo
+- [ ] T21 (#26) Trocar e lembrar a pasta da aba
+  ID: e81f510c-ae62-4ee9-8e2b-6b937b521fc4
+  Resumo:
+    Trocar e lembrar a pasta da aba.
+  Origem: pedido-humano
+  Referência: spec #25 e issue #26 (docs/issues/26-trocar-e-lembrar-a-pasta-da-aba.md)
+  Execução:
+    Liberado. A spec #25 teve as duas recusas reproduzidas numa worktree Git temporária.
+  Aceite:
+    A lista contém as worktrees do repositório do Tasks, inclusive a original, e identifica a atual.
+    Ao escolher B, o Tasks passa a ler o TODO de B e Progress, Artifacts e Yazi passam a acompanhar B. Os quatro conservam os mesmos panes.
+    Reabrir o Watchdog recupera B. Selecionar A na mesma lista traz os quatro painéis de volta.
+    Quando a troca é recusada, o Tasks informa na tela o motivo e o próximo passo.
+    Demonstrar o percurso com duas worktrees e uma segunda aba em recursos isolados. Conferir que os painéis da outra aba e o state.db compartilhado ficam intactos.
+- [ ] T22 (#27) Despachar ao mesmo líder depois de trocar a pasta
+  ID: daff81d9-4574-42fc-9bd2-ea09e2e2d9c1
+  Resumo:
+    Despachar ao mesmo líder depois de trocar a pasta.
+  Origem: pedido-humano
+  Referência: spec #25 e issue #27 (docs/issues/27-despachar-ao-mesmo-lider-depois-da-troca.md)
+  Execução:
+    Bloqueado por: T21 (#26).
+  Aceite:
+    Em recursos isolados, ligar o líder em A, trocar a aba para B, marcar uma tarefa de B e confirmar o primeiro despacho. Conferir na mensagem recebida a tarefa e o caminho de B, na mesma conversa.
+    Repetir com um grupo que já tem meta nessa conversa. A atualização incremental também leva o caminho de B. Ao voltar para A, o próximo despacho leva o caminho de A.
+    Religar mantém a conferência de identidade. Se o líder começou em A e o Tasks está em B, uma religação recusada identifica as duas pastas e orienta voltar a A ou abrir um líder em B.
+    Toda recusa de despacho ou religação explica o motivo e o próximo passo na tela. Conferir que as ações preservam os painéis da outra aba e o state.db compartilhado.
+- [ ] T23 (#28) Levar a seleção aos seis botões de skill do Tasks
+  ID: da3dc660-82bc-4771-ac62-6e07bf5e5c6c
+  Resumo:
+    Levar a seleção aos seis botões de skill do Tasks.
+  Origem: pedido-humano
+  Referência: spec #24 e issue #28 (docs/issues/28-selecao-nos-seis-botoes-de-skill.md)
+  Execução:
+    Liberado; pode começar em paralelo com T21 (#26). Reproduzido em terminal isolado que grill-with-docs envia só o nome da skill mesmo com tarefa marcada.
+  Aceite:
+    Com zero tarefas marcadas e o cursor sobre uma linha, enviar o comando habitual com seus argumentos, sem acrescentar tarefa.
+    Com A marcada e o cursor em B, mostrar e enviar o caminho do TODO da worktree, o título e o ID de A.
+    Com várias marcadas, incluir apenas essas tarefas na ordem do painel. Títulos iguais continuam distinguíveis pelos IDs.
+    Em todos os casos, code-review conserva o intervalo do grupo e to-tickets conserva o caminho da spec quando disponíveis. Conferir também os avisos próprios quando faltarem dados.
+    Enter entrega uma vez o texto exibido, inclusive após edição. Esc cancela a prévia sem envio. Abrir e cancelar preservam a seleção e o grupo.
+- [ ] [Verificação] Conferir o limite de contexto e a leitura após compactação
+  ID: e3f85c0d-2191-449c-a650-95e52a95c3e2
+  Resumo:
+    Confirmar o limite usado por cada sessão e observar a leitura depois de compactar.
+  Origem: pedido-humano
+  Execução:
+    O Progress já mostra usado/limite, barra por nível e ausência de dados (spec #21, a74a7ae e tests/test_progress_board.py). Agents mostra o percentual e permite ajustar a janela do Claude. O mesmo UUID consta em Feito na branch feat/bundled-matt-workflow (9fb46f3). Neste checkout o Codex usa a janela informada pela sessão. Resta confirmar a política dos 500.000 tokens e observar uma compactação real.
+  Aceite:
+    mostrar usado/limite, percentual e estado em texto e cor. Sugestão: verde abaixo de 80%, amarelo a partir de 80%, vermelho ao atingir ou ultrapassar 100%. Dado ausente aparece como indisponível. Verificar o limite exato e a atualização após compactação.
+- [ ] [Verificação] Validar a auditoria independente em uma aba real
+  ID: cfd2e586-f9a2-413f-b9cc-5598ef64970d
+  Resumo:
+    A auditoria já existe. Falta observar a sessão nova na pasta do projeto e a entrega do relatório ao líder.
+  Origem: pedido-humano
+  Execução:
+    O run 4d9a065c-b879-4f18-b95e-6f8fbb2e081e integrou d7f5ca1 em 4803b90. Auditoria está disponível no modo de controles completos. docs/verification-audit-2026-11-23.md registra a escolha de modelo, a sessão somente leitura e o relatório com Herdr e Codex simulados. O aceite de ponta a ponta continua pendente.
+  Aceite:
+    Demonstrar com evidência verificável o resultado já solicitado: abrir uma nova janela no Herdr para uma sessão com contexto limpo, iniciada no diretório do projeto e dedicada à leitura do estado atual.
+- [ ] [Verificação] Confirmar a leitura das instruções de TODO por um agente
+  ID: 9f4cdfb9-3b30-4d69-a178-aa3ff61301a6
+  Resumo:
+    A instalação e a verificação de AGENTS.md e CLAUDE.md já existem. Falta o registro da leitura pelo agente do projeto.
+  Origem: legado-nao-confirmado
+  Execução:
+    O run cb0a2492-8455-45ed-ba2b-1b3b39638fdb integrou o trabalho em ae529e2. O comando project-instructions oferece preview, apply com confirmação e check. Conforme docs/project-instructions.md, resta o agente confirmar na conversa a versão lida, como registra pedidos e sugestões e qual evidência exige para concluir.
+  Aceite:
+    identificar instruções ausentes ou desatualizadas, apresentar a atualização antes de aplicá-la e verificar sua leitura pelo agente; não criar outra lista nem alterar TODOs de outros projetos sem autorização.
+- [ ] T25 (#48) Progress mostra os executores do checkout de integração
+  ID: c00475cc-d266-4fb6-b8cd-31c2dc3219b7
+  Resumo:
+    O Progress lê também o .watchdog/executors.json do "Checkout de integração:" do Dispatch; hoje o T24 (Haiku) não aparece em AGENTES.
+  Origem: pedido-humano
+  Referência: spec #47 e issue #48 (docs/issues/48-t25-progress-executores-da-integracao.md)
+  Execução:
+    Pronto para despacho pelo Tasks (treino do Watchdog).
+  Aceite:
+    Os critérios da issue #48.
+- [ ] T33 (#57) Serve `kit fechar`, `perguntar`, `responder` and `desbloquear` from Rust
+  ID: d3b22aea-c7a1-48e7-9c84-50b37643582a
+  Resumo:
+    Port the rest of the kit: closing an issue only with an evidence comment and then updating the local copy, leader questions and answers, and the unblock request, with the same notices that Progress reads.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #57 (docs/issues/57-t33-kit-fechar-perguntar-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T32 (#56).
+  Aceite:
+    The criteria of issue #57.
+- [ ] T48 (#73) Give the Base named Herdr operations
+  ID: 4aa8ff55-b2ef-4a7f-b4d7-5c68c3cf8e1f
+  Resumo:
+    The Base offers named Herdr operations and stops exposing the generic call, so no Herdr argument list is written outside it. Rust only, no behavior change.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #73 (docs/issues/73-t48-herdr-operacoes-com-nome.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T47 (#72).
+  Aceite:
+    The criteria of issue #73.
+- [ ] T50 (#75) Update DRAWERS.md to the new rack and quiet The Drawer's list
+  ID: 34cf220c-8cd9-448e-821d-1986d1188f68
+  Resumo:
+    DRAWERS.md, GLOSSARY.md and the README describe the rack after T43 to T49; the Python drawers declare their real Usa and tests are mapped to drawers, so `drawer gaps` shows only what is really missing. No code change.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #75 (docs/issues/75-t50-drawers-md-rack-novo.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T48 (#73), T49 (#74).
+  Aceite:
+    The criteria of issue #75.
+- [ ] T51 (#76) Run the installed Watchdog from a checkout with the new behavior
+  ID: 008ee57e-b79c-438f-a5cf-a87e2807ba25
+  Resumo:
+    The installed plugin and launcher run a legacy folder on main, without spec #66. After Vini decides how the integration reaches main, install from the canonical project folder and check a real dispatch to a Claude leader.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #76 (docs/issues/76-t51-instalacao-checkout-novo.md)
+  Execução:
+    Bloqueado por: T44 (#69), T45 (#70), T46 (#71).
+    Human-gated after that (issue labelled ready-for-human): merging into main is a one-way door and Vini's decision. No agent merges into main or pushes.
+  Aceite:
+    The criteria of issue #76.
+- [ ] T37 (#61) Serve the Progress panel from Rust
+  ID: 6a1c682f-9ff7-4628-a2d0-ccc99b7300fa
+  Resumo:
+    Port Progress: group bar, project bar and the AGENTES section with BLOQUEIO executors in red at the top and queued ones with a yellow dot, plus the Unblock button that asks the leader. Held deliveries and the agent in each pane follow spec #66.
+  Origem: pedido-humano
+  Referência: spec #49, spec #66 and issue #61 (docs/issues/61-t37-progress-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T36 (#60), T32 (#56), T27 (#51), T50 (#75).
+  Aceite:
+    The criteria of issue #61.
+- [ ] T38 (#62) Serve Tasks list, selection, preview and dispatch from Rust
+  ID: 52d3cb1f-c258-4353-a399-bfca5b267e1d
+  Resumo:
+    Port the first two Tasks screens: the task list with Space selection, and the send preview with the exact text and the leader pane for Despachar (p), Implementar aqui (h) and Verify Leader (v). Sends and the link follow spec #66.
+  Origem: pedido-humano
+  Referência: spec #49, spec #66 and issue #62 (docs/issues/62-t38-tasks-lista-previa-despacho-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T36 (#60), T30 (#54), T27 (#51), T50 (#75).
+  Aceite:
+    The criteria of issue #62.
+- [ ] T39 (#63) Serve Tasks actions from Rust: curator suggestions, checkpoint, Matt skills, Trocar líder
+  ID: b9b36be2-8ce7-4c44-a238-e3ac4e5d8b80
+  Resumo:
+    Port the third Tasks screen. "Trocar líder" takes the place of the Religar button (spec #66).
+  Origem: pedido-humano
+  Referência: spec #49, spec #66 and issue #63 (docs/issues/63-t39-tasks-acoes-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T38 (#62), T34 (#58), T50 (#75).
+  Aceite:
+    The criteria of issue #63.
+- [ ] T40 (#64) Serve the Artifacts panel and the native plugin panel from Rust
+  ID: db656234-3098-4158-bb1a-7a9ef21eb9aa
+  Resumo:
+    Port the Artifacts panel and the native plugin pane entry (store the leader's pane as the link before opening the screen, spec #66), and point `herdr-plugin.toml` actions and panels at the binary.
+  Origem: pedido-humano
+  Referência: spec #49, spec #66 and issue #64 (docs/issues/64-t40-artifacts-plugin-panel-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T35 (#59), T37 (#61), T38 (#62), T50 (#75).
+  Aceite:
+    The criteria of issue #64.
+- [ ] T41 (#65) Build or download the binary per platform in the plugin and installer
+  ID: 7b48d3ba-a57b-4c8c-8aa4-06695e4de6d4
+  Resumo:
+    The plugin build compiles or downloads the `watchdog` binary for Linux, macOS and Windows, and the installer keeps offering Herdr, Yazi and herdr-pane-ids.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #65 (docs/issues/65-t41-build-plugin-instalador.md); architecture in DRAWERS.md
+  Execução:
+    Bloqueado por: T40 (#64).
+  Aceite:
+    The criteria of issue #65.
 - [ ] [Bug #29] Prévia do despacho classifica errado dependências em texto solto
   ID: 1cdb7fd0-2848-4f93-a26d-9bfd2bd00a7a
   Resumo:
@@ -116,74 +285,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Ainda não iniciada.
   Aceite:
     Spec publicada com aprovação do Vini e tickets prontos para o Dispatch.
-- [ ] T21 (#26) Trocar e lembrar a pasta da aba
-  ID: e81f510c-ae62-4ee9-8e2b-6b937b521fc4
-  Resumo:
-    Trocar e lembrar a pasta da aba.
-  Origem: pedido-humano
-  Referência: spec #25 e issue #26 (docs/issues/26-trocar-e-lembrar-a-pasta-da-aba.md)
-  Execução:
-    Liberado. A spec #25 teve as duas recusas reproduzidas numa worktree Git temporária.
-  Aceite:
-    A lista contém as worktrees do repositório do Tasks, inclusive a original, e identifica a atual.
-    Ao escolher B, o Tasks passa a ler o TODO de B e Progress, Artifacts e Yazi passam a acompanhar B. Os quatro conservam os mesmos panes.
-    Reabrir o Watchdog recupera B. Selecionar A na mesma lista traz os quatro painéis de volta.
-    Quando a troca é recusada, o Tasks informa na tela o motivo e o próximo passo.
-    Demonstrar o percurso com duas worktrees e uma segunda aba em recursos isolados. Conferir que os painéis da outra aba e o state.db compartilhado ficam intactos.
-- [ ] T22 (#27) Despachar ao mesmo líder depois de trocar a pasta
-  ID: daff81d9-4574-42fc-9bd2-ea09e2e2d9c1
-  Resumo:
-    Despachar ao mesmo líder depois de trocar a pasta.
-  Origem: pedido-humano
-  Referência: spec #25 e issue #27 (docs/issues/27-despachar-ao-mesmo-lider-depois-da-troca.md)
-  Execução:
-    Bloqueado por: T21 (#26).
-  Aceite:
-    Em recursos isolados, ligar o líder em A, trocar a aba para B, marcar uma tarefa de B e confirmar o primeiro despacho. Conferir na mensagem recebida a tarefa e o caminho de B, na mesma conversa.
-    Repetir com um grupo que já tem meta nessa conversa. A atualização incremental também leva o caminho de B. Ao voltar para A, o próximo despacho leva o caminho de A.
-    Religar mantém a conferência de identidade. Se o líder começou em A e o Tasks está em B, uma religação recusada identifica as duas pastas e orienta voltar a A ou abrir um líder em B.
-    Toda recusa de despacho ou religação explica o motivo e o próximo passo na tela. Conferir que as ações preservam os painéis da outra aba e o state.db compartilhado.
-- [ ] T23 (#28) Levar a seleção aos seis botões de skill do Tasks
-  ID: da3dc660-82bc-4771-ac62-6e07bf5e5c6c
-  Resumo:
-    Levar a seleção aos seis botões de skill do Tasks.
-  Origem: pedido-humano
-  Referência: spec #24 e issue #28 (docs/issues/28-selecao-nos-seis-botoes-de-skill.md)
-  Execução:
-    Liberado; pode começar em paralelo com T21 (#26). Reproduzido em terminal isolado que grill-with-docs envia só o nome da skill mesmo com tarefa marcada.
-  Aceite:
-    Com zero tarefas marcadas e o cursor sobre uma linha, enviar o comando habitual com seus argumentos, sem acrescentar tarefa.
-    Com A marcada e o cursor em B, mostrar e enviar o caminho do TODO da worktree, o título e o ID de A.
-    Com várias marcadas, incluir apenas essas tarefas na ordem do painel. Títulos iguais continuam distinguíveis pelos IDs.
-    Em todos os casos, code-review conserva o intervalo do grupo e to-tickets conserva o caminho da spec quando disponíveis. Conferir também os avisos próprios quando faltarem dados.
-    Enter entrega uma vez o texto exibido, inclusive após edição. Esc cancela a prévia sem envio. Abrir e cancelar preservam a seleção e o grupo.
-- [ ] [Verificação] Conferir o limite de contexto e a leitura após compactação
-  ID: e3f85c0d-2191-449c-a650-95e52a95c3e2
-  Resumo:
-    Confirmar o limite usado por cada sessão e observar a leitura depois de compactar.
-  Origem: pedido-humano
-  Execução:
-    O Progress já mostra usado/limite, barra por nível e ausência de dados (spec #21, a74a7ae e tests/test_progress_board.py). Agents mostra o percentual e permite ajustar a janela do Claude. O mesmo UUID consta em Feito na branch feat/bundled-matt-workflow (9fb46f3). Neste checkout o Codex usa a janela informada pela sessão. Resta confirmar a política dos 500.000 tokens e observar uma compactação real.
-  Aceite:
-    mostrar usado/limite, percentual e estado em texto e cor. Sugestão: verde abaixo de 80%, amarelo a partir de 80%, vermelho ao atingir ou ultrapassar 100%. Dado ausente aparece como indisponível. Verificar o limite exato e a atualização após compactação.
-- [ ] [Verificação] Validar a auditoria independente em uma aba real
-  ID: cfd2e586-f9a2-413f-b9cc-5598ef64970d
-  Resumo:
-    A auditoria já existe. Falta observar a sessão nova na pasta do projeto e a entrega do relatório ao líder.
-  Origem: pedido-humano
-  Execução:
-    O run 4d9a065c-b879-4f18-b95e-6f8fbb2e081e integrou d7f5ca1 em 4803b90. Auditoria está disponível no modo de controles completos. docs/verification-audit-2026-11-23.md registra a escolha de modelo, a sessão somente leitura e o relatório com Herdr e Codex simulados. O aceite de ponta a ponta continua pendente.
-  Aceite:
-    Demonstrar com evidência verificável o resultado já solicitado: abrir uma nova janela no Herdr para uma sessão com contexto limpo, iniciada no diretório do projeto e dedicada à leitura do estado atual.
-- [ ] [Verificação] Confirmar a leitura das instruções de TODO por um agente
-  ID: 9f4cdfb9-3b30-4d69-a178-aa3ff61301a6
-  Resumo:
-    A instalação e a verificação de AGENTS.md e CLAUDE.md já existem. Falta o registro da leitura pelo agente do projeto.
-  Origem: legado-nao-confirmado
-  Execução:
-    O run cb0a2492-8455-45ed-ba2b-1b3b39638fdb integrou o trabalho em ae529e2. O comando project-instructions oferece preview, apply com confirmação e check. Conforme docs/project-instructions.md, resta o agente confirmar na conversa a versão lida, como registra pedidos e sugestões e qual evidência exige para concluir.
-  Aceite:
-    identificar instruções ausentes ou desatualizadas, apresentar a atualização antes de aplicá-la e verificar sua leitura pelo agente; não criar outra lista nem alterar TODOs de outros projetos sem autorização.
 - [ ] [Feature] Trazer a tradução já existente para os painéis desta branch
   ID: ba3b21fa-c410-4952-8fe8-222a5bc6f9de
   Resumo:
@@ -193,117 +294,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Run 7aa353c2-9f6d-4e2f-b038-886a7fd92115, candidato b1b75b3 integrado naquela branch. O guia de lá é docs/interface-languages.md e o fechamento do P9 está em d45b935. Este checkout ainda tem rótulos em inglês e não contém o catálogo do P9. Resta conferir o reaproveitamento nos quatro painéis e o idioma inicial. O P9 inicia em inglês.
   Aceite:
     Demonstrar com evidência verificável o resultado já solicitado: apresentar primeiro os painéis Tarefas, Progresso, Arquivos e Agentes em português para facilitar o uso.
-- [ ] T25 (#48) Progress mostra os executores do checkout de integração
-  ID: c00475cc-d266-4fb6-b8cd-31c2dc3219b7
-  Resumo:
-    O Progress lê também o .watchdog/executors.json do "Checkout de integração:" do Dispatch; hoje o T24 (Haiku) não aparece em AGENTES.
-  Origem: pedido-humano
-  Referência: spec #47 e issue #48 (docs/issues/48-t25-progress-executores-da-integracao.md)
-  Execução:
-    Pronto para despacho pelo Tasks (treino do Watchdog).
-  Aceite:
-    Os critérios da issue #48.
-- [ ] T33 (#57) Serve `kit fechar`, `perguntar`, `responder` and `desbloquear` from Rust
-  ID: d3b22aea-c7a1-48e7-9c84-50b37643582a
-  Resumo:
-    Port the rest of the kit: closing an issue only with an evidence comment and then updating the local copy, leader questions and answers, and the unblock request, with the same notices that Progress reads.
-  Origem: pedido-humano
-  Referência: spec #49 and issue #57 (docs/issues/57-t33-kit-fechar-perguntar-em-rust.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T32 (#56).
-  Aceite:
-    The criteria of issue #57.
-- [ ] T48 (#73) Give the Base named Herdr operations
-  ID: 4aa8ff55-b2ef-4a7f-b4d7-5c68c3cf8e1f
-  Resumo:
-    The Base offers named Herdr operations and stops exposing the generic call, so no Herdr argument list is written outside it. Rust only, no behavior change.
-  Origem: pedido-humano
-  Referência: spec #66 and issue #73 (docs/issues/73-t48-herdr-operacoes-com-nome.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T47 (#72).
-  Aceite:
-    The criteria of issue #73.
-- [ ] T49 (#74) Each drawer declares the subcommands it serves
-  ID: 12c888db-5558-4468-867f-97e9e77aa91f
-  Resumo:
-    Each drawer declares its words and answers handled or not mine; only the binary knows about forwarding to Python; the central list of served subcommands is gone. Rust only, no behavior change.
-  Origem: pedido-humano
-  Referência: spec #66 and issue #74 (docs/issues/74-t49-roteamento-por-gaveta.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T47 (#72).
-  Aceite:
-    The criteria of issue #74.
-- [ ] T50 (#75) Update DRAWERS.md to the new rack and quiet The Drawer's list
-  ID: 34cf220c-8cd9-448e-821d-1986d1188f68
-  Resumo:
-    DRAWERS.md, GLOSSARY.md and the README describe the rack after T43 to T49; the Python drawers declare their real Usa and tests are mapped to drawers, so `drawer gaps` shows only what is really missing. No code change.
-  Origem: pedido-humano
-  Referência: spec #66 and issue #75 (docs/issues/75-t50-drawers-md-rack-novo.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T48 (#73), T49 (#74).
-  Aceite:
-    The criteria of issue #75.
-- [ ] T51 (#76) Run the installed Watchdog from a checkout with the new behavior
-  ID: 008ee57e-b79c-438f-a5cf-a87e2807ba25
-  Resumo:
-    The installed plugin and launcher run a legacy folder on main, without spec #66. After Vini decides how the integration reaches main, install from the canonical project folder and check a real dispatch to a Claude leader.
-  Origem: pedido-humano
-  Referência: spec #66 and issue #76 (docs/issues/76-t51-instalacao-checkout-novo.md)
-  Execução:
-    Bloqueado por: T44 (#69), T45 (#70), T46 (#71).
-    Human-gated after that (issue labelled ready-for-human): merging into main is a one-way door and Vini's decision. No agent merges into main or pushes.
-  Aceite:
-    The criteria of issue #76.
-- [ ] T37 (#61) Serve the Progress panel from Rust
-  ID: 6a1c682f-9ff7-4628-a2d0-ccc99b7300fa
-  Resumo:
-    Port Progress: group bar, project bar and the AGENTES section with BLOQUEIO executors in red at the top and queued ones with a yellow dot, plus the Unblock button that asks the leader. Held deliveries and the agent in each pane follow spec #66.
-  Origem: pedido-humano
-  Referência: spec #49, spec #66 and issue #61 (docs/issues/61-t37-progress-em-rust.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T36 (#60), T32 (#56), T27 (#51), T50 (#75).
-  Aceite:
-    The criteria of issue #61.
-- [ ] T38 (#62) Serve Tasks list, selection, preview and dispatch from Rust
-  ID: 52d3cb1f-c258-4353-a399-bfca5b267e1d
-  Resumo:
-    Port the first two Tasks screens: the task list with Space selection, and the send preview with the exact text and the leader pane for Despachar (p), Implementar aqui (h) and Verify Leader (v). Sends and the link follow spec #66.
-  Origem: pedido-humano
-  Referência: spec #49, spec #66 and issue #62 (docs/issues/62-t38-tasks-lista-previa-despacho-em-rust.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T36 (#60), T30 (#54), T27 (#51), T50 (#75).
-  Aceite:
-    The criteria of issue #62.
-- [ ] T39 (#63) Serve Tasks actions from Rust: curator suggestions, checkpoint, Matt skills, Trocar líder
-  ID: b9b36be2-8ce7-4c44-a238-e3ac4e5d8b80
-  Resumo:
-    Port the third Tasks screen. "Trocar líder" takes the place of the Religar button (spec #66).
-  Origem: pedido-humano
-  Referência: spec #49, spec #66 and issue #63 (docs/issues/63-t39-tasks-acoes-em-rust.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T38 (#62), T34 (#58), T50 (#75).
-  Aceite:
-    The criteria of issue #63.
-- [ ] T40 (#64) Serve the Artifacts panel and the native plugin panel from Rust
-  ID: db656234-3098-4158-bb1a-7a9ef21eb9aa
-  Resumo:
-    Port the Artifacts panel and the native plugin pane entry (store the leader's pane as the link before opening the screen, spec #66), and point `herdr-plugin.toml` actions and panels at the binary.
-  Origem: pedido-humano
-  Referência: spec #49, spec #66 and issue #64 (docs/issues/64-t40-artifacts-plugin-panel-em-rust.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T35 (#59), T37 (#61), T38 (#62), T50 (#75).
-  Aceite:
-    The criteria of issue #64.
-- [ ] T41 (#65) Build or download the binary per platform in the plugin and installer
-  ID: 7b48d3ba-a57b-4c8c-8aa4-06695e4de6d4
-  Resumo:
-    The plugin build compiles or downloads the `watchdog` binary for Linux, macOS and Windows, and the installer keeps offering Herdr, Yazi and herdr-pane-ids.
-  Origem: pedido-humano
-  Referência: spec #49 and issue #65 (docs/issues/65-t41-build-plugin-instalador.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T40 (#64).
-  Aceite:
-    The criteria of issue #65.
 
 ## Bloqueado
 - [ ] [Verificação] Dar aceite ao modo Para um agente
@@ -329,6 +319,26 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-01 T24 (#46) Tasks só sai com Ctrl-Q, com confirmação sim/não
+  ID: 0c8b784e-dccc-40bd-a86e-77bf96c55961
+  Resumo:
+    Esc e q não fecham mais o Tasks; só Ctrl-Q (tecla ou botão [Quit Ctrl-Q]) sai, depois de confirmar sim/não.
+  Origem: pedido-humano
+  Referência: spec #45 e issue #46 (docs/issues/46-t24-tasks-sai-so-com-ctrl-q.md)
+  Execução:
+    The 2026-11-27 Haiku run (df7e4c9) only reached branch feat/tasks-somente-leitura of another clone. Sonnet executor via kit (wA:p11) ported it to the current tasks_ui: commit 8966a18, integrated in 45cc4d0. Esc and q no longer close Tasks; Ctrl-Q or [Quit Ctrl-Q] asks yes/no; IXON off; README updated; the Rust ui crate has only pickers, no change. Integration checks at 45cc4d0 in an isolated PID namespace: rust/check.sh OK (parity 188/188, pane-link 11/11, pane-follow 12/12, both modes); Python suites 1004 per mode OK. Issue still open: closing waits for Vini.
+  Aceite:
+    Os critérios da issue #46.
+- [x] 2026-12-01 T49 (#74) Each drawer declares the subcommands it serves
+  ID: 12c888db-5558-4468-867f-97e9e77aa91f
+  Resumo:
+    Each drawer declares its words and answers handled or not mine; only the binary knows about forwarding to Python; the central list of served subcommands is gone. Rust only, no behavior change.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #74 (docs/issues/74-t49-roteamento-por-gaveta.md); architecture in DRAWERS.md
+  Execução:
+    Sonnet executor via kit (wA:p0; the kit's Entrega delivery was held because the new pane's composer was unreadable, so the contract went by agent prompt), commit 0616e07, integrated in 6f75ed7. Each drawer declares the subcommands it serves; the central list is gone; one Answer type in the Base (drawers cannot depend on the binary); only the binary forwards to Python, enforced by an architecture test; list/status, pane, religar and artifacts adapters moved to Identidade, Entrega, Despacho and Curador; environment read once at the entry. Integration checks at 6f75ed7 in an isolated PID namespace: rust/check.sh OK (parity 188/188, pane-link 11/11, pane-follow 12/12, both modes); Python suites 986 per mode OK. Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #74.
 - [x] 2026-12-01 T47 (#72) Remove the reconciliation and link-transfer machinery and close the Entrega front
   ID: 5c691cf5-eef8-495f-937c-4beda0ee2b50
   Resumo:
