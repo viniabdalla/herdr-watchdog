@@ -65,7 +65,9 @@ class Session:
         agent = pane_link.agent_in(api, self.binding.pane)
         previous = self.binding
         self.binding = pane_link.live_binding(previous, agent)
-        if self.binding is not previous:
+        if self.binding is not previous or not self.binding.history:
+            # A new conversation, or one whose transcript the engine could not see yet (it appears with its
+            # first reply): ask again, so nothing about the session is remembered as a condition.
             self.binding = self.known_candidate(self.binding) or self.binding
         return agent
 
@@ -78,6 +80,20 @@ class Session:
         same = [b for b in candidates if (b.kind, b.session, b.pane, b.terminal) ==
                 (binding.kind, binding.session, binding.pane, binding.terminal)]
         return same[0] if len(same) == 1 else None
+
+    @classmethod
+    def for_pane(cls, pane, repo, api=None):
+        """A session for whoever is in this pane now, with no file behind it (spec #66; ticket #71).
+
+        Raises `LeaderGone` (one sentence) when the pane is gone or hosts neither Claude nor Codex."""
+        from . import pane_link
+        api = api or Herdr()
+        session = cls(None, repo, link=True)
+        session.runtime = bindings.engine()
+        agent = pane_link.agent_in(api, pane)
+        binding = pane_link.synthesized(session.runtime, api, pane, agent)
+        session.binding = session.known_candidate(binding) or binding
+        return session
 
     def choose(self, pane, api=None):
         """"Trocar líder": store another pane as the link, in the one file every panel of the project shares."""

@@ -118,8 +118,8 @@ pub fn route_env(args: &[OsString], prog: &str, env: &Env, cwd: &Path) -> Routed
             None => Routed::ForwardToPython,
         },
         Some("artifacts") => {
-            let mut out = std::io::stdout().lock();
-            match artifacts::run(&strings[1..], &env::Env::from_process(), &mut out) {
+            let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
+            match artifacts::run(&strings[1..], &env::Env::from_process(), &mut out, &mut err) {
                 list_status::Outcome::Exit(code) => {
                     let _ = out.flush();
                     Routed::Handled(code)

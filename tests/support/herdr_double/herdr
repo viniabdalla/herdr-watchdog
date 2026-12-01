@@ -198,6 +198,9 @@ def cli(args):
             if '--workspace' in rest:
                 ws = rest[rest.index('--workspace') + 1]
                 panes = [p for p in panes if p.get('workspace_id') == ws]
+            # Real Herdr lists each pane with the agent in it (and its native session), as `agent get` does.
+            panes = [dict(p, agent_session=agent_dict(p)['agent_session']) if p.get('agent') and 'agent_session' not in p else p
+                     for p in panes]
             return json.dumps({'result': {'panes': panes}}), 0, ''
         if (g, v) == ('pane', 'process-info'):
             p = pane_of(state, rest[rest.index('--pane') + 1])

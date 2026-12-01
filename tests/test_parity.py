@@ -1658,7 +1658,7 @@ class ArtifactsParityTests(unittest.TestCase):
         self.assertEqual(seen['code'], 0)
         self.assertEqual(box.files()['repo/TODO.md'], before['repo/TODO.md'])
         self.assertEqual(set(' '.join(c['args'][:2]) for c in seen['herdr'] if c['via'] == 'cli'),
-                         {'agent get', 'pane process-info'})
+                         {'agent get'})  # who is in the pane now (ticket #71): one read, no proof of the process
 
     def test_transcript_content_is_data_never_a_command(self):
         box = self.box()
@@ -1697,7 +1697,6 @@ class ArtifactsParityTests(unittest.TestCase):
         box = self.box()
         data = json.loads(self.binding_file(box).read_text())
         for name, changes in (('released', {'ownership': 'released', 'successor_binding_file': str(box.root / 'none.json')}),
-                              ('transferring', {'ownership': 'transferring'}),
                               ('other-repo', {'repo': str(box.root / 'other')})):
             with self.subTest(name):
                 self.assertNotEqual(self.both(box, file=self.binding_file(box, **changes))['code'], 0)
@@ -1706,6 +1705,12 @@ class ArtifactsParityTests(unittest.TestCase):
         broken = box.root / 'wstate' / 'broken.json'
         broken.write_text('{')
         self.assertEqual(self.both(box, file=broken)['code'], 1)
+
+    def test_a_link_in_transfer_is_still_just_the_pane(self):
+        # Spec #66: "released" and "transferring" are no longer used on the normal path; the pane is the link.
+        box = self.box()
+        seen = self.both(box, file=self.binding_file(box, ownership='transferring'))
+        self.assertEqual(seen['code'], 0)
 
     def test_argument_forms_the_binary_does_not_parse_go_to_argparse(self):
         box = self.box()

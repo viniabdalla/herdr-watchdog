@@ -17,7 +17,7 @@ fn text(object: &Value, name: &str) -> Result<String, IdentityError> {
 }
 
 /// `Binding(**data['binding'])`: exatamente os nove campos, com os tipos do Python.
-fn parse_binding(value: &Value) -> Result<Binding, IdentityError> {
+pub fn parse_binding(value: &Value) -> Result<Binding, IdentityError> {
     let object = value.as_object().ok_or_else(|| runtime("binding is not an object"))?;
     if object.len() != 9 {
         return Err(IdentityError::Unsupported("binding with unexpected fields"));

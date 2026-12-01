@@ -273,6 +273,16 @@ pub fn discover(
 ) -> Result<Value, IdentityError> {
     let binding = &verify()?;
     let before = identity(binding);
+    if binding.history.is_empty() {
+        // Uma sessao sem transcript ainda (spec #66, historia 24): nada a listar, e nao e falha.
+        if before != identity(&verify()?) {
+            return Err(IdentityError::Runtime("Artifact source identity changed".into()));
+        }
+        return Ok(json!({
+            "artifacts": [], "history": "", "session": binding.session, "source_digest": sha256_hex(b""),
+            "incomplete": false, "issues": [], "scope": SCOPE,
+        }));
+    }
     let tail = evidence_tail(Path::new(&binding.history), TAIL_LIMIT)?;
     let mut calls: HashMap<Option<String>, Call> = HashMap::new();
     let mut found: Vec<Found> = vec![];

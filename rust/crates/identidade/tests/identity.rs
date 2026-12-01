@@ -221,3 +221,27 @@ fn evidence_tail_refs_issues_and_symlink_refusal() {
     assert_eq!(evidence_tail(&link, 10).unwrap_err().to_string(), "Transcript symlink is not allowed");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+// Ticket #71 (spec #66, "Identidade responde 'quem está neste pane agora?'"): a conversa nova não herda o
+// transcript da anterior; o motor a anuncia quando a enxerga.
+#[test]
+fn a_new_conversation_in_the_pane_does_not_inherit_the_previous_transcript() {
+    use watchdog_identidade::link::{known_candidate, live_binding};
+    let old = binding("p", "old");
+    let now = json!({"pane_id": "p", "terminal_id": "t", "agent": "claude", "agent_session": {"kind": "id", "value": "new"}});
+    let live = live_binding(&old, &now);
+    assert_eq!((live.session.as_str(), live.history.as_str(), live.account.as_str()), ("new", "", "/acc"));
+    // O mesmo agente e a mesma sessão não mudam nada; só o terminal novo é atualizado.
+    let same = json!({"pane_id": "p", "terminal_id": "t", "agent": "claude", "agent_session": {"kind": "id", "value": "old"}});
+    assert_eq!(live_binding(&old, &same), old);
+    let moved = json!({"pane_id": "p", "terminal_id": "t2", "agent": "claude", "agent_session": {"kind": "id", "value": "old"}});
+    assert_eq!((live_binding(&old, &moved).terminal.as_str(), live_binding(&old, &moved).history.as_str()), ("t2", "/h"));
+    // Outro harness: a conta também fica desconhecida.
+    let other = json!({"pane_id": "p", "terminal_id": "t", "agent": "codex", "agent_session": {"kind": "id", "value": "x"}});
+    assert_eq!(live_binding(&old, &other).account, "");
+    // O motor só vale quando anuncia exatamente esta conversa neste pane e terminal.
+    let mut announced = binding("p", "new");
+    announced.history = "/new.jsonl".into();
+    assert_eq!(known_candidate(&[announced.clone(), binding("q", "new")], &live).unwrap().history, "/new.jsonl");
+    assert!(known_candidate(&[binding("q", "new")], &live).is_none());
+}

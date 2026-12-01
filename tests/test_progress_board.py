@@ -255,6 +255,7 @@ log = Path(sys.argv[2]); calls = []
 def call(self, *args):
     calls.append(list(args)); log.with_suffix('.calls').write_text(json.dumps(calls))
     if args[:2] == ('pane', 'list'): return {'panes': f.live}
+    if args[:2] == ('agent', 'get'): return {'agent': next(p for p in f.live if p['pane_id'] == args[2])}
     if args[:2] == ('pane', 'get'): return {'pane': next(p for p in f.live if p['pane_id'] == args[2])}
     return {}
 from watchdog_app.herdr import Herdr
@@ -341,7 +342,8 @@ import test_progress_board as m
 f = m.BoardTests('test_go_button_focuses_exact_pane'); f.setUp()
 for n in range(6): f.add_worker('W' + str(n), 'w:pw' + str(n), 'tw' + str(n), tab='w:t' + str(n + 3))
 from watchdog_app.herdr import Herdr
-Herdr.call = lambda self, *a: {'panes': f.live} if a[:2] == ('pane', 'list') else {}
+Herdr.call = lambda self, *a: ({'panes': f.live} if a[:2] == ('pane', 'list') else
+                               {'agent': next(p for p in f.live if p['pane_id'] == a[2])} if a[:2] == ('agent', 'get') else {})
 import watchdog_app.progress_ui as ui
 try: curses.wrapper(ui.panel, f.repo, f.file)
 finally: f.doCleanups()
@@ -374,7 +376,8 @@ import test_progress_board as m
 f = m.BoardTests('test_go_button_focuses_exact_pane'); f.setUp()
 for n in range(6): f.add_worker('W' + str(n), 'w:pw' + str(n), 'tw' + str(n), tab='w:t' + str(n + 3))
 from watchdog_app.herdr import Herdr
-Herdr.call = lambda self, *a: {'panes': f.live} if a[:2] == ('pane', 'list') else {}
+Herdr.call = lambda self, *a: ({'panes': f.live} if a[:2] == ('pane', 'list') else
+                               {'agent': next(p for p in f.live if p['pane_id'] == a[2])} if a[:2] == ('agent', 'get') else {})
 from watchdog_app import progress_agents
 slow = progress_agents.Agents.poll
 def poll(self):

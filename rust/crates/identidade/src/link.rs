@@ -73,7 +73,7 @@ pub fn session_of(agent: &Value) -> String {
 }
 
 /// `pane_link.synthesized`: um pane que o motor nao anuncia; so o que o Herdr diz dele.
-fn synthesized(herdr: &Herdr, pane: &str, agent: &Value) -> Result<Binding, LeaderError> {
+pub fn synthesized(herdr: &Herdr, pane: &str, agent: &Value) -> Result<Binding, LeaderError> {
     let live = herdr.call(["pane", "get", pane]).map_err(herdr_error)?;
     let live = live.get("pane").cloned().ok_or_else(|| LeaderError::Other(IdentityError::Key("pane".into())))?;
     let text = |value: &Value, name: &str| value.get(name).and_then(Value::as_str).filter(|v| !v.is_empty()).map(String::from);
@@ -131,4 +131,35 @@ pub fn find_stem(root: &Path, repo: &Path, pane: &str) -> Option<String> {
         return Some(canonical);
     }
     links.into_iter().find(|(_, linked)| linked == pane).map(|(stem, _)| stem)
+}
+
+/// `pane_link.live_binding`: o vinculo guardado atualizado com o agente que esta no pane agora. Outra
+/// conversa nao herda o transcript da anterior: ele fica desconhecido ate o motor anuncia-lo.
+pub fn live_binding(binding: &Binding, agent: &Value) -> Binding {
+    let kind = agent.get("agent").and_then(Value::as_str).unwrap_or("").to_string();
+    let session = session_of(agent);
+    let terminal = agent.get("terminal_id").and_then(Value::as_str).unwrap_or(&binding.terminal).to_string();
+    if (kind.as_str(), session.as_str(), terminal.as_str()) == (binding.kind.as_str(), binding.session.as_str(), binding.terminal.as_str()) {
+        return binding.clone();
+    }
+    let mut live = binding.clone();
+    live.terminal = terminal;
+    if (kind.as_str(), session.as_str()) != (binding.kind.as_str(), binding.session.as_str()) {
+        live.account = if kind == binding.kind { binding.account.clone() } else { String::new() };
+        live.kind = kind;
+        live.session = session;
+        live.history = String::new();
+    }
+    live
+}
+
+/// `Session.known_candidate`: o vinculo completo do motor para exatamente este pane e esta conversa.
+pub fn known_candidate(candidates: &[Binding], binding: &Binding) -> Option<Binding> {
+    let same: Vec<&Binding> = candidates.iter().filter(|b| {
+        (&b.kind, &b.session, &b.pane, &b.terminal) == (&binding.kind, &binding.session, &binding.pane, &binding.terminal)
+    }).collect();
+    match same.as_slice() {
+        [one] => Some((*one).clone()),
+        _ => None,
+    }
 }

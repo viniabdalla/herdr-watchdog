@@ -23,6 +23,9 @@ from types import SimpleNamespace
 sys.path.insert(0,sys.argv[3])
 from test_actions import FakeBinding
 from watchdog_app import bindings
+from support.leader_pane import SCRIPT_PATCH
+BINDING=sys.argv[2]  # the script rewrites argv below
+exec(SCRIPT_PATCH.replace('sys.argv[2]','BINDING'))
 repo=Path(sys.argv[1])
 bindings.engine=lambda:SimpleNamespace(Binding=FakeBinding,verify=lambda b:{'agent_status':'idle'})
 bindings.project_for=lambda b:repo
@@ -48,6 +51,12 @@ class ProgressTests(unittest.TestCase):
             return {'agent_status':'idle'}
         runtime=SimpleNamespace(Binding=FakeBinding,verify=verify)
         self.addCleanup(patch.stopall)
+        from watchdog_app import pane_link
+        from support.leader_pane import agent_of
+        def agent_in(api,pane):  # who is in the leader's pane now: the one conversation, while it lives
+            if not self.live:raise pane_link.LeaderGone(pane_link.gone_text(pane))
+            return agent_of(self.binding)
+        patch.object(pane_link,'agent_in',side_effect=agent_in).start()
         patch.object(bindings,'engine',return_value=runtime).start()
         patch.object(bindings,'project_for',side_effect=lambda b:self.project).start()
         self.progress=Progress(self.repo,self.file)
@@ -66,11 +75,12 @@ class ProgressTests(unittest.TestCase):
         self.assertIn('Projeto · 1 de 2 concluídas',text)
         self.assertNotIn('0/0',text)
 
-    def test_identity_and_project_gates_hide_previously_valid_plan(self):
+    def test_identity_gate_and_a_foreign_binding_file_hide_previously_valid_plan(self):
         self.append(codex_call(),codex_result());self.assertEqual(self.progress.poll().total,2)
         self.live=False;self.assertEqual(self.progress.poll().state,'unavailable')
+        # Spec #66 "Recusas de envio": no folder or project check gates a read; only the gone pane does.
         self.live=True;self.project=self.repo/'another'
-        self.assertEqual(self.progress.poll().state,'unavailable')
+        self.assertEqual(self.progress.poll().state,'working')
         self.project=self.repo
         data=json.loads(self.file.read_text());data['repo']=str(self.repo/'other');self.file.write_text(json.dumps(data))
         self.assertEqual(self.progress.poll().state,'unavailable')
