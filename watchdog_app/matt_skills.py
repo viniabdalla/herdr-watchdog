@@ -54,7 +54,12 @@ def preview(session, key):
 def deliver(session, offer):
     with session.routing():
         session.verify()
-        if session.binding != offer['binding'] or session.binding.pane != offer['pane']:
+        if getattr(session, 'link', False):
+            # The pane is the link (spec #66). The command is written for a harness, so another one in the
+            # pane since the preview needs a new preview; a new session in the same harness does not.
+            if session.binding.pane != offer['pane'] or session.binding.kind != offer['binding'].kind:
+                raise RuntimeError('O harness do líder mudou; confira uma nova prévia da skill')
+        elif session.binding != offer['binding'] or session.binding.pane != offer['pane']:
             raise RuntimeError('O líder mudou; confira uma nova prévia da skill')
         if offer['key'] not in dict(installed(session.repo, session.binding)):
             raise RuntimeError('Skill indisponível; confira uma nova prévia')

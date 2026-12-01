@@ -17,6 +17,8 @@ from types import SimpleNamespace
 sys.path.insert(0,sys.argv[3])
 from test_actions import FakeBinding,NativeBusy
 from watchdog_app import bindings,curate
+from support.leader_pane import SCRIPT_PATCH
+exec(SCRIPT_PATCH)
 repo=Path(sys.argv[1])
 def deliver(binding,text):
  (repo/'delivery.json').write_text(json.dumps({'session':binding.session,'pane':binding.pane,'text':text}))

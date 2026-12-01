@@ -38,7 +38,8 @@ impl Store {
 
     /// `Store.load`: o estado gravado (conferido contra o projeto e a identidade) ou um novo.
     /// `binding` e a conversa verificada; `repo` o projeto ja resolvido.
-    pub fn load(&self, key: &str, binding: &Value, repo: &Path) -> Result<Value, String> {
+    /// Com `link`, o vinculo e o pane (spec #66): a conversa nele muda sem mudar o vinculo, e a identidade gravada nao e comparada.
+    pub fn load(&self, key: &str, binding: &Value, repo: &Path, link: bool) -> Result<Value, String> {
         let repo_text = disk::py_path_str(repo);
         let file = self.file(key);
         if file.exists() {
@@ -52,7 +53,7 @@ impl Store {
             }
             let stored = state.get("binding").ok_or("'binding'")?;
             for field in ["kind", "session", "account"] {
-                if stored.get(field) != binding.get(field) {
+                if !link && stored.get(field) != binding.get(field) {
                     return Err("Stored conversation identity differs; state was not reused".into());
                 }
             }

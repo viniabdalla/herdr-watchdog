@@ -80,7 +80,7 @@ class TasksMonitorTests(unittest.TestCase):
         os.write(terminal.master, b' v')
         self.assertTrue(terminal.wait_for('Verify Leader · pedir verificação ao líder'),
                         terminal.output.decode(errors='replace'))
-        self.assertFalse(self.log.exists())
+        self.assertFalse(self.log.exists() and self.log.read_text().strip())
         self.assertEqual((self.repo / 'TODO.md').read_text(), self.original)
 
     def test_disabled_keys_do_nothing_and_selection_still_works(self):
@@ -117,7 +117,7 @@ class TasksMonitorTests(unittest.TestCase):
         self.assertTrue(terminal.wait_for('Mostrar ações'))
         os.write(terminal.master, b'v')
         self.assertTrue(terminal.wait_for('Selection is empty'), terminal.output.decode(errors='replace'))
-        self.assertFalse(self.log.exists())
+        self.assertFalse(self.log.exists() and self.log.read_text().strip())
 
     def test_verify_previews_then_types_prompt_into_main_session_pane(self):
         # Spec #1, lines 128 and 168: Verify Leader preview, with fake Herdr.
@@ -126,7 +126,7 @@ class TasksMonitorTests(unittest.TestCase):
         os.write(terminal.master, b' v')
         self.assertTrue(terminal.wait_for('Verify Leader · pedir verificação ao líder'), terminal.output.decode(errors='replace'))
         self.assertTrue(terminal.wait_for('project:p4'))
-        self.assertFalse(self.log.exists(), 'nothing is sent before confirmation')
+        self.assertFalse(self.log.exists() and self.log.read_text().strip(), 'nothing is sent before confirmation')
         os.write(terminal.master, b'y')
         self.assertTrue(terminal.wait_for('Pedido de verificação enviado'), terminal.output.decode(errors='replace'))
         calls = [json.loads(line) for line in self.log.read_text().splitlines()]
@@ -142,7 +142,7 @@ class TasksMonitorTests(unittest.TestCase):
         self.assertTrue(terminal.wait_for('Verify Leader · pedir verificação ao líder'))
         os.write(terminal.master, b'\x1b')
         self.assertTrue(terminal.wait_for('Cancelled'))
-        self.assertFalse(self.log.exists())
+        self.assertFalse(self.log.exists() and self.log.read_text().strip())
 
     def test_prompt_is_a_single_line_listing_titles(self):
         tasks = Snapshot.parse(self.repo, self.original.encode()).tasks

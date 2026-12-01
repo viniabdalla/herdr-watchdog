@@ -63,11 +63,12 @@ root=Path(os.environ.get('HERDR_LOG',__file__)).parent
 if root.name=='bin':root=root.parent
 if (root/'live.json').exists():
  actors=json.loads((root/'live.json').read_text());binding=next((b for b in actors if len(args)>2 and b['pane']==args[2]),actors[0])
-else:binding=json.loads((root/'binding.json').read_text())['binding']
+else:binding=json.loads((root/'binding.json').read_text())['binding'];actors=[binding]
 Path(os.environ.get('HERDR_LOG',str(root/'commands.jsonl'))).touch(exist_ok=True)
-def agent():
- return dict(pane_id=binding['pane'],terminal_id=binding['terminal'],agent=binding['kind'],
-  agent_status='idle',agent_session=dict(kind='id',value=binding['session']))
+def agent(b=None):
+ b=b or binding
+ return dict(pane_id=b['pane'],terminal_id=b['terminal'],workspace_id=b['workspace'],agent=b['kind'],
+  agent_status='idle',agent_session=dict(kind='id',value=b['session']))
 draft=root/'composer.json'
 if args[:2]==['agent','read']:
  text=json.loads(draft.read_text()) if draft.exists() else ''
@@ -78,6 +79,7 @@ if args[:2] in (['pane','send-text'],['pane','send-keys']):
  with log.open('a') as f:f.write(json.dumps(args)+'\\n')
  draft.write_text(json.dumps(args[3] if args[1]=='send-text' else ''))
  result={}
+elif args[:2]==['agent','list']:result=dict(agents=[agent(b) for b in actors])
 else:result=dict(agent=agent(),pane=agent())
 print(json.dumps(dict(result=result)))
 '''

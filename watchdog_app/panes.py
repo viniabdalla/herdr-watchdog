@@ -6,7 +6,7 @@ import shutil
 from pathlib import Path
 import sys
 
-from . import bindings
+from . import bindings, pane_link
 from .actions import Session
 from .herdr import Herdr
 from .picker import setup, text, choose_conversation
@@ -41,13 +41,13 @@ def open_pane(binding_file, repo, role, *, api=None):
         raise ValueError('Painel desconhecido: ' + role)
     if role == 'files' and not shutil.which('yazi'):
         raise RuntimeError('O painel Files precisa do Yazi. Execute install.py para instalá-lo.')
-    session = Session.for_panel(binding_file, Path(repo).resolve())
-    binding, repo = session.binding, session.repo
+    session = Session.for_panel(binding_file, Path(repo).resolve(), link=True)
+    binding, repo = pane_link.linked(session.binding, session.file.stem), session.repo
     api, store = api or Herdr(), Store(session.file.parent)
     from .app import ensure_panels
     with store.lock(binding):
         session.verify()
-        state = store.load(binding, repo)
+        state = store.load(binding, repo, link=True)
         if state.get('operation') not in (None, 'ready'):
             raise RuntimeError('O layout ainda está sendo alterado; aguarde antes de abrir o painel')
         state['binding_file'] = str(session.file)
@@ -94,21 +94,32 @@ def main(argv=None):
         file = args.binding_file
         if file is None:
             candidates, _ = bindings.discover(repo)
-            try:
-                binding = bindings.select(candidates, pane=args.pane, session=args.session,
-                                          thread=os.environ.get('CODEX_THREAD_ID'))
-            except bindings.ChoiceRequired as choice:
-                if not tty:
-                    raise RuntimeError('Informe --pane e --session para escolher a conversa')
-                binding = curses.wrapper(choose_conversation, choice.choices)
-                if binding is None:
-                    return 0
-            bindings.verify(binding)
+            binding = None
+            # The link is the leader's pane (spec #66): `--pane`, else the pane this command runs in.
+            pane = args.pane or (None if args.session else os.environ.get('HERDR_PANE_ID'))
+            if pane:
+                try:
+                    binding = pane_link.leader_binding(bindings.engine(), Herdr(), pane, candidates)
+                except pane_link.LeaderGone as error:
+                    if args.pane:
+                        raise RuntimeError(str(error)) from error
+            if binding is None:
+                try:
+                    binding = bindings.select(candidates, pane=args.pane, session=args.session,
+                                              thread=os.environ.get('CODEX_THREAD_ID'))
+                except bindings.ChoiceRequired as choice:
+                    if not tty:
+                        raise RuntimeError('Informe --pane e --session para escolher a conversa')
+                    binding = curses.wrapper(choose_conversation, choice.choices)
+                    if binding is None:
+                        return 0
             store = Store()
+            from .app import link_for
+            binding = link_for(store, binding, repo)
             file = store.root / (binding.key + '.json')
             if not file.exists():
                 with store.lock(binding):
-                    state = store.load(binding, repo)
+                    state = store.load(binding, repo, link=True)
                     state['binding_file'] = str(file)
                     store.save(binding, state)
         pane = open_pane(file, repo, role)

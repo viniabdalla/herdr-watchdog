@@ -8,6 +8,7 @@ import textwrap
 import time
 
 from .actions import Session, Busy
+from .herdr import Herdr
 from .curate import ReviewJob, latest_reply, apply_review
 from .todo import Snapshot, SECTIONS, change
 from .clean_sessions import SETTLED, defaults as clean_defaults
@@ -91,6 +92,12 @@ def full_controls():
 DISABLED_KEYS = {'A', 'm', 'M', 'c', 'C', 'D', 'P', '0', 'o', 's', 'd', 'i', 'n'}
 
 
+def leader_rows(offer):
+    """The preview names the leader's pane, the harness in it and its folder; the text follows (spec #66, "Recusas de envio")."""
+    return [('Pane do líder: ' + offer['pane'], None, None), ('Harness: ' + offer.get('harness', ''), None, None),
+            ('Pasta: ' + (offer.get('folder') or 'não informada pelo Herdr'), None, None)]
+
+
 def verification_prompt(tasks):
     titles = '; '.join(task.title.strip() for task in tasks)
     return ('Verifique se estas tarefas do TODO.md estão realmente prontas: ' + titles + '. '
@@ -120,9 +127,10 @@ class TasksUI:
         self.binding_file = binding_file
         self.next_reconnect = 0
         self.next_leader_check = 0
+        self.leader_problem = ''
         self.can_confirm = False
         try:
-            self.session = Session.for_panel(binding_file, self.repo, allow_unavailable=True) if binding_file else Session(None, self.repo)
+            self.session = Session.for_panel(binding_file, self.repo, link=True) if binding_file else Session(None, self.repo)
         except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
             self.session = Session(None, self.repo)
             self.notice = str(error)
@@ -146,6 +154,24 @@ class TasksUI:
             pass  # Legacy installation with no core attempts yet.
         except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
             self.notice = 'Religar: ' + str(error)
+
+    def watch_leader(self, before):
+        """The link is the pane: a new conversation or harness there is not an error, only a new current one."""
+        problem = self.session.refresh_leader()
+        if problem:
+            self.leader_problem = problem
+            if self.mode == 'tasks':
+                self.notice = problem + ' Use Trocar líder (L).'
+            return
+        if self.leader_problem and self.notice.startswith(self.leader_problem):
+            self.notice = ''
+        self.leader_problem = ''
+        after = self.session.binding
+        if (before.kind, before.session) != (after.kind, after.session):
+            self.job.close()
+            self.last_auto_key, self.result = None, None
+            if before.kind != after.kind and self.mode == 'tasks':
+                self.notice = 'Harness alterado: ' + before.kind + ' → ' + after.kind
 
     def poll_relink(self):
         from . import relink
@@ -188,7 +214,7 @@ class TasksUI:
                 if self.binding_file and not self.session.binding and time.monotonic()>=self.next_reconnect:
                     self.next_reconnect=time.monotonic()+2
                     self.clean.poll_file(self.binding_file)
-                    self.session=Session.for_panel(self.binding_file,self.repo)
+                    self.session=Session.for_panel(self.binding_file,self.repo,link=True)
                 target = self.session.successor_file()
                 if target:
                     self.job.close()
@@ -208,7 +234,10 @@ class TasksUI:
                         self.next_leader_check = time.monotonic() + 2
                         before = self.session.binding
                         try:
-                            self.session.verify()
+                            if getattr(self.session, 'link', False):
+                                self.watch_leader(before)
+                            else:
+                                self.session.verify()
                         except RuntimeError:
                             from .leader_link import follow
                             successor = follow(self.session)
@@ -287,6 +316,11 @@ class TasksUI:
         if self.mode == 'relink_wait':
             return [('Religar · aguardando confirmação', 'In progress', None),
                     (self.notice, None, None), ('Esc cancela a tentativa', None, None)]
+        if self.mode == 'swap_leader':
+            return [('Trocar líder · escolher o pane', 'In progress', None)] + [
+                (a['pane_id'] + ' · ' + a['agent'] + (' · líder atual' if a['pane_id'] == self.session.binding.pane else ''), None, i)
+                for i, a in enumerate(self.leader_choices)] + (
+                [] if self.leader_choices else [('Nenhum pane com Claude ou Codex neste workspace.', 'Blocked', None)])
         if self.mode == 'relink':
             return [('Religar · escolher líder', 'In progress', None)] + [
                 (b.pane + ' · ' + b.kind + ' · ' + b.session, None, i)
@@ -337,13 +371,16 @@ class TasksUI:
             if offer['kind'] == 'group_dispatch':
                 rows.append(('Modo: ' + ('Implementar aqui' if offer.get('mode') == 'here' else 'Despachar'), None, None))
             rows.append((self.session.label, None, None))
+            if offer['kind'] == 'group_dispatch' and getattr(self.session, 'link', False):
+                rows.extend(leader_rows(offer))
             if offer['kind'] in ('send', 'queue', 'orchestrate') and self.session.binding:
                 rows.append(('Account: ' + self.session.binding.account, None, None))
             if offer['kind'] == 'group_dispatch':
                 from .dispatch_preview import rows as classification_rows
                 rows.extend(classification_rows(offer))
             if offer['kind'] in ('verify', 'group_dispatch'):
-                rows.append(('Enviar para o painel ' + offer.get('pane', self.session.binding.pane) + ' · sessão ' + self.session.binding.session, None, None))
+                if not getattr(self.session, 'link', False):
+                    rows.append(('Enviar para o painel ' + offer.get('pane', self.session.binding.pane) + ' · sessão ' + self.session.binding.session, None, None))
                 rows.append(('', None, None))
                 rows.extend((line, None, None) for line in textwrap.wrap(offer['prompt'], 70))
                 rows.append(('', None, None))
@@ -496,7 +533,7 @@ class TasksUI:
         elif self.mode == 'confirm':
             buttons = [('Confirm y', 'y'), ('Cancel Esc', 'escape')]
             hint = 'y: confirm · Esc: cancel · j/k: scroll'
-        elif self.mode in ('dispatch', 'executors', 'grouping', 'relink'):
+        elif self.mode in ('dispatch', 'executors', 'grouping', 'relink', 'swap_leader'):
             buttons = [('Escolher Enter', 'enter'), ('Cancelar Esc', 'escape')]
             hint = 'Setas/j/k: escolher · Enter/clique: continuar · Esc: cancelar'
         elif self.mode == 'clean_setup':
@@ -515,7 +552,7 @@ class TasksUI:
         if self.mode == 'tasks' and not self.actions_visible:
             buttons = []
         elif self.mode == 'tasks':
-            buttons += [('Religar L', 'L'), ('Reenviar meta G', 'G')]
+            buttons += [('Trocar líder L', 'L'), ('Reenviar meta G', 'G')]
             from .matt_skills import installed
             buttons += [(command + ' ' + key, key) for key, command in installed(self.repo, self.session.binding)]
         packed, x, line = [], 0, 0
@@ -841,6 +878,22 @@ class TasksUI:
             if key in ('y', 'enter') and self.can_confirm:
                 self.execute()
             return True
+        if self.mode == 'swap_leader':
+            if key in ('enter', ' '):
+                identities = getattr(self, 'visible_identifiers', [])
+                if identities:
+                    agent = self.leader_choices[identities[min(self.cursor, len(identities)-1)]]
+                    before = self.session.binding
+                    self.session.choose(agent['pane_id'])
+                    self.job.close()
+                    self.last_auto_key, self.result = None, None
+                    self.mode, self.pending = 'tasks', None
+                    self.cursor, self.scroll = 0, 0
+                    self.leader_problem = ''
+                    self.notice = 'Líder ligado · ' + agent['pane_id']
+                    if before.kind != agent['agent']:
+                        self.notice += ' · Harness alterado: ' + before.kind + ' → ' + agent['agent']
+            return True
         if self.mode == 'relink':
             if key in ('enter', ' '):
                 identities = getattr(self, 'visible_identifiers', [])
@@ -936,6 +989,10 @@ class TasksUI:
             return False
         elif not full_controls() and key in DISABLED_KEYS:
             return True
+        elif key == 'L' and getattr(self.session, 'link', False):
+            from . import pane_link
+            self.leader_choices = pane_link.choices(Herdr(), self.session.binding.workspace)
+            self.mode, self.cursor, self.scroll = 'swap_leader', 0, 0
         elif key == 'L':
             from .relink_delivery import choices
             self.leader_choices = choices(self.session)

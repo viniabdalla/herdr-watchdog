@@ -4,6 +4,7 @@ import os
 import unittest
 from unittest.mock import patch
 import test_clean_sessions as fixture
+from support.leader_pane import pane_agents
 from watchdog_app import tasks_ui
 
 
@@ -17,6 +18,7 @@ class CleanSessionsUITests(unittest.TestCase):
         controls.start()
         self.addCleanup(controls.stop)
         self.f=fixture.CleanSessionsTests();self.f.setUp();self.addCleanup(self.f.doCleanups)
+        agents=pane_agents(self.f.old,self.f.new);agents.start();self.addCleanup(agents.stop)
         with patch.object(tasks_ui,'colors',return_value={}):
             self.ui=tasks_ui.TasksUI(Screen(),self.f.repo,self.f.file)
         self.addCleanup(self.ui.job.close)
