@@ -213,16 +213,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: T32 (#56).
   Aceite:
     The criteria of issue #57.
-- [ ] T45 (#70) Tasks is linked to the leader's pane
-  ID: f860bc89-823e-4d1d-844e-f0cc927d99ab
-  Resumo:
-    The link stores the project and the leader's pane ID and survives a cleared session, a reopened conversation and a harness swap; "Trocar líder" replaces the Religar button.
-  Origem: pedido-humano
-  Referência: spec #66 and issue #70 (docs/issues/70-t45-vinculo-pelo-pane-tasks.md)
-  Execução:
-    Bloqueado por: T43 (#68).
-  Aceite:
-    The criteria of issue #70.
 - [ ] T46 (#71) Curator, Artifacts and Progress read whoever is in the leader's pane now
   ID: fdb3ed9c-d839-4b81-b538-9ef9b52bdd54
   Resumo:
@@ -359,6 +349,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-01 T45 (#70) Tasks is linked to the leader's pane
+  ID: f860bc89-823e-4d1d-844e-f0cc927d99ab
+  Resumo:
+    The link stores the project and the leader's pane ID and survives a cleared session, a reopened conversation and a harness swap; "Trocar líder" replaces the Religar button.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #70 (docs/issues/70-t45-vinculo-pelo-pane-tasks.md)
+  Execução:
+    Sonnet executor via kit (wA:pW), commit 06d507d, integrated in ff7f9e6. The link stores the project and the leader's pane ID; a cleared session, reopened conversation or harness swap keep Tasks linked; a send is refused only when the pane is gone or hosts neither Claude nor Codex; "Trocar líder" replaces the Religar button (`watchdog religar` still works); `watchdog` inside an agent pane links to it. Python and Rust (identidade link.rs). Integration checks at ff7f9e6 in an isolated PID namespace: rust/check.sh OK (parity 187/187 and pane-link 11/11, both modes); Python suites 969 per mode OK. Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #70.
 - [x] 2026-12-01 T44 (#69) A held delivery tells Vini, never the pane
   ID: 61054c1f-f976-4ffb-a9c5-f1598ed6d3cd
   Resumo:
