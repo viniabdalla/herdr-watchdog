@@ -18,6 +18,7 @@
 //! (`Watcher`). A Entrega nao le o ambiente.
 pub mod composer;
 mod delivery;
+pub mod held;
 mod job;
 mod queue;
 pub mod recovery;

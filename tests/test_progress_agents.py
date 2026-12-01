@@ -21,7 +21,7 @@ class ProgressAgentsTests(unittest.TestCase):
         self.repo = Path(self.tmp.name)
         (self.repo/'TODO.md').write_text('## Next\n- [ ] T1 (#2) — Work\n- [ ] T2 (#3) — Wait — Blocked: T1\n- [ ] T3 (#4) — Human — Blocked: Vini\n')
         self.addCleanup(patch.stopall)
-        patch.dict(os.environ, WATCHDOG_STATE_DIR=str(self.repo/'state')).start()
+        patch.dict(os.environ, WATCHDOG_STATE_DIR=str(self.repo/'state'), XDG_STATE_HOME=str(self.repo/'xdg')).start()
         from watchdog_app.todo import Snapshot
         snap = Snapshot.read(self.repo)
         group = long_run.save(snap, [t.id for t in snap.tasks])

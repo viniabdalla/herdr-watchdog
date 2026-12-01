@@ -45,7 +45,7 @@ class TasksUITests(unittest.TestCase):
         (self.repo / 'TODO.md').write_text(self.original)
         self.terminal = Terminal(['python3', str(SCRIPT), 'tasks', '--repo', str(self.repo)],
                                  dict(os.environ, WATCHDOG_FULL_CONTROLS='1', TERM='xterm-256color',
-                                      WATCHDOG_STATE_DIR=str(self.repo / 'state')))
+                                      WATCHDOG_STATE_DIR=str(self.repo / 'state'), XDG_STATE_HOME=str(self.repo / 'xdg')))
         self.addCleanup(self.terminal.close)
 
     def test_agents_button_and_shortcut_do_not_require_task_selection(self):
@@ -151,7 +151,7 @@ from watchdog_app.tasks_ui import run""")
         if with_agents:
             script = script.replace('from watchdog_app.tasks_ui import run', "from watchdog_app import panes\ndef opened(file, project, role):\n (repo/'agents-open.json').write_text(json.dumps({'file':str(file),'role':role}))\n return {'pane_id':'test-agents'}\npanes.open_pane=opened\nfrom watchdog_app.tasks_ui import run")
         terminal = Terminal(['python3','-c',script,str(self.repo),str(binding),str(ROOT/'tests')],
-                            dict(os.environ,WATCHDOG_FULL_CONTROLS='1',TERM='xterm-256color',WATCHDOG_STATE_DIR=str(self.repo/'state')))
+                            dict(os.environ,WATCHDOG_FULL_CONTROLS='1',TERM='xterm-256color',WATCHDOG_STATE_DIR=str(self.repo/'state'), XDG_STATE_HOME=str(self.repo/'xdg')))
         self.addCleanup(terminal.close)
         return terminal
 

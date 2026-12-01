@@ -84,7 +84,7 @@ pub fn resume(entrega: &Entrega, record: &Path) -> Res<i32> {
 }
 
 /// Registros antigos nao tem ID: ele sai do conteudo, e o original nao muda.
-fn delivery_id(job: &Map<String, Value>, source: &str) -> String {
+pub(crate) fn delivery_id(job: &Map<String, Value>, source: &str) -> String {
     if let Some(id) = job.get("delivery_id").filter(|v| truthy(Some(v))).and_then(Value::as_str) {
         return id.to_string();
     }
@@ -110,4 +110,29 @@ pub fn queue_snapshot(entrega: &Entrega, pane: &str, session: Option<&str>) -> R
         out.push(Value::Object(item));
     }
     Ok(dumps(&Value::Array(out), PRETTY_UTF8))
+}
+
+/// `pane discard --pane P --id ID [--session S]`: remove o registro de uma entrega aguardando ou parada.
+/// O pane nunca e tocado e a proxima entrega segue. Uma entrega ja sendo enviada (texto colado, Enter ainda
+/// nao visto como consumido) e recusada: apagar o registro deixaria a proxima colar em cima do texto.
+pub fn discard(entrega: &Entrega, pane: &str, delivery: &str, session: Option<&str>) -> Res<String> {
+    let guard = hold(entrega, pane, session)?;
+    let pending = guard.pending.clone();
+    let mut paths = vec![];
+    if pending.exists() {
+        paths.push(pending.clone());
+    }
+    paths.extend(queued_paths(&pending));
+    for path in paths {
+        let job = load_job(&path)?;
+        if delivery_id(&job, &path_str(&path)) != delivery {
+            continue;
+        }
+        if !matches!(job.get("phase").and_then(Value::as_str), Some("waiting") | Some("held")) {
+            return err(format!("A entrega {delivery} já está sendo enviada; só aguardando ou parada pode ser descartada"));
+        }
+        fs::remove_file(&path).map_err(|e| io(e, &path))?;
+        return Ok(delivery.to_string());
+    }
+    err(format!("Entrega {delivery} não encontrada no pane {pane}"))
 }

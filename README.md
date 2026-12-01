@@ -223,7 +223,7 @@ Depois de 30 s o comando sai com codigo 2 e a continuacao roda em segundo plano:
 `<registro>.log`, o mesmo vigia duravel do Python (`watch`). Um registro escrito por um lado e retomado pelo outro
 (`pane resume/watch` do Python le o que o Rust gravou, e `__entrega-watch` termina o que o Python gravou).
 
-**`watchdog pane <recuperacao>` em Rust (T31, T43).** `watchdog pane resume|watch|queue-snapshot`
+**`watchdog pane <recuperacao>` em Rust (T31, T43, T44).** `watchdog pane resume|watch|queue-snapshot|discard`
 (os mesmos argumentos de `python -m watchdog_app.pane_delivery <comando>`, que continua valendo) retomam uma fila sobre os
 registros gravados por qualquer um dos lados; o Rust e a Entrega (`rust/crates/entrega/src/recovery.rs`), o `ui` so analisa
 a forma canonica dos argumentos. Erro de uso, ajuda, `--opcao=valor` e abreviacoes voltam ao Python. Nos dois lados uma falha
@@ -231,6 +231,8 @@ sai como `Watchdog: <mensagem>` no stderr e codigo 1. `reconcile`, `resolve-queu
 incerto que tratavam (spec #66): a Entrega pergunta so se o compositor esta vazio, cola, da Enter e, se o texto ficar no
 compositor, a entrega fica **parada** e fecha sozinha quando ele esvaziar; nada e digitado no pane alem das entregas.
 Na primeira execucao, registros incertos ou travados de versoes antigas vao para `archived-deliveries/`, sem reenvio.
+Parada ou aguardando por dois minutos, a entrega vai ao Tasks e ao Progress e dispara uma notificacao de desktop (uma
+por entrega, gravada em `notified_at` antes da chamada); `pane discard --pane P --id ID` remove o registro sem tocar no pane.
 
 **`watchdog religar <ref>` em Rust (T34).** A Identidade (`rust/crates/identidade`: `relink`, `store`) guarda o pedido em
 `<estado>/relink/<ref>.json` (o mesmo JSON, campo a campo, e o mesmo indice `origin-<sha256>.json` do Python), devolve o

@@ -129,6 +129,7 @@ class TasksUI:
         self.next_leader_check = 0
         self.leader_problem = ''
         self.can_confirm = False
+        self.deliveries, self.next_deliveries = [], 0
         try:
             self.session = Session.for_panel(binding_file, self.repo, link=True) if binding_file else Session(None, self.repo)
         except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
@@ -197,7 +198,27 @@ class TasksUI:
         elif delivery['state'] == 'sent':
             self.notice = attempt.get('notice') or delivery['notice']
 
+    def refresh_deliveries(self, force=False):
+        """Deliveries waiting or held for two minutes (spec #66); the line leaves when the record closes."""
+        if not force and time.monotonic() < self.next_deliveries:
+            return
+        self.next_deliveries = time.monotonic() + 1
+        from .pane_delivery import held_deliveries
+        try:
+            self.deliveries = held_deliveries()
+        except (OSError, ValueError, KeyError, TypeError):
+            self.deliveries = []
+
+    def delivery_rows(self):
+        from .pane_delivery import panel_lines
+        lines = panel_lines(self.deliveries)
+        if not lines:
+            return []
+        rows = [(line, 'Blocked', None) for line in lines]
+        return rows + [('  x descarta a entrega mais antiga · não toca no pane', None, None), ('', None, None)]
+
     def refresh(self):
+        self.refresh_deliveries()
         if self.mode == 'relink_wait':
             try:
                 self.poll_relink()
@@ -361,6 +382,12 @@ class TasksUI:
                 return confirmation_rows(self.session, offer['policy'])
             if offer['kind'] == 'clean_stuck':
                 return self.clean.stuck_rows() if self.clean.stuck else [('Clean sessions is no longer stopped.', 'Done', None)]
+            if offer['kind'] == 'discard_delivery':
+                from .pane_delivery import panel_lines
+                return [('Descartar entrega', 'In progress', None)] + [
+                    (line, None, None) for line in panel_lines([offer['delivery']])[1:]] + [
+                    ('Remove o registro da entrega; não toca no pane e a próxima entrega segue.', None, None),
+                    ('y confirma · Esc cancela', 'In progress', None)]
             title = {'group_dispatch': 'Confirmar despacho', 'done': 'Confirm completion', 'send': 'Confirm send',
                      'queue': 'Conversation is working — confirm queue',
                      'fresh': 'Novo executor · confirmar',
@@ -459,6 +486,7 @@ class TasksUI:
                 rows.append(('Withheld: ' + error, 'Blocked', None))
             return rows
         rows.extend(self.clean.rows())
+        rows.extend(self.delivery_rows())
         rows.extend(self.run_rows())
         if not self.snapshot:
             return rows + [('TODO.md is unavailable. Create or fix it in the project folder.', None, None)]
@@ -508,14 +536,7 @@ class TasksUI:
             screen.refresh()
             return
         put(screen, 2, self.review_status)
-        from .pane_delivery import queue_notice
-        binding = self.session.binding
-        delivery_notice = queue_notice(binding.pane, None) if binding else ''
-        if getattr(self, '_queue_was_stalled', False) and not delivery_notice:
-            if self.notice.startswith(('Aguardando a entrega', 'Entrega guardada', 'Envio não confirmado')):
-                self.notice = ''
-        self._queue_was_stalled = bool(delivery_notice)
-        put(screen, 3, delivery_notice or self.notice, curses.A_BOLD)
+        put(screen, 3, self.notice, curses.A_BOLD)
         if self.mode == 'relink_wait':
             buttons = [('Cancelar Esc', 'escape')]
             hint = 'Aguardando a skill no destino escolhido · Esc invalida a tentativa'
@@ -708,6 +729,14 @@ class TasksUI:
             from .dispatch import resend
             resend(self.session, offer)
             self.notice = 'Meta reenviada ao líder'
+        elif offer['kind'] == 'discard_delivery':
+            from .pane_delivery import discard
+            item = offer['delivery']
+            discard(item['pane'], item['id'], item['session'])
+            self.notice = 'Entrega descartada · ' + item['pane']
+            self.mode, self.pending = 'tasks', None
+            self.refresh_deliveries(force=True)
+            return
         elif offer['kind'] == 'group_dispatch':
             from .dispatch import deliver
             deliver(self.session, offer)
@@ -993,6 +1022,13 @@ class TasksUI:
             from . import pane_link
             self.leader_choices = pane_link.choices(Herdr(), self.session.binding.workspace)
             self.mode, self.cursor, self.scroll = 'swap_leader', 0, 0
+        elif key == 'x':
+            self.refresh_deliveries(force=True)
+            if not self.deliveries:
+                self.notice = 'Nenhuma entrega parada'
+            else:
+                self.pending = {'kind': 'discard_delivery', 'delivery': self.deliveries[0]}
+                self.mode, self.scroll = 'confirm', 0
         elif key == 'L':
             from .relink_delivery import choices
             self.leader_choices = choices(self.session)
