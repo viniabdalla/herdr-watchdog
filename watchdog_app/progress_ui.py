@@ -237,10 +237,10 @@ def panel(screen, repo, binding_file=None):
     def compute():
         try:
             if state['binding_file']:
-                session=Session.for_panel(state['binding_file'],Path(repo))
+                session=Session.for_panel(state['binding_file'],Path(repo),link=True)
                 if session.file!=Path(state['binding_file']):
                     state['binding_file']=session.file;state['progress']=Progress(repo,session.file)
-                state['clean'].poll(session.binding)
+                if not session.problem:state['clean'].poll(session.binding)
             cleanup_rows = [(text, 'blocked' if color == 'Blocked' else 'working', None)
                             for text, color, _ in state['clean'].rows()]
         except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:

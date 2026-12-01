@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from support.leader_pane import pane_agents
 from unittest.mock import patch
 
 from test_actions import FakeBinding
@@ -242,7 +243,7 @@ class LeaderLinkTests(unittest.TestCase):
         self.live(*live)
         with patch.dict(os.environ,self.env), patch('watchdog_app.bindings.engine',return_value=runtime), \
              patch('watchdog_app.bindings.discover',return_value=(live,[])), \
-             patch('watchdog_app.bindings.project_for',return_value=self.repo):
+             patch('watchdog_app.bindings.project_for',return_value=self.repo), pane_agents(a,b):
             atomic(long_run.path_for(self.repo),{'members':['title:A'],'modes':{'title:A':'here'}})
             group=long_run.path_for(self.repo).read_bytes()
             origin=self.file

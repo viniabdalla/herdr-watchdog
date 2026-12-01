@@ -81,6 +81,7 @@ class Agents:
         self.collapsed = {}
         self.sent = set()
         self.leader_pane = None
+        self.leader_problem = ''
         self.trusted = {}
         self.candidates = (float('-inf'), [])
 
@@ -106,12 +107,16 @@ class Agents:
             if match:
                 by_ticket.setdefault(match[1], []).append(task)
         live, candidates, leader = {}, [], None
+        self.leader_problem = ''
         try:
             if self.binding_file:
-                session = Session.for_panel(self.binding_file, self.repo)
+                session = Session.for_panel(self.binding_file, self.repo, link=True)
                 if self.binding_file != session.file:
                     self.progress = Progress(self.repo, session.file)
                 self.binding_file = session.file
+                if session.problem:  # the pane is gone or hosts no agent: say so, keep running
+                    self.leader_problem = session.problem
+                    raise RuntimeError(session.problem)
                 leader = asdict(session.binding)
                 live = {p['pane_id']: p for p in Herdr().call('pane', 'list', '--workspace', leader['workspace'])['panes']}
                 if records:
@@ -168,7 +173,7 @@ class Agents:
             if kind == 'working' and live and view.current:
                 result.append(('  ' + view.current, None, Item('detail')))
         else:
-            segments = [('Líder · — · identidade indisponível', None)]
+            segments = [('Líder · — · ' + (self.leader_problem or 'identidade indisponível'), None)]
             result.append((segments[0][0], 'unavailable', Item('agent', 'idle', segments, leader=True)))
 
         for number, key in enumerate(sorted(order, key=lambda k: k == OTHERS)):

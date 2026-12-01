@@ -9,7 +9,7 @@ import time
 
 from .actions import Session, Busy
 from .herdr import Herdr
-from .curate import ReviewJob, latest_reply, apply_review
+from .curate import ReviewJob, Awaiting, latest_reply, apply_review
 from .todo import Snapshot, SECTIONS, change
 from .clean_sessions import SETTLED, defaults as clean_defaults
 from .clean_sessions_ui import Controller, Setup, confirmation_rows
@@ -161,11 +161,14 @@ class TasksUI:
         problem = self.session.refresh_leader()
         if problem:
             self.leader_problem = problem
+            self.review_status = problem  # the curator line says it too, in one sentence (ticket #71)
             if self.mode == 'tasks':
                 self.notice = problem + ' Use Trocar líder (L).'
             return
         if self.leader_problem and self.notice.startswith(self.leader_problem):
             self.notice = ''
+        if self.leader_problem and self.review_status == self.leader_problem:
+            self.review_status, self.last_auto_key = 'Codex: waiting for a completed reply', None
         self.leader_problem = ''
         after = self.session.binding
         if (before.kind, before.session) != (after.kind, after.session):
@@ -283,7 +286,10 @@ class TasksUI:
                 changed = kept is None
                 self.selected = kept or set()
                 self.result = None;self.proposal_selected.clear()
+                retry = self.job.running  # a review was in flight: it starts again on the new list (bug #33)
                 self.job.close()
+                if retry:
+                    self.last_auto_key, self.next_check = None, 0
                 if self.session.binding:
                     self.review_status = 'Codex: tasks changed · press r to review'
                 if self.mode == 'confirm' and self.pending and self.pending.get('ids') is not None and not changed:
@@ -303,6 +309,11 @@ class TasksUI:
             kind, result = received
             if kind == 'error':
                 self.review_status = 'Codex review failed: ' + result
+            elif kind == 'awaiting':
+                self.review_status = result
+            elif kind == 'stale':
+                self.last_auto_key, self.next_check = None, 0  # the TODO or the evidence moved: try again
+                self.review_status = 'Codex: o TODO mudou durante a revisão · tentando de novo'
             elif self.snapshot and result['digest'] == self.snapshot.digest:
                 self.result = result
                 self.proposal_selected = set(range(len(result['actions'])))
@@ -315,7 +326,8 @@ class TasksUI:
                 self.review_status = 'Codex result is stale; press r to review again'
         if self.job.running:
             self.review_status = 'Codex: reviewing the last completed reply…'
-        if (self.mode != 'relink_wait' and self.session.binding and self.snapshot and time.monotonic() >= self.next_check and
+        if (self.mode != 'relink_wait' and self.session.binding and self.snapshot and not self.leader_problem
+                and time.monotonic() >= self.next_check and
                 not (self.clean.operation and self.clean.operation['state'] not in SETTLED)):
             self.next_check = time.monotonic() + 5
             try:
@@ -323,6 +335,8 @@ class TasksUI:
                 if source and source['key'] != self.last_auto_key and not self.job.running:
                     self.last_auto_key = source['key']
                     self.job.start(self.session, self.snapshot)
+            except Awaiting as error:
+                self.review_status = str(error)
             except (OSError, RuntimeError, ValueError) as error:
                 self.review_status = 'Codex review unavailable: ' + str(error)
 

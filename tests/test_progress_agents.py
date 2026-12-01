@@ -46,6 +46,10 @@ class ProgressAgentsTests(unittest.TestCase):
               candidates=lambda:([self.leader,self.worker],[]))).start()
         patch('watchdog_app.bindings.project_for',return_value=self.repo).start()
         def read_panes(*args):
+            if args[:2] == ('agent','get'):  # who is in the leader's pane now (spec #66; ticket #71): a read
+                pane = next((p for p in self.live if p['pane_id'] == args[2]), None)
+                if pane is None: raise RuntimeError('unknown pane '+args[2])
+                return {'agent':dict(pane)}
             self.assertEqual(args[:2], ('pane','list'), 'AGENTES must never send or mutate panes')
             return {'panes':self.live}
         patch('watchdog_app.herdr.Herdr.call',side_effect=read_panes).start()

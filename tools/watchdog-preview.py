@@ -49,9 +49,8 @@ def artifact_path(repo, name):
 def contents(repo, mode, width, binding_file=None):
     if mode == 'artifacts':
         if binding_file:
-            from watchdog_app.actions import Session
-            from watchdog_app.artifacts import discover
-            evidence = discover(Session.for_panel(binding_file,repo),repo)
+            from watchdog_app.artifacts import discover, open_session
+            evidence = discover(open_session(repo, binding_file=binding_file),repo)
             rows = [('AI tool evidence · current file bytes have independent provenance',None),('',None)]
             for item in evidence['artifacts']:
                 target = item['path'] if item['state']=='present' else None

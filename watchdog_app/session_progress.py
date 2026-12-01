@@ -8,6 +8,7 @@ from collections import OrderedDict
 from dataclasses import dataclass
 import hashlib
 import json
+from pathlib import Path
 
 from .actions import Session
 from .transcripts import Reader
@@ -176,13 +177,18 @@ class Progress:
     def poll(self):
         if not self.binding_file: return View('unavailable', 'No conversation binding; open Progress with Watchdog')
         try:
-            if self.session is None: self.session = Session(self.binding_file, self.repo)
+            # Whoever is in the leader's pane now (spec #66; ticket #71): nothing about the session is stored.
+            if self.session is None: self.session = Session(self.binding_file, self.repo, link=True)
+            if Path(json.loads(Path(self.binding_file).read_text())['repo']).resolve() != Path(self.repo).resolve():
+                raise RuntimeError('Binding belongs to another project')
             target = self.session.successor_file()
             if target:
-                self.session = Session.for_panel(target, self.repo)
+                self.session = Session.for_panel(target, self.repo, link=True)
                 self.binding_file = self.session.file
             self.session.verify()
             binding = self.session.binding
+            if not binding.history:
+                return View('unavailable', 'Aguardando a primeira resposta da sessão nova')
             return self.poll_verified(binding)
         except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
             # Do not resume a stale plan after a period of unverifiable identity.

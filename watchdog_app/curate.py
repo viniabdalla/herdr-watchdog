@@ -91,7 +91,27 @@ def normalize_reply(text):
     return re.sub(r'`([^`\n]+)`', r'\1', text)
 
 
+AWAITING = 'Curador: aguardando a primeira resposta da sessão nova'
+
+
+class Awaiting(RuntimeError):
+    """The conversation in the pane has no transcript yet: a passing state, not a failure (spec #66 story 24; bug #33)."""
+
+
+class Stale(RuntimeError):
+    """The TODO or the evidence changed while a review ran: the attempt is repeated, not reported as a failure."""
+
+
+def current_snapshot(snapshot):
+    try:
+        return snapshot.assert_current()
+    except RuntimeError as error:
+        raise Stale(str(error)) from error
+
+
 def complete_reply_tail(binding):
+    if not binding.history or not Path(binding.history).is_file():
+        raise Awaiting(AWAITING)
     tail = evidence_tail(binding.history, limit=MAX_TRANSCRIPT_BYTES)
     if tail['incomplete'] or any('malformed' in item for item in tail['issues']):
         raise RuntimeError('Partial or malformed source; wait for complete evidence')
@@ -362,7 +382,7 @@ def source_context(session, snapshot):
     session.verify()
     if Path(getattr(session, 'repo', snapshot.repo)).resolve() != snapshot.repo:
         raise RuntimeError('Conversation and task snapshot belong to different projects')
-    snapshot.assert_current()
+    current_snapshot(snapshot)
     tail = complete_reply_tail(session.binding)
     return {'binding': asdict(session.binding), 'tail_digest': tail['digest'],
             'tail_identity': list(tail['identity']), 'tail_start': tail['start'], 'tail_size': tail['size']}
@@ -382,7 +402,7 @@ def validate_existing(session, snapshot, output):
 
 def review(session, snapshot, cancel, force=False):
     session.verify()
-    snapshot.assert_current()
+    current_snapshot(snapshot)
     context = source_context(session, snapshot)
     source = latest_reply(session.binding)
     if not source:
@@ -412,7 +432,7 @@ def review(session, snapshot, cancel, force=False):
         validate_proposals(raw, snapshot, source['text'])
         atomic(file, {'output': raw})
     result = validate_proposals(raw, snapshot, source['text'])
-    if context != source_context(session, snapshot): raise RuntimeError('Evidence source changed during review')
+    if context != source_context(session, snapshot): raise Stale('Evidence source changed during review')
     result.update(source=source, digest=snapshot.digest, output=raw, context=context,
                   observation='live-curator-model; assistant claim requires human verification')
     return result
@@ -451,6 +471,10 @@ class ReviewJob:
                 self.results.put(('ok', review(session, snapshot, self.cancel, force)))
             except Cancelled:
                 pass
+            except Stale as error:
+                self.results.put(('stale', str(error)))
+            except Awaiting as error:
+                self.results.put(('awaiting', str(error)))
             except Exception as error:
                 self.results.put(('error', str(error)))
         self.worker = threading.Thread(target=work, daemon=True)

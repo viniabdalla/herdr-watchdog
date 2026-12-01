@@ -13,6 +13,9 @@ from .transcripts import evidence_tail
 from .project_instructions import read_regular
 
 
+SCOPE='bounded transcript tool evidence; unsupported shell writes and Git-only changes remain unproven'
+
+
 def safe_path(repo,name):
     if not isinstance(name,str) or not name or any(ord(c)<32 for c in name):return None
     path=Path(name)
@@ -56,6 +59,13 @@ def discover(session,repo):
     repo=Path(repo).resolve();session.verify()
     if Path(session.repo).resolve()!=repo:raise RuntimeError('Artifact project differs from binding')
     binding=session.binding;identity=(binding.kind,binding.session,binding.account,binding.history)
+    if not binding.history:
+        # A session with no transcript yet (spec #66 story 24): nothing to list, and no failure.
+        session.verify()
+        b=session.binding
+        if identity!=(b.kind,b.session,b.account,b.history):raise RuntimeError('Artifact source identity changed')
+        return dict(artifacts=[],history='',session=binding.session,source_digest=hashlib.sha256(b'').hexdigest(),
+            incomplete=False,issues=[],scope=SCOPE)
     tail=evidence_tail(binding.history);calls={};found={}
     for row,ref in tail['records']:
         pairs=[]
@@ -95,7 +105,7 @@ def discover(session,repo):
     if identity!=(b.kind,b.session,b.account,b.history):raise RuntimeError('Artifact source identity changed')
     return dict(artifacts=entries,history=str(binding.history),session=binding.session,
         source_digest=tail['digest'],incomplete=tail['incomplete'],issues=tail['issues'],
-        scope='bounded transcript tool evidence; unsupported shell writes and Git-only changes remain unproven')
+        scope=SCOPE)
 
 
 def linked_client(binding_file,repo,client):
@@ -103,7 +113,7 @@ def linked_client(binding_file,repo,client):
     from .actions import Session
     from .herdr import Herdr
     from .app import panel_process
-    session=Session.for_panel(binding_file,repo);session.verify()
+    session=Session.for_panel(binding_file,repo,link=True);session.verify()
     state=json.loads(session.file.read_text())
     if not client or not client.isdecimal() or not 0<int(client)<2**64 or state.get('yazi_client_id')!=client:
         raise RuntimeError('Files client differs from linked binding')
@@ -115,11 +125,20 @@ def linked_client(binding_file,repo,client):
     return client
 
 
+def open_session(repo,pane=None,binding_file=None):
+    """Whoever is in the leader's pane now: by pane, or by the pane a panel's link file names (ticket #71)."""
+    from .actions import Session
+    if pane:return Session.for_pane(pane,repo)
+    session=Session.for_panel(binding_file,repo,link=True)
+    if session.problem:raise RuntimeError(session.problem)
+    return session
+
+
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--repo',type=Path,required=True)
-    p.add_argument('--binding-file',type=Path,required=True);a=p.parse_args(argv)
+    p.add_argument('--binding-file',type=Path);p.add_argument('--pane');a=p.parse_args(argv)
     try:
-        from .actions import Session
-        print(json.dumps(discover(Session.for_panel(a.binding_file,a.repo),a.repo),indent=2));return 0
+        if bool(a.pane)==bool(a.binding_file):raise RuntimeError('Informe --pane ou --binding-file')
+        print(json.dumps(discover(open_session(a.repo,a.pane,a.binding_file),a.repo),indent=2));return 0
     except (RuntimeError,OSError,ValueError) as e:
         print('Watchdog: '+str(e),file=sys.stderr);return 1

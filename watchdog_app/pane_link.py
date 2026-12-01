@@ -69,11 +69,16 @@ def session_of(agent):
 
 
 def live_binding(binding, agent):
-    """The stored binding refreshed from the agent now in the pane (same pane, whoever runs there)."""
+    """The stored binding refreshed from the agent now in the pane (same pane, whoever runs there).
+
+    A different conversation does not carry the previous one's transcript: it stays unknown until the
+    engine advertises it (spec #66, "Identidade responde ... agora"; ticket #71)."""
     kind, session, terminal = agent['agent'], session_of(agent), agent.get('terminal_id', binding.terminal)
     if (kind, session, terminal) == (binding.kind, binding.session, binding.terminal):
         return binding
-    return replace(binding, kind=kind, session=session, terminal=terminal,
+    if (kind, session) == (binding.kind, binding.session):
+        return replace(binding, terminal=terminal)
+    return replace(binding, kind=kind, session=session, terminal=terminal, history='',
                    account=binding.account if kind == binding.kind else '')
 
 
