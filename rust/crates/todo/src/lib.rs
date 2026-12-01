@@ -12,8 +12,8 @@
 //!  - migrar o formato antigo em silencio (`migrate` exige proposta + `confirmed`);
 //!  - ler o registro de execucoes da geracao 1: esta gaveta nao tem nenhum
 //!    caminho que o abra. Quem precisa saber se ha execucoes acabadas entrega a
-//!    lista de bloqueios pronta (`BlockedRuns`); o binario, nesse caso, encaminha
-//!    o subcomando ao Python (`cli`);
+//!    lista de bloqueios pronta (`BlockedRuns`); nesse caso a gaveta responde
+//!    "nao e meu" (`cli`) e o binario decide o que fazer;
 //!  - (T28) gravar instrucoes sem a previa exata e `--confirm`, ou autorizar algo ao ler um
 //!    plano (`instructions`, `plans`);
 //!  - conhecer panes, conversas ou agentes.
@@ -29,6 +29,7 @@ pub mod instructions;
 pub mod long_run;
 pub mod migrate;
 pub mod plans;
+pub mod serve;
 pub mod snapshot;
 
 pub use error::{Error, Result};

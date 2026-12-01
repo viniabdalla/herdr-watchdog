@@ -193,6 +193,13 @@ Um crate so depende de camada menor (o teste de arquitetura confere).
 `WATCHDOG_PY_ENTRY` (caminho do launcher `watchdog`), senao sobe a partir do executavel e da pasta da
 compilacao ate uma pasta com `watchdog` ao lado de `watchdog_app/`. Interpretador: `WATCHDOG_PYTHON` ou `python3`.
 
+**Roteamento por gaveta (T49).** Cada gaveta declara as palavras que serve (`serve::SERVES`) e responde
+`serve::handle` com a resposta unica `Answer` (`Exit`, `Done` ou `NotMine`, definida na Base). O binario le o
+ambiente uma vez, acha o Python uma vez e monta a tabela de roteamento (`rust/crates/watchdog/src/routes.rs`); uma
+palavra que nenhuma gaveta serve, ou uma forma que a dona devolve como `NotMine`, e repassada ao Python. Portar um
+subcomando muda so a gaveta dona. Os adaptadores de linha de comando moram nelas: `list` e `status` na Identidade,
+`pane` na Entrega, `religar` e `aviso`/`kit` no Despacho, `artifacts` no Curador, `open`/`layout`/`pick` nos Paineis UI.
+
 **`watchdog todo` em Rust (T27).** O binario serve `todo validate` e `todo render` (e toda a leitura de argumentos,
 `-h` e erros de uso, como o `argparse`). Encaminha ao Python `todo preview` e `todo apply`, porque a lista
 `blocked_runs` e a recusa por execucoes inacabadas vem do registro da geracao 1 (`RunStore`), que o Rust nunca abre;

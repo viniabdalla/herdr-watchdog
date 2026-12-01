@@ -1,28 +1,23 @@
 //! `watchdog list` e `watchdog status` (porta de `app.main`, caminhos nao interativos).
 //!
-//! Encaminha ao Python, sem ter escrito nada, o que ainda nao e daqui: outros
+//! Responde `NotMine`, sem ter escrito nada, ao que ainda nao e daqui: outros
 //! subcomandos, opcoes que o `argparse` trata (preset, `--layout`, abreviacoes,
 //! ajuda), fora do Herdr (`HERDR_ENV` != 1, o Python recupera o contexto pela
 //! sessao do Codex), motor portatil (sem Left Undone, so existe no Python) e a
 //! escolha em terminal interativo (curses).
-use crate::env::Env;
-use serde_json::{json, Value};
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use watchdog_base::herdr::Herdr;
-use watchdog_base::pyjson::{dumps, COMPACT, STATE};
-use watchdog_identidade::{
-    discover, engine, pathx,
+use crate::roots::{lu_roots, lu_state};
+use crate::{
+    discover, engine,
     select::{select, Selection},
     verify, Binding, Context, IdentityError,
 };
-
-pub enum Outcome {
-    /// Servido aqui: codigo de saida (stdout e stderr ja escritos).
-    Exit(i32),
-    /// Nao e (ainda) daqui: repassar ao Python, sem ter escrito nada.
-    Forward,
-}
+use watchdog_base::env::Env;
+use watchdog_base::route::Answer;
+use serde_json::{json, Value};
+use std::io::Write;
+use std::path::PathBuf;
+use watchdog_base::herdr::Herdr;
+use watchdog_base::pyjson::{dumps, COMPACT, STATE};
 
 struct Args {
     command: String,
@@ -65,39 +60,19 @@ fn context_value(env: &Env, key: &str) -> Option<Value> {
     parsed.get(key).cloned()
 }
 
-pub fn lu_roots(env: &Env, ctx_home: &Path) -> Vec<PathBuf> {
-    let mut roots = vec![];
-    if let Some(root) = env.get("WATCHDOG_LEFT_UNDONE_ROOT") {
-        roots.push(pathx::expanduser(Path::new(root), ctx_home));
-    }
-    if let Some(exe) = env.which("left-undone") {
-        let real = pathx::resolve(&exe);
-        roots.extend(real.ancestors().skip(1).map(Path::to_path_buf));
-    }
-    roots
-}
-
-pub fn lu_state(env: &Env, home: &Path) -> PathBuf {
-    if let Some(dir) = env.get("LEFT_UNDONE_STATE_DIR") {
-        return PathBuf::from(dir);
-    }
-    let state = env.get("XDG_STATE_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".local/state"));
-    state.join("left-undone-herdr")
-}
-
-pub fn run(argv: &[String], env: &Env, out: &mut dyn Write, err: &mut dyn Write) -> Outcome {
+pub fn run(argv: &[String], env: &Env, out: &mut dyn Write, err: &mut dyn Write) -> Answer {
     if !cfg!(target_os = "linux") {
-        return Outcome::Forward;
+        return Answer::NotMine;
     }
-    let Some(args) = parse(argv) else { return Outcome::Forward };
+    let Some(args) = parse(argv) else { return Answer::NotMine };
     if env.get("WATCHDOG_LAYOUT").is_some() || env.raw("HERDR_ENV") != Some("1") {
-        return Outcome::Forward;
+        return Answer::NotMine;
     }
     let focused_cwd = match context_value(env, "focused_pane_cwd") {
         None | Some(Value::Null) => None,
         Some(Value::String(s)) if !s.is_empty() => Some(s),
         Some(Value::String(_)) => None,
-        Some(_) => return Outcome::Forward,
+        Some(_) => return Answer::NotMine,
     };
     let home = env.home();
     let repo_arg = args.repo.clone()
@@ -105,35 +80,35 @@ pub fn run(argv: &[String], env: &Env, out: &mut dyn Write, err: &mut dyn Write)
         .or(focused_cwd)
         .map(PathBuf::from)
         .unwrap_or_else(|| env.cwd.clone());
-    let repo = pathx::resolve(&pathx::expanduser(&repo_arg, &home));
+    let repo = crate::pathx::resolve(&crate::pathx::expanduser(&repo_arg, &home));
     let pane = args.pane.clone().or_else(|| env.raw("WATCHDOG_PANE").map(String::from));
     let session = args.session.clone().or_else(|| env.raw("WATCHDOG_SESSION").map(String::from));
 
-    let Some(lu_root) = engine::locate(&lu_roots(env, &home)) else { return Outcome::Forward };
+    let Some(lu_root) = engine::locate(&lu_roots(env, &home)) else { return Answer::NotMine };
     let _ = lu_root;
     let context = Context { home: home.clone(), left_undone_state: lu_state(env, &home) };
     let herdr = Herdr::new(env.get("HERDR_BIN_PATH").unwrap_or("herdr"), None);
     let motor = engine::Engine::new(&herdr, &context);
 
-    let fail = |err: &mut dyn Write, message: String| -> Outcome {
+    let fail = |err: &mut dyn Write, message: String| -> Answer {
         let _ = writeln!(err, "Watchdog: {message}");
-        Outcome::Exit(1)
+        Answer::Exit(1)
     };
     if !repo.is_dir() {
         return fail(err, format!("Project folder does not exist: {}", repo.display()));
     }
-    let result = (|| -> Result<Outcome, IdentityError> {
+    let result = (|| -> Result<Answer, IdentityError> {
         let (candidates, errors) = discover(&motor, &repo)?;
         if args.command == "list" {
             let sessions: Vec<Value> = candidates.iter().map(Binding::to_json).collect();
             let value = json!({"sessions": sessions, "unavailable": errors});
             writeln!(out, "{}", dumps(&value, STATE)).ok();
-            return Ok(Outcome::Exit(0));
+            return Ok(Answer::Exit(0));
         }
         let selected = select(&candidates, pane.as_deref(), session.as_deref(), env.raw("CODEX_THREAD_ID"))?;
         let binding = match selected {
             Selection::One(binding) => binding,
-            Selection::ChoiceRequired(_) if env.tty => return Ok(Outcome::Forward),
+            Selection::ChoiceRequired(_) if env.tty => return Ok(Answer::NotMine),
             Selection::ChoiceRequired(_) => {
                 // Sem terminal: nunca escolhe sozinho, abre o seletor (uma chamada ao Herdr, sem repeticao).
                 let target = pane.clone().filter(|p| !p.is_empty()).or_else(|| match context_value(env, "focused_pane_id") {
@@ -159,17 +134,17 @@ pub fn run(argv: &[String], env: &Env, out: &mut dyn Write, err: &mut dyn Write)
                 }
                 let answer = herdr.call(&open).map_err(|e| IdentityError::Runtime(e.to_string()))?;
                 writeln!(out, "{}", dumps(&answer, COMPACT)).ok();
-                return Ok(Outcome::Exit(0));
+                return Ok(Answer::Exit(0));
             }
         };
         verify(&motor, &binding)?;
         let value = json!({"project": repo.display().to_string(), "binding": binding.to_json()});
         writeln!(out, "{}", dumps(&value, STATE)).ok();
-        Ok(Outcome::Exit(0))
+        Ok(Answer::Exit(0))
     })();
     match result {
         Ok(outcome) => outcome,
-        Err(IdentityError::Unsupported(_)) => Outcome::Forward,
+        Err(IdentityError::Unsupported(_)) => Answer::NotMine,
         Err(error) => fail(err, error.to_string()),
     }
 }

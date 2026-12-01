@@ -7,3 +7,5 @@
 //! conhecer a tela ou o lancador (a conversa ja chega verificada pela
 //! Identidade); usar o Despacho.
 pub mod artifacts;
+pub mod artifacts_command;
+pub mod serve;

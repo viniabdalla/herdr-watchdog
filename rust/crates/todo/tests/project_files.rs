@@ -6,7 +6,8 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use watchdog_base::disk::{self, StateRoot};
-use watchdog_todo::cli::{run_instructions, run_plan, Outcome};
+use watchdog_base::route::Answer as Outcome;
+use watchdog_todo::cli::{run_instructions, run_plan};
 use watchdog_todo::difflib::unified_diff;
 
 const ID: &str = "9f4cdfb9-3b30-4d69-a178-aa3ff61301a6";
@@ -52,7 +53,7 @@ impl Drop for Box {
 fn done(outcome: Outcome) -> (i32, String, String) {
     match outcome {
         Outcome::Done { code, stdout, stderr } => (code, String::from_utf8(stdout).unwrap(), String::from_utf8(stderr).unwrap()),
-        Outcome::Forward => panic!("expected the Rust drawer to answer, not forward to Python"),
+        Outcome::Exit(_) | Outcome::NotMine => panic!("expected the Rust drawer to answer with its output"),
     }
 }
 
@@ -190,14 +191,14 @@ fn unusual_arguments_and_unparseable_json_go_back_to_python() {
     let root = &b.root;
     for args in [vec![], vec!["-h"], vec!["preview"], vec!["preview", "--repo"], vec!["bogus", "--repo", "x"], vec!["preview", "--re", "x"]] {
         let args: Vec<String> = args.into_iter().map(String::from).collect();
-        assert_eq!(run_instructions(&args, &b.base, root), Outcome::Forward, "{args:?}");
+        assert_eq!(run_instructions(&args, &b.base, root), Outcome::NotMine, "{args:?}");
     }
     fs::write(b.repo.join("plan.json"), "not json").unwrap();
     assert_eq!(
         run_plan(&["--repo", &b.repo.display().to_string(), "--source", "plan.json", "--format", "watchdog-plan-v1"].map(String::from), &b.base),
-        Outcome::Forward
+        Outcome::NotMine
     );
-    assert_eq!(run_plan(&["--human"].map(String::from), &b.base), Outcome::Forward);
+    assert_eq!(run_plan(&["--human"].map(String::from), &b.base), Outcome::NotMine);
 }
 
 #[test]
