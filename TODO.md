@@ -124,8 +124,38 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Aceite:
     a definir na triagem
 
+- [ ] [Feature] /watchdog-setup gaps found on the-drawer
+  ID: 4e31f258-6406-4fe8-b150-ef3f7c1d3e9a
+  Resumo:
+    Run on the-drawer (commit af9fe6f, 2026-11-29): stale project-instructions preview after `setup apply`; too many questions (infer area, resumo, tests); `Limites:` and `Sempre porta única:` left as placeholders; `/run/media` path instead of `/mnt/nextcloud`; templates and checks force pt-BR (rule: agent text in English); duplicate PUBLISH section; managed TODO block lands inside `## Dispatch`.
+  Origem: sugestao-agente
+  Referência: ai-memory message 01a22593 from the-drawer; skills/watchdog-setup/SKILL.md; watchdog_app/project_setup.py
+  Execução:
+    Aguarda a triagem do Vini.
+  Aceite:
+    a definir na triagem
+
+- [ ] [Bug] test_claude_bootstrap_report_uses_real_socket_and_process_ancestry fails at drawers f394771
+  ID: f0336d79-68af-4c3e-820d-b4e395c07010
+  Resumo:
+    tests/test_mission_provider.py:106 expects RuntimeError from broker.execute and gets none. Fails 3/3 in both modes at f394771, before the /watchdog-setup merge; it passed at 4f4cca5. The test_cli picker tests also fail when run alone (pass in discover).
+  Origem: sugestao-agente
+  Execução:
+    Aguarda a triagem do Vini.
+  Aceite:
+    a definir na triagem
+
 ## Em andamento
 ## Próximo
+- [ ] [Verificação] Rodar /watchdog-setup num repo novo real
+  ID: 18a83442-e20a-4eb0-856c-bfd1c1ae776c
+  Resumo:
+    conferir a skill de ponta a ponta, com GitHub e NAS de verdade, depois do /grill-with-docs e do /setup-matt-pocock-skills.
+  Origem: pedido-humano
+  Execução:
+    Run on the-drawer on 2026-11-29 with the uncommitted code (gaps in Triagem). On 2026-12-01 the code was committed on feat/watchdog-setup (28136d3), merged into drawers, and the skill installed globally pointing at `watchdog-dev`. Vini is testing; merge into main after his ok.
+  Aceite:
+    Repo criado nos dois remotos, primeiro commit enviado, checks current e o líder confirma ter lido a regra do TODO.
 - [ ] T23 (#28) Carry the marked tasks to the six skill buttons of Tasks
   ID: da3dc660-82bc-4771-ac62-6e07bf5e5c6c
   Resumo:
@@ -268,6 +298,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-01 [Feature] Skill /watchdog-setup prepara um repo novo para o Watchdog
+  ID: 1ea93e87-0dbc-4569-9f5c-a12c5507bb2a
+  Resumo:
+    uma skill cria Git, GitHub privado, repo central no NAS, TODO.md com instruções de escrita no topo, Dispatch, CLAUDE.md e .gitignore, e instala a regra do TODO.
+  Origem: pedido-humano
+  Referência: skills/watchdog-setup/SKILL.md; watchdog_app/project_setup.py
+  Execução:
+    Written on 2026-11-28 and left staged in the main checkout; committed on feat/watchdog-setup (28136d3) and merged into drawers on 2026-12-01.
+  Aceite:
+    `watchdog setup check` and the skill run on a real repo (see the Verificação item).
 - [x] 2026-12-01 T50 (#75) Update DRAWERS.md to the new rack and quiet The Drawer's list
   ID: 34cf220c-8cd9-448e-821d-1986d1188f68
   Resumo:
