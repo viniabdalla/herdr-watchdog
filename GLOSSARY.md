@@ -35,6 +35,10 @@ As tarefas marcadas agora no Tasks, ainda sem nenhum efeito.
 A entrega de uma seleção ao líder, que soma as tarefas ao grupo.
 _Avoid_: dispatch, envio
 
+**Entrega parada**:
+Uma entrega ao pane do líder cujo texto continuou no compositor depois do Enter e das repetições. Nada mais é digitado no pane: o Tasks e o Progress a mostram, o Vini recebe uma notificação de desktop, e ela fecha sozinha como consumida quando o compositor esvazia (por exemplo, quando o Vini aperta Enter lá).
+_Avoid_: entrega travada, entrega incerta, fila travada
+
 **Grupo**:
 O conjunto acumulado de tarefas despachadas, que o Progress mede; zera quando todas estão concluídas e um novo despacho chega, ou quando o Vini manda.
 _Avoid_: long run, lista fixa
