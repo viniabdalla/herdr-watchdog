@@ -1,4 +1,4 @@
-//! `watchdog pane resume|watch|queue-snapshot` (T31 e T43, porta da CLI de
+//! `watchdog pane resume|watch|queue-snapshot|discard` (T31, T43 e T44, porta da CLI de
 //! `pane_delivery.py`). So a forma canonica entra aqui (opcao e valor em argumentos separados, valor sem `-`
 //! no comeco, sem abreviacao nem repeticao); tudo o que o `argparse` julgaria de outro jeito volta como
 //! `None` e quem chama repassa ao Python sem ter feito nada. Roteia: a regra mora na Entrega.
@@ -12,6 +12,7 @@ pub enum Command {
     Resume(String),
     Watch(String),
     QueueSnapshot { pane: String, session: Option<String> },
+    Discard { pane: String, id: String, session: Option<String> },
 }
 
 /// Opcoes de um subcomando: nome, se leva valor. Devolve `None` se algo foge da forma canonica.
@@ -80,6 +81,14 @@ pub fn parse(args: &[String]) -> Option<Command> {
             }
             Some(Command::QueueSnapshot { pane: nonempty(p.get("--pane"))?, session })
         }
+        "discard" => {
+            let p = scan(rest, &["--pane", "--id", "--session"], &[], false)?;
+            let session = p.get("--session");
+            if p.has("--session") && session.as_deref() == Some("") {
+                return None;
+            }
+            Some(Command::Discard { pane: nonempty(p.get("--pane"))?, id: nonempty(p.get("--id"))?, session })
+        }
         _ => None,
     }
 }
@@ -89,6 +98,10 @@ pub fn run(entrega: &Entrega, command: &Command, stdout: &mut dyn Write, stderr:
     let outcome = match command {
         Command::Resume(record) => recovery::resume(entrega, Path::new(record)),
         Command::Watch(record) => return watchdog_entrega::watch(entrega, Path::new(record)),
+        Command::Discard { pane, id, session } => recovery::discard(entrega, pane, id, session.as_deref()).map(|id| {
+            let _ = writeln!(stdout, "Entrega descartada: {id}");
+            0
+        }),
         Command::QueueSnapshot { pane, session } => recovery::queue_snapshot(entrega, pane, session.as_deref()).map(|text| {
             let _ = writeln!(stdout, "{text}");
             0
@@ -115,6 +128,18 @@ mod tests {
     fn canonical_forms_parse_in_any_option_order() {
         assert_eq!(parse(&a(&["resume", "r.json"])), Some(Command::Resume("r.json".into())));
         assert_eq!(parse(&a(&["queue-snapshot", "--session", "s", "--pane", "w1:p1"])), Some(Command::QueueSnapshot { pane: "w1:p1".into(), session: Some("s".into()) }));
+    }
+
+    #[test]
+    fn discard_takes_pane_and_id_in_any_order_and_nothing_else() {
+        // spec #66, "Descartar": `watchdog pane` ganha o equivalente da acao do Tasks (ticket #69, criterio 4).
+        assert_eq!(
+            parse(&a(&["discard", "--id", "d1", "--pane", "w1:p1"])),
+            Some(Command::Discard { pane: "w1:p1".into(), id: "d1".into(), session: None })
+        );
+        for bad in [vec!["discard"], vec!["discard", "--pane", "p"], vec!["discard", "--id", "d"], vec!["discard", "--pane", "p", "--id", "d", "x"]] {
+            assert_eq!(parse(&a(&bad)), None, "{bad:?}");
+        }
     }
 
     #[test]

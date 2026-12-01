@@ -145,7 +145,7 @@ fn a_human_draft_is_never_overwritten_and_the_delivery_is_saved_for_later() {
     let saved: Value = serde_json::from_str(&fs::read_to_string(&rig.records(".pending.json")[0]).unwrap()).unwrap();
     assert_eq!((saved["phase"].as_str(), saved["text"].as_str(), saved["version"].as_i64()), (Some("waiting"), Some("aviso"), Some(2)));
     let keys: Vec<&String> = saved.as_object().unwrap().keys().collect();
-    assert_eq!(keys, ["version", "delivery_id", "pane", "session", "text", "phase", "on_confirm", "last_progress_at"]);
+    assert_eq!(keys, ["version", "delivery_id", "pane", "session", "text", "phase", "on_confirm", "created_at", "last_progress_at"]);
 }
 
 #[test]

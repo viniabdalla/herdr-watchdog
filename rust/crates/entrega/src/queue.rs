@@ -101,6 +101,11 @@ fn tick(entrega: &Entrega, pending: &Path) -> Res<bool> {
         atomic_job(first, &front)?;
         fs::rename(first, pending).map_err(|e| io(e, first))?;
     }
+    for path in queued_paths(pending) {
+        if let Ok(mut waiting) = load_job(&path) {
+            let _ = crate::held::announce(&mut waiting, &path);
+        }
+    }
     if pending.exists() {
         let mut front = load_job(pending)?;
         let session = front.get("session").and_then(Value::as_str).map(str::to_string);
