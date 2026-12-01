@@ -5,6 +5,7 @@ import subprocess
 
 from . import long_run
 from .dispatch_preview import classify, warnings, blocked
+from .herdr import Herdr
 from .pane_delivery import DeliveryPending, send
 from .store import atomic
 from .todo import locked
@@ -31,6 +32,16 @@ def integration(repo):
 
 def goal_identity(binding):
     return {key: getattr(binding, key) for key in ('kind', 'account', 'session')}
+
+
+def same_goal(recorded, binding):
+    """The group's meta already went to this conversation. Records of older versions also name the account."""
+    return isinstance(recorded, dict) and all(recorded.get(key) == getattr(binding, key) for key in ('kind', 'session'))
+
+
+def folder(session):
+    from .pane_link import folder_of
+    return folder_of(Herdr(), session.binding.pane) if getattr(session, 'link', False) else None
 
 
 def preview(session, snapshot, ids, mode='dispatch'):
@@ -67,11 +78,12 @@ def preview(session, snapshot, ids, mode='dispatch'):
         branch, base = integration(snapshot.repo)
         state.update(integration_branch=branch, base=base)
     prompt = group_goal(session.binding, snapshot.repo, state)
-    if group and not restart and previous and previous.get('goal') == goal_identity(session.binding) and not previous.get('notices', {}).get('ended'):
+    if group and not restart and previous and same_goal(previous.get('goal'), session.binding) and not previous.get('notices', {}).get('ended'):
         prompt = 'Grupo atualizado: ' + (', '.join('+' + task.title for task in added)
                                            or 'nenhuma tarefa nova.')
     return {'kind': 'group_dispatch', 'mode': mode, 'snapshot': snapshot, 'ids': set(ids),
             'prompt': prompt, 'pane': session.binding.pane, 'binding': session.binding,
+            'harness': session.binding.kind, 'folder': folder(session),
             'previous': previous, 'group': state, 'new_base': new_base,
             'classification': classify(snapshot, set(ids)), 'warnings': warnings(snapshot.repo)}
 
@@ -105,7 +117,12 @@ def resend_preview(session):
 def resend(session, offer):
     with session.routing(), locked(session.repo):
         session.verify()
-        if session.binding != offer['binding'] or long_run.record(session.repo) != offer['group']:
+        if getattr(session, 'link', False):
+            # The pane is the link: whoever runs there now gets the goal (spec #66, "Vínculo pelo pane").
+            if offer['pane'] != session.binding.pane or long_run.record(session.repo) != offer['group']:
+                raise RuntimeError('O grupo mudou; confira uma nova prévia da meta')
+            offer = dict(offer, binding=session.binding, prompt=group_goal(session.binding, session.repo, offer['group']))
+        elif session.binding != offer['binding'] or long_run.record(session.repo) != offer['group']:
             raise RuntimeError('O líder ou o grupo mudou; confira uma nova prévia da meta')
         state = dict(offer['group'], goal=goal_identity(session.binding))
         try:
@@ -126,9 +143,19 @@ def deliver(session, offer):
         if blocked(offer) and not offer.get('allow_blocked'):
             raise RuntimeError('Nenhuma tarefa livre; escolha incluir, cancelar ou mandar assim mesmo')
         session.verify()
-        if session.binding != offer['binding'] or session.binding.pane != offer['pane']:
+        if getattr(session, 'link', False):
+            # The pane is the link: nothing about the conversation gates the send. If another conversation
+            # came to the pane since the preview, its first message is the full meta (it has none yet).
+            if session.binding.pane != offer['pane']:
+                raise RuntimeError('O pane do líder mudou; confira uma nova prévia antes de despachar')
+            if long_run.record(snapshot.repo) != offer['previous']:
+                raise RuntimeError('O grupo mudou; confira uma nova prévia antes de despachar')
+            if (session.binding.kind, session.binding.session) != (offer['binding'].kind, offer['binding'].session):
+                fresh = preview(session, snapshot, offer['ids'], mode=offer['mode'])
+                offer = dict(offer, prompt=fresh['prompt'], group=fresh['group'], binding=session.binding)
+        elif session.binding != offer['binding'] or session.binding.pane != offer['pane']:
             raise RuntimeError('O líder mudou; confira uma nova prévia antes de despachar')
-        if long_run.record(snapshot.repo) != offer['previous']:
+        elif long_run.record(snapshot.repo) != offer['previous']:
             raise RuntimeError('O grupo mudou; confira uma nova prévia antes de despachar')
         if offer['new_base']:
             branch, base = integration(snapshot.repo)

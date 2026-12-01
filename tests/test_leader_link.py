@@ -91,10 +91,10 @@ class LeaderLinkTests(unittest.TestCase):
                 self.wait(t,new.session[:8])
                 self.assertNotIn(b'Harness alterado',t.output)
                 self.assertNotIn(b'identity changed',t.output)
+                # Spec #66, "Vínculo pelo pane": the link stays in the same file; no transfer is made.
                 source=json.loads(self.file.read_text())
-                self.assertEqual(source['ownership'],'released')
-                target=json.loads(Path(source['successor_binding_file']).read_text())
-                self.assertEqual(target['binding'],asdict(new))
+                self.assertEqual(source.get('ownership','active'),'active')
+                self.assertEqual(source['binding']['pane'],new.pane)
                 t.close()
 
     def test_harness_change_updates_skill_prefix_and_warns(self):
@@ -105,21 +105,7 @@ class LeaderLinkTests(unittest.TestCase):
         self.live(new); t.output=b''
         self.wait(t,'/to-spec'); self.wait(t,'Harness alterado: codex → claude')
 
-    def test_other_pane_live_predecessor_or_changed_terminal_are_not_followed(self):
-        # Spec #1 L144,190 and T10 acceptance: explicit Religar for ambiguous moves.
-        for candidate in (replace(self.old,session='other',pane='project:p9'),
-                          replace(self.old,session='other',pid=99999998),
-                          replace(self.old,session='other',terminal='replacement')):
-            self.live(self.old)
-            t=self.open()
-            self.live(candidate);t.output=b''
-            # Trigger verification through preview; it must refuse the new identity.
-            os.write(t.master,b'G')
-            self.wait(t,'unavailable')
-            self.assertEqual(json.loads(self.file.read_text())['binding'],asdict(self.old))
-            t.close()
-
-    def test_religar_selects_workspace_claude_and_resends_existing_group_only_after_confirm(self):
+    def test_trocar_lider_selects_workspace_claude_and_resends_existing_group_only_after_confirm(self):
         # Spec #1 L121,123,165: one explicit choice; group/meta stays intact.
         t=self.open(replace(self.old,kind='claude'))
         new=replace(self.old,session='chosen-new',pane='project:p9',terminal='new-terminal',pid=99999998)
@@ -131,10 +117,11 @@ class LeaderLinkTests(unittest.TestCase):
             from watchdog_app.store import atomic
             atomic(long_run.path_for(self.repo),group)
         os.write(t.master,b'L')
-        self.wait(t,'Religar · escolher líder'); self.wait(t,'project:p9')
+        self.wait(t,'Trocar líder · escolher o pane'); self.wait(t,'project:p9')
         self.assertNotIn(b'other:p1',t.output)
-        os.write(t.master,b'\r')
-        self.wait(t,'Líder ligado');self.wait(t,'chosen-n')
+        os.write(t.master,b'j\r')
+        self.wait(t,'Líder ligado')
+        self.assertEqual(json.loads(self.file.read_text())['binding']['session'],'chosen-new')
         os.write(t.master,b'G')
         self.wait(t,'Reenviar meta do grupo'); self.wait(t,'Concluir somente')
         os.write(t.master,b'\x1b'); self.wait(t,'Cancelled')
@@ -149,7 +136,7 @@ class LeaderLinkTests(unittest.TestCase):
             value=long_run.record(self.repo)
             self.assertEqual(value, dict(group,goal={'kind':'claude','account':new.account,'session':'chosen-new'}))
 
-    def test_reopened_panel_keeps_religar_available_for_an_unavailable_leader(self):
+    def test_reopened_panel_keeps_trocar_lider_available_for_an_unavailable_leader(self):
         # Spec #1 L121,144,190: no automatic move, but explicit Religar still works.
         old=replace(self.old,pid=99999999,kind='claude')
         self.old=old;self.store.save(old,self.store.load(old,self.repo))
@@ -157,7 +144,7 @@ class LeaderLinkTests(unittest.TestCase):
         new=replace(old,session='restart-new',pane='project:p9',terminal='new-terminal')
         self.live(new)
         t=self.open()
-        os.write(t.master,b'L');self.wait(t,'Religar · escolher líder')
+        os.write(t.master,b'L');self.wait(t,'Trocar líder · escolher o pane')
         os.write(t.master,b'\r');self.wait(t,'Líder ligado')
 
     def test_same_session_resumed_in_another_pane_is_not_followed_automatically(self):
@@ -193,13 +180,13 @@ class LeaderLinkTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'grupo mudou'):dispatch.resend(session,offer)
         self.assertFalse((self.repo/'commands.jsonl').exists())
 
-    def test_religar_can_explicitly_move_the_same_conversation(self):
+    def test_trocar_lider_can_explicitly_move_the_same_conversation(self):
         # Spec #1 L121,190: explicit selection permits a pane move of the same session.
         t=self.open(replace(self.old,kind='claude'))
         new=replace(self.old,pane='project:p9',terminal='new-terminal',pid=99999998)
         self.live(new)
-        os.write(t.master,b'L');self.wait(t,'Religar · escolher líder')
-        os.write(t.master,b'\r');self.wait(t,'Líder ligado')
+        os.write(t.master,b'L');self.wait(t,'Trocar líder · escolher o pane')
+        os.write(t.master,b'j\r');self.wait(t,'Líder ligado')
         self.assertEqual(json.loads(self.file.read_text())['binding'],asdict(new))
 
     def test_resend_uses_each_member_mode_and_rejects_an_empty_group(self):
@@ -312,7 +299,7 @@ class LeaderLinkTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):self.store.transfer(afile,a,b,self.repo,'return',api=Herdr())
             self.assertEqual({p:p.read_bytes() for p in before},before)
 
-    def test_religar_existing_claude_panes_both_directions_in_terminal(self):
+    def test_trocar_lider_existing_claude_panes_both_directions_in_terminal(self):
         # Spec #1 L120-122,165,180: prefix and explicit pane choice in both directions.
         a=replace(self.old,kind='claude',session='A-session')
         b=replace(self.old,kind='claude',session='B-session',pane='project:p9',terminal='B-terminal')
@@ -320,10 +307,11 @@ class LeaderLinkTests(unittest.TestCase):
         self.live(a,b)
         self.wait(t,'/to-spec')
         t.output=b'';os.write(t.master,b'Lj\r')
-        self.wait(t,'Líder ligado');self.wait(t,'B-sessio')
-        t.output=b'';os.write(t.master,b'L');self.wait(t,'Religar · escolher líder')
+        self.wait(t,'Líder ligado')
+        self.assertEqual(json.loads(self.file.read_text())['binding']['session'],'B-session')
+        t.output=b'';os.write(t.master,b'L');self.wait(t,'Trocar líder · escolher o pane')
         t.output=b'';os.write(t.master,b'\r');self.wait(t,'IN PROGRESS (0)')
-        self.assertEqual(json.loads(self.file.read_text())['ownership'],'active')
+        self.assertEqual(json.loads(self.file.read_text()).get('ownership','active'),'active')
         self.assertEqual(json.loads(self.file.read_text())['binding'],asdict(a))
 
     def test_failed_return_leaves_no_two_active_owners(self):

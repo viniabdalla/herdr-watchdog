@@ -18,6 +18,14 @@ watchdog list                  # verified conversations in the current project
 watchdog status                # inspect the selected conversation without opening panels
 ```
 
+**The link is the leader's pane (spec #66, T45).** Run inside a pane that hosts Claude or Codex, `watchdog`
+links to that pane without asking; `--pane ID` picks another pane; `--session` is accepted but no longer
+required. Whoever runs in the pane is the leader: a cleared session, a reopened conversation or Claude swapped
+for Codex leave Tasks linked, and the next send goes to that pane. A send is refused only when the pane is gone or
+hosts neither Claude nor Codex, with one sentence that says so. In Tasks, **Trocar líder (L)** lists the panes
+with an agent in the workspace and stores the chosen one in the link file every panel shares. A link written
+by an older version keeps working (its pane is used); `watchdog religar` still works as before.
+
 Na instalação pelo terminal, o Watchdog confere o Herdr antes de fazer alterações. Se faltar o Herdr 0.9.1+, pergunta se deve instalá-lo. Recusar encerra a instalação. Em seguida, oferece o pacote Yazi se faltar `yazi` ou `ya`. Sem Yazi, os layouts abrem Tasks, Progress e Artifacts sem o painel Files. Sem `ya`, o Files abre, mas o Artifacts não consegue revelar o arquivo selecionado.
 
 Em Linux com systemd de usuário, o instalador também oferece mostrar o ID na borda de cada pane. Se você aceitar, instala e inicia o `herdr-pane-ids`, que exibe o ID no lugar do título. A configuração anterior das bordas fica em `~/.config/herdr/config.toml.bak-herdr-pane-ids` quando o arquivo de configuração já existe. O atalho `prefix+y` copia o ID quando está livre. Um serviço já instalado e parado recebe apenas a pergunta de ativação.

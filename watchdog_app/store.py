@@ -52,7 +52,7 @@ class Store:
             fcntl.flock(stream, fcntl.LOCK_EX)
             yield
 
-    def load(self, binding, repo):
+    def load(self, binding, repo, *, link=False):
         file = self.root / (binding.key + '.json')
         if file.exists():
             state = json.loads(file.read_text())
@@ -60,7 +60,8 @@ class Store:
                 raise RuntimeError('This leader relinquished its panels; open the successor binding')
             if state['repo'] != str(repo.resolve()):
                 raise RuntimeError('This conversation already watches another project; use that project folder')
-            if any(state['binding'][k] != getattr(binding, k) for k in ('kind', 'session', 'account')):
+            # A link is the pane (spec #66): the conversation in it changes without changing the link.
+            if not link and any(state['binding'][k] != getattr(binding, k) for k in ('kind', 'session', 'account')):
                 raise RuntimeError('Stored conversation identity differs; state was not reused')
             state['binding'] = asdict(binding)
             return state

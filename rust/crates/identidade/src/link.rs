@@ -1,0 +1,134 @@
+//! O Vinculo e o pane do lider (spec #66, "Vinculo pelo pane"; ticket #70). Espelho de
+//! `watchdog_app/pane_link.py`.
+//!
+//! Quem estiver rodando no pane e o lider: sessao limpa, conversa reaberta ou Claude trocado por Codex
+//! nao mudam o vinculo. Aqui nada prova sessao, conta, processo ou pasta; so se pergunta, na hora de
+//! ler, quem esta no pane. O arquivo de estado guarda o formato que as versoes antigas gravaram, entao um
+//! vinculo antigo continua valendo: o pane dele e usado.
+use crate::{Binding, IdentityError};
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use watchdog_base::{disk, herdr::{Herdr, HerdrError}, sha256::sha256_hex};
+
+pub const HARNESSES: [&str; 2] = ["claude", "codex"];
+
+/// O pane do lider nao existe mais ou nao tem Claude nem Codex: uma frase.
+#[derive(Debug, PartialEq)]
+pub enum LeaderError {
+    Gone(String),
+    Other(IdentityError),
+}
+
+impl From<LeaderError> for IdentityError {
+    fn from(error: LeaderError) -> Self {
+        match error {
+            LeaderError::Gone(sentence) => IdentityError::Runtime(sentence),
+            LeaderError::Other(other) => other,
+        }
+    }
+}
+
+fn herdr_error(error: HerdrError) -> LeaderError {
+    LeaderError::Other(IdentityError::Runtime(error.to_string()))
+}
+
+pub fn gone_text(pane: &str) -> String {
+    format!("O pane {pane} não existe mais.")
+}
+
+pub fn no_agent_text(pane: &str) -> String {
+    format!("O pane {pane} não tem Claude nem Codex rodando.")
+}
+
+/// `pane_link.key`: o vinculo de um projeto e um pane, qualquer que seja a conversa que rode nele.
+pub fn key(repo: &Path, pane: &str) -> String {
+    sha256_hex(format!("pane\0{}\0{}", disk::py_path_str(repo), pane).as_bytes())
+}
+
+pub fn canonical_stem(repo: &Path, pane: &str) -> String {
+    format!("pane-{}", key(repo, pane))
+}
+
+/// `pane_link.agent_in`: o agente que esta no pane agora.
+pub fn agent_in(herdr: &Herdr, pane: &str) -> Result<Value, LeaderError> {
+    let reply = herdr.call(["agent", "get", pane]).map_err(|error| {
+        let message = error.to_string().to_lowercase();
+        if ["unknown pane", "not found", "no such", "not exist"].iter().any(|needle| message.contains(needle)) {
+            LeaderError::Gone(gone_text(pane))
+        } else {
+            herdr_error(error)
+        }
+    })?;
+    let agent = reply.get("agent").cloned().ok_or_else(|| LeaderError::Other(IdentityError::Key("agent".into())))?;
+    let same_pane = agent.get("pane_id").and_then(Value::as_str).map_or(true, |id| id == pane);
+    let harness = agent.get("agent").and_then(Value::as_str).unwrap_or("");
+    if !same_pane || !HARNESSES.contains(&harness) {
+        return Err(LeaderError::Gone(no_agent_text(pane)));
+    }
+    Ok(agent)
+}
+
+pub fn session_of(agent: &Value) -> String {
+    agent.get("agent_session").and_then(|s| s.get("value")).and_then(Value::as_str).unwrap_or("").to_string()
+}
+
+/// `pane_link.synthesized`: um pane que o motor nao anuncia; so o que o Herdr diz dele.
+fn synthesized(herdr: &Herdr, pane: &str, agent: &Value) -> Result<Binding, LeaderError> {
+    let live = herdr.call(["pane", "get", pane]).map_err(herdr_error)?;
+    let live = live.get("pane").cloned().ok_or_else(|| LeaderError::Other(IdentityError::Key("pane".into())))?;
+    let text = |value: &Value, name: &str| value.get(name).and_then(Value::as_str).filter(|v| !v.is_empty()).map(String::from);
+    Ok(Binding {
+        kind: agent.get("agent").and_then(Value::as_str).unwrap_or("").to_string(),
+        session: session_of(agent),
+        account: String::new(),
+        pane: pane.to_string(),
+        terminal: text(agent, "terminal_id").or_else(|| text(&live, "terminal_id")).unwrap_or_default(),
+        workspace: text(&live, "workspace_id").or_else(|| text(agent, "workspace_id")).unwrap_or_default(),
+        history: String::new(),
+        pid: 0,
+        started: String::new(),
+    })
+}
+
+/// `pane_link.leader_binding`: o vinculo do pane agora, o completo do motor quando ele anuncia exatamente
+/// um, senao o que o Herdr diz. `LeaderError::Gone` quando o pane sumiu ou nao tem Claude nem Codex.
+pub fn leader_binding(herdr: &Herdr, pane: &str, candidates: &[Binding]) -> Result<Binding, LeaderError> {
+    let agent = agent_in(herdr, pane)?;
+    let kind = agent.get("agent").and_then(Value::as_str).unwrap_or("");
+    let session = session_of(&agent);
+    let same: Vec<&Binding> = candidates.iter().filter(|b| b.pane == pane && b.kind == kind && b.session == session).collect();
+    match same.as_slice() {
+        [one] => Ok((*one).clone()),
+        _ => synthesized(herdr, pane, &agent),
+    }
+}
+
+/// `pane_link.find`: o arquivo de vinculo deste projeto e pane; o canonico, senao um que uma versao antiga
+/// gravou (guardado pela sessao). Devolve o nome do arquivo sem `.json`.
+pub fn find_stem(root: &Path, repo: &Path, pane: &str) -> Option<String> {
+    let repo_text = disk::py_path_str(repo);
+    let mut names: Vec<String> = std::fs::read_dir(root)
+        .ok()?
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| entry.file_name().to_str().map(String::from))
+        .filter(|name| name.ends_with(".json"))
+        .collect();
+    names.sort();
+    let mut links: Vec<(String, String)> = vec![];
+    for name in names {
+        let path: PathBuf = root.join(&name);
+        let Ok(raw) = std::fs::read(&path) else { continue };
+        let Ok(data) = serde_json::from_slice::<Value>(&raw) else { continue };
+        let Some(binding) = data.get("binding").filter(|b| b.is_object()) else { continue };
+        let active = data.get("ownership").map_or(true, |o| o.as_str() == Some("active"));
+        let pane_of = binding.get("pane").and_then(Value::as_str).unwrap_or("");
+        if data.get("repo").and_then(Value::as_str) == Some(repo_text.as_str()) && active && !pane_of.is_empty() {
+            links.push((name.trim_end_matches(".json").to_string(), pane_of.to_string()));
+        }
+    }
+    let canonical = canonical_stem(repo, pane);
+    if links.iter().any(|(stem, _)| *stem == canonical) {
+        return Some(canonical);
+    }
+    links.into_iter().find(|(_, linked)| linked == pane).map(|(stem, _)| stem)
+}

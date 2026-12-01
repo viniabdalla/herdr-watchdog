@@ -22,9 +22,10 @@ use watchdog_base::pyjson::{dumps, COMPACT};
 use watchdog_base::store::Store;
 use watchdog_identidade::{
     discover, engine,
+    link::{self, LeaderError},
     pathx,
     select::{select, Selection},
-    verify, Binding, Context, IdentityError,
+    Binding, Context, IdentityError,
 };
 
 /// O que o processo sabe e a Base nao le por ninguem: a raiz do Watchdog Python, o interpretador e a pasta de estado.
@@ -280,12 +281,12 @@ fn identity(error: IdentityError) -> String {
     }
 }
 
-fn apply(herdr: &Herdr, motor: &engine::Engine, binding: &Binding, repo: &Path, preset: i64, env: &Env, settings: &Settings) -> Result<(), String> {
-    verify(motor, binding).map_err(identity)?;
+fn apply(herdr: &Herdr, binding: &Binding, repo: &Path, preset: i64, env: &Env, settings: &Settings) -> Result<(), String> {
     let store = Store::new(settings.state.clone());
-    let key = binding.key();
+    // O vinculo e o pane: o arquivo deste pane (de uma versao antiga, ou um novo) guarda a conversa de agora.
+    let key = link::find_stem(store.root(), repo, &binding.pane).unwrap_or_else(|| link::canonical_stem(repo, &binding.pane));
     let _lock = store.lock(&key)?;
-    let mut state = store.load(&key, &binding.to_json(), repo)?;
+    let mut state = store.load(&key, &binding.to_json(), repo, true)?;
     state["binding"] = binding.to_json();
     state["binding_file"] = json!(store.file(&key).display().to_string());
     let save = |state: &Value| store.save(&key, state);
@@ -308,7 +309,6 @@ fn apply(herdr: &Herdr, motor: &engine::Engine, binding: &Binding, repo: &Path, 
     state["conversation"] = conversation;
     save(&state)?;
     ensure_panels(herdr, &mut state, &save, &roles, settings)?;
-    verify(motor, binding).map_err(identity)?;
     state["operation"] = json!("arranging");
     save(&state)?;
     let mut panes: Panes = state["panes"].as_object().cloned().unwrap_or_default();
@@ -328,7 +328,6 @@ fn apply(herdr: &Herdr, motor: &engine::Engine, binding: &Binding, repo: &Path, 
         };
         layouts::arrange(herdr, &mut conversation, &mut panes, preset, &mut write)?
     };
-    verify(motor, binding).map_err(identity)?;
     state["layout"] = json!(preset);
     state["operation"] = json!("ready");
     state["focus_tab"] = json!(tab);
@@ -339,6 +338,24 @@ fn apply(herdr: &Herdr, motor: &engine::Engine, binding: &Binding, repo: &Path, 
 fn print_presets(out: &mut dyn Write) {
     for (number, name, drawing) in layouts::PRESETS {
         let _ = writeln!(out, "{number}. {name}\n{drawing}\n");
+    }
+}
+
+/// `app.pane_leader`: o lider e o pane (spec #66): `--pane`, senao o pane em que o `watchdog` roda, se ha um
+/// agente nele. `None` deixa a escolha da conversa para `--session`, um projeto com uma conversa ou o seletor.
+/// Um pane nomeado que sumiu ou nao tem agente e um erro com uma frase.
+fn pane_leader(herdr: &Herdr, candidates: &[Binding], args: &Args, pane: Option<&str>, session: Option<&str>, env: &Env) -> Result<Option<Binding>, String> {
+    let pane = pane.filter(|p| !p.is_empty());
+    if !COMMANDS.contains(&args.command.as_str()) || (session.filter(|s| !s.is_empty()).is_some() && pane.is_none()) {
+        return Ok(None);
+    }
+    let named = pane.is_some();
+    let Some(target) = pane.or_else(|| env.raw("HERDR_PANE_ID").filter(|p| !p.is_empty())) else { return Ok(None) };
+    match link::leader_binding(herdr, target, candidates) {
+        Ok(binding) => Ok(Some(binding)),
+        Err(LeaderError::Gone(sentence)) if named => Err(sentence),
+        Err(LeaderError::Gone(_)) => Ok(None),
+        Err(LeaderError::Other(error)) => Err(identity(error)),
     }
 }
 
@@ -384,7 +401,11 @@ pub fn run(argv: &[String], env: &Env, settings: &Settings, out: &mut dyn Write,
     }
     let result = (|| -> Result<Outcome, String> {
         let (candidates, _errors) = discover(&motor, &repo).map_err(identity)?;
-        let selected = select(&candidates, pane.as_deref(), session.as_deref(), env.raw("CODEX_THREAD_ID")).map_err(identity)?;
+        let leader = pane_leader(&herdr, &candidates, &args, pane.as_deref(), session.as_deref(), env)?;
+        let selected = match leader {
+            Some(binding) => Selection::One(binding),
+            None => select(&candidates, pane.as_deref(), session.as_deref(), env.raw("CODEX_THREAD_ID")).map_err(identity)?,
+        };
         let binding = match selected {
             Selection::One(binding) => binding,
             Selection::ChoiceRequired(choices) if !env.tty => {
@@ -407,7 +428,6 @@ pub fn run(argv: &[String], env: &Env, settings: &Settings, out: &mut dyn Write,
         if context.left_undone_state.join(format!("{key}.binding.json")).exists() && context.left_undone_state.join(format!("{key}.pane.json")).exists() {
             return Ok(Outcome::Forward);
         }
-        verify(&motor, &binding).map_err(identity)?;
         let preset = match preset {
             Some(n) => n,
             None if !env.tty => {
@@ -420,7 +440,7 @@ pub fn run(argv: &[String], env: &Env, settings: &Settings, out: &mut dyn Write,
                 None => return Ok(Outcome::Exit(0)),
             },
         };
-        apply(&herdr, &motor, &binding, &repo, preset, env, settings)?;
+        apply(&herdr, &binding, &repo, preset, env, settings)?;
         let name = repo.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         writeln!(out, "Watchdog / {name} / {} {} / layout {preset}: {}", binding.kind, binding.pane, layouts::preset(preset).map(|p| p.0).unwrap_or("")).ok();
         writeln!(out, "Layout is ready. Tasks and Progress are interactive; Artifacts retains its preview data source.").ok();

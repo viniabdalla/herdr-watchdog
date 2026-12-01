@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from . import bindings
+from .herdr import Herdr
 from .todo import locked
 from .store import correlated
 
@@ -16,17 +17,23 @@ class Busy(RuntimeError):
 
 
 class Session:
-    def __init__(self, file, repo, *, follow=False, allow_unavailable=False):
+    def __init__(self, file, repo, *, follow=False, allow_unavailable=False, link=False):
         self.file = Path(file) if file else None
         self.repo = Path(repo).resolve()
         self.binding = None
         self.runtime = None
+        self.link = link
+        self.problem = ''
         if self.file:
             data = json.loads(self.file.read_text())
             if Path(data['repo']).resolve() != self.repo:
                 raise RuntimeError('Binding belongs to another project')
             self.runtime = bindings.engine()
             self.binding = self.runtime.Binding(**data['binding'])
+            if link:
+                # The link is the pane (spec #66): nothing about the conversation is proved here.
+                self.refresh_leader()
+                return
             try:
                 self.verify()
             except RuntimeError as unavailable:
@@ -44,9 +51,63 @@ class Session:
     def label(self):
         if not self.binding:
             return 'Unbound · open this panel with watchdog'
+        if self.link:
+            return f'{self.binding.pane} · {self.binding.kind} · {self.binding.session[:8]}'
         return f'{self.binding.kind} · {self.binding.pane} · {self.binding.session[:8]}'
 
+    def leader(self, api=None):
+        """Who is in the leader's pane now (spec #66): the agent, or `LeaderGone` with one sentence.
+
+        The only conditions are that the pane exists and hosts Claude or Codex. The binding follows
+        whoever is there: a cleared session, a reopened conversation or another harness."""
+        from . import pane_link
+        api = api or Herdr()
+        agent = pane_link.agent_in(api, self.binding.pane)
+        previous = self.binding
+        self.binding = pane_link.live_binding(previous, agent)
+        if self.binding is not previous:
+            self.binding = self.known_candidate(self.binding) or self.binding
+        return agent
+
+    def known_candidate(self, binding):
+        """The engine's full binding for exactly this pane and conversation, when it advertises one."""
+        try:
+            candidates, _ = bindings.discover(self.repo)
+        except Exception:
+            return None
+        same = [b for b in candidates if (b.kind, b.session, b.pane, b.terminal) ==
+                (binding.kind, binding.session, binding.pane, binding.terminal)]
+        return same[0] if len(same) == 1 else None
+
+    def choose(self, pane, api=None):
+        """"Trocar líder": store another pane as the link, in the one file every panel of the project shares."""
+        from . import pane_link
+        from .store import atomic
+        api = api or Herdr()
+        agent = pane_link.agent_in(api, pane)
+        binding = pane_link.synthesized(self.runtime, api, pane, agent)
+        binding = self.known_candidate(binding) or binding
+        with pane_link.lock(self.file):
+            data = json.loads(self.file.read_text())
+            if Path(data['repo']).resolve() != self.repo:
+                raise RuntimeError('Binding belongs to another project')
+            data.update(binding=asdict(binding), conversation=api.call('pane', 'get', pane)['pane'])
+            atomic(self.file, data)
+        self.binding, self.problem = binding, ''
+        return binding
+
+    def refresh_leader(self):
+        """`leader()` for a panel that keeps running: the reason a send would be refused, never a crash."""
+        try:
+            self.leader()
+            self.problem = ''
+        except RuntimeError as error:
+            self.problem = str(error)
+        return self.problem
+
     def verify(self):
+        if self.link:
+            return self.leader()
         if self.binding is None:
             raise RuntimeError('No conversation binding. Open this panel with watchdog first.')
         data = json.loads(self.file.read_text())
@@ -97,14 +158,18 @@ class Session:
         return True
 
     @classmethod
-    def for_panel(cls, file, repo, *, allow_unavailable=False):
-        """Follow only correlated Watchdog redirects; the final identity is live verified."""
+    def for_panel(cls, file, repo, *, allow_unavailable=False, link=False):
+        """Follow only correlated Watchdog redirects; the final identity is live verified.
+
+        With `link`, the final file is read as the leader's pane (spec #66) and nothing is proved."""
         current = Path(file)
         for _ in range(16):
             data = json.loads(current.read_text())
             if Path(data['repo']).resolve() != Path(repo).resolve():
                 raise RuntimeError('Panel redirect belongs to another project')
             if data.get('ownership') != 'released':
+                if link:
+                    return cls(current, repo, link=True)
                 return cls(current, repo, follow=True, allow_unavailable=allow_unavailable)
             target = Path(data['successor_binding_file'])
             if target.is_symlink() or target.parent.resolve() != current.parent.resolve():

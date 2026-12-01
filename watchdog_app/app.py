@@ -135,11 +135,18 @@ def reconcile_companion(binding, api, state):
         state['panes']['left_undone'] = companion
 
 
+def link_for(store, binding, repo):
+    """The binding filed under its link: the file of this pane (an older version's, or a new one)."""
+    from . import pane_link
+    file, _ = pane_link.find(store.root, repo, binding.pane)
+    return pane_link.linked(binding, (file or pane_link.file_for(store.root, repo, binding.pane)).stem)
+
+
 def apply(binding, repo, preset):
-    bindings.verify(binding)
     api, store = Herdr(), Store()
+    binding = link_for(store, binding, repo)
     with store.lock(binding):
-        state = store.load(binding, repo)
+        state = store.load(binding, repo, link=True)
         state['binding'] = asdict(binding)
         state['binding_file'] = str(store.root / (binding.key + '.json'))
         save = lambda: store.save(binding, state)
@@ -160,7 +167,6 @@ def apply(binding, repo, preset):
         state['conversation'] = conversation
         save()
         ensure_panels(api, state, save, roles=roles)
-        bindings.verify(binding)
         state['operation'] = 'arranging'
         save()
         panes = dict(state['panes'])
@@ -168,13 +174,32 @@ def apply(binding, repo, preset):
             if role not in roles:
                 panes.pop(role, None)
         tab = arrange(api, conversation, panes, preset, save)
-        bindings.verify(binding)
         state['layout'] = preset
         state['operation'] = 'ready'
         state['focus_tab'] = tab
         save()
         store.remember(preset)
     return state
+
+
+def pane_leader(candidates, args):
+    """The leader is the pane (spec #66): `--pane`, else the pane `watchdog` runs in when an agent is there.
+
+    `None` leaves the choice to the conversation selection (`--session`, a project with one conversation, or
+    the selector). A named pane that is gone or has no agent is an error with one sentence."""
+    from . import pane_link
+    if args.command not in ('open', 'layout', 'pick') or (args.session and not args.pane):
+        return None
+    named = bool(args.pane)
+    pane = args.pane or os.environ.get('HERDR_PANE_ID')
+    if not pane:
+        return None
+    try:
+        return pane_link.leader_binding(bindings.engine(), Herdr(), pane, candidates)
+    except pane_link.LeaderGone as error:
+        if named:
+            raise RuntimeError(str(error)) from error
+        return None
 
 
 def open_selector(api, repo, binding=None, *, pane=None, session=None, preset=None):
@@ -286,8 +311,10 @@ def main(argv=None):
             return 0
         tty = sys.stdin.isatty() and sys.stdout.isatty()
         try:
-            binding = bindings.select(candidates, pane=args.pane, session=args.session,
-                                      thread=os.environ.get('CODEX_THREAD_ID'))
+            binding = pane_leader(candidates, args)
+            if binding is None:
+                binding = bindings.select(candidates, pane=args.pane, session=args.session,
+                                          thread=os.environ.get('CODEX_THREAD_ID'))
         except bindings.ChoiceRequired as choice:
             if not tty:
                 print(json.dumps(open_selector(Herdr(), repo, pane=args.pane,
@@ -296,8 +323,8 @@ def main(argv=None):
             binding = curses.wrapper(choose_conversation, choice.choices)
             if binding is None:
                 return 0
-        bindings.verify(binding)
         if args.command == 'status':
+            bindings.verify(binding)
             print(json.dumps({'project': str(repo), 'binding': asdict(binding)}, indent=2))
             return 0
         if preset is None:
