@@ -5,7 +5,7 @@ state: open
 labels: [ready-for-agent]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/44
 blocked_by: []
-updated: 2026-11-27
+updated: 2026-12-01
 ---
 
 ## Problema
@@ -49,7 +49,7 @@ TRIAGEM
 
 ## Decisões de implementação
 
-- **Lugar:** é um grupo no topo da lista do Tasks, e não um pane novo. O Tasks já lê o `TODO.md` e manda nos painéis da aba (#25). Um pane a mais seria mais um vínculo para religar e menos espaço num pane baixo.
+- **Lugar:** é um grupo no topo da lista do Tasks, e não um pane novo. O Tasks já lê o `TODO.md`. Um pane a mais seria mais um vínculo para religar e menos espaço num pane baixo.
 - **Onde fica no arquivo:** uma seção `## Triagem` no `TODO.md`, antes de `## Em andamento`.
   - Os itens dela usam o formato `watchdog_todo: 1` normal (ID, Resumo, Origem, Execução e Aceite). Quando ainda não há aceite, ele fica "a definir na triagem".
   - Um TODO sem essa seção continua válido.
@@ -94,4 +94,4 @@ Use TDD com recursos isolados, pelos pontos A e B da spec #1. Os testes que fixa
 - Diagrama do ciclo: `workflow/archify/ciclo-triagem.html` (e `.json`).
 - Regra do TODO do projeto: `docs/agents/todo.md`. Preparação de projeto: #42.
 - Curador atual: `watchdog_app/curate.py`, que só sugere e nunca grava sozinho.
-- Spec #1 (pontos A e B dos testes) e spec #25 (o Tasks é dono da pasta da aba).
+- Spec #1 (pontos A e B dos testes). A spec #25 foi fechada sem implementação em 2026-12-01 e deixou de ser premissa.

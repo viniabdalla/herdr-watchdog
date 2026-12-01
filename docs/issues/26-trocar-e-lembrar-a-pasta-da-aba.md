@@ -1,12 +1,12 @@
 ---
 number: 26
 title: "Trocar e lembrar a pasta da aba"
-state: open
-labels: [ready-for-agent]
+state: closed
+labels: [wontfix]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/26
 parent: 25
 blocked_by: []
-updated: 2026-11-25
+updated: 2026-12-01
 ---
 
 ## Spec
@@ -28,3 +28,9 @@ Na aba que acompanha a pasta A, o usuário abre **Trocar pasta** no Tasks, escol
 ## Dependências
 
 Pode começar imediatamente.
+
+## Comentários
+
+### 2026-12-01T21:54:31Z · viniabdalla
+
+Closed as won't do (Vini, 2026-12-01), with spec #25. The project has one live `TODO.md`, the one in the integration checkout, so the tab never needs to switch to another worktree. Nothing of this ticket was implemented. Reasons in #25.

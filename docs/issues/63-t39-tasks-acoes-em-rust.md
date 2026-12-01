@@ -4,8 +4,8 @@ title: "T39: Serve Tasks actions from Rust: curator suggestions, checkpoint, Mat
 state: open
 labels: ["ready-for-agent"]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/63
-blocked_by: [62, 58, 75]
-updated: 2026-11-30
+blocked_by: [62, 58, 75, 28]
+updated: 2026-12-01
 ---
 
 ## Parent
@@ -33,3 +33,7 @@ Port the third Tasks screen. Curator suggestions appear with their evidence and 
 **2026-11-30 — viniabdalla**
 
 2026-11-30: rewired to spec #66. This ticket is now also blocked by T50 (#75) and ports the send and the link as spec #66 defines them (delivery by empty composer, link by pane, "Trocar líder" in place of Religar). The criteria that cited the old identity proof were rewritten.
+
+**2026-12-01 — viniabdalla**
+
+2026-12-01: now also blocked by T23 (#28). T23 makes the skill buttons carry the marked tasks, in the Python Tasks. Doing it first means this port carries that behaviour through the parity suite, instead of the behaviour being written twice.

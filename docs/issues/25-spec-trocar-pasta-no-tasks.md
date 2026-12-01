@@ -1,11 +1,11 @@
 ---
 number: 25
 title: "Spec: Trocar pasta no Tasks"
-state: open
-labels: [ready-for-agent]
+state: closed
+labels: [wontfix]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/25
 blocked_by: []
-updated: 2026-11-25
+updated: 2026-12-01
 ---
 
 # Trocar pasta no Tasks
@@ -20,3 +20,15 @@ updated: 2026-11-25
 - **(a)** Trocar a pasta no Tasks muda os quatro painéis da aba nos mesmos panes. Despachar entrega à mesma conversa com o caminho novo.
 - **(b)** Reabrir o Watchdog mantém a pasta escolhida. Escolher a original na mesma lista faz os painéis voltarem.
 - **(c)** Toda recusa mostra o motivo e o próximo passo. Os painéis de outra aba e o `state.db` ficam intactos.
+
+## Comentários
+
+### 2026-12-01T21:54:24Z · viniabdalla
+
+Closed as won't do (Vini, 2026-12-01), together with its tickets #26 (T21) and #27 (T22).
+
+- The project has one live `TODO.md`: the one in the integration checkout. The leader is its only editor, executor worktrees keep frozen copies, and `main` receives it on merge. Vini never needs to read the `TODO.md` of another worktree, so switching the tab's folder has no use.
+- The other problem this spec addressed is solved since spec #66: the folder of the leader's pane no longer gates a send (`watchdog_app/actions.py:124-126`, test `tests/test_pane_link.py:130-137`), and "Trocar líder" replaced Religar.
+- Nothing of this spec was implemented.
+
+Left open, outside this spec: spec #44 still names #25 as a premise in two sentences.

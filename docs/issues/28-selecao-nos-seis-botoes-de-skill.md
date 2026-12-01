@@ -1,32 +1,66 @@
 ---
 number: 28
-title: "Levar a seleção aos seis botões de skill do Tasks"
+title: "T23: Carry the marked tasks to the six skill buttons of Tasks"
 state: open
 labels: [ready-for-agent]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/28
 parent: 24
 blocked_by: []
-updated: 2026-11-25
+updated: 2026-12-01
 ---
 
-## Spec
+## Parent
 
-#24 · comportamentos 1 a 4 e critérios de aceite.
+#24 (local copy `docs/issues/24-spec-selecao-nos-botoes-de-skill.md`), behaviours 1 to 4. Rewritten on 2026-12-01 after an audit against the code of branch `drawers`: the defect is still there, and nothing integrated since 2026-11-25 covers it.
 
-## Entrega
+## The problem today
 
-Ao abrir grill-with-docs, to-spec, to-tickets, retro, code-review ou merge-danger, a pessoa vê na prévia quais tarefas chegarão à conversa do líder. Com a seleção vazia, a skill continua no assunto da conversa.
+Vini marks a task in Tasks and presses a skill button. The leader receives only the command, for example `/grill-with-docs`, and Vini has to type which task he meant. The marks are never passed on: Tasks opens the preview without the selection (`watchdog_app/tasks_ui.py:920-925`) and the function that builds the command takes no tasks (`watchdog_app/matt_skills.py:28`).
 
-## Aceite
+## What to build
 
-Conferir a prévia e a mensagem entregue a um líder simulado em terminal isolado, com o prefixo de Claude e de Codex, para as seis skills.
+When tasks are marked, the preview of the six skill buttons (`grill-with-docs`, `to-spec`, `to-tickets`, `retro`, `code-review`, `merge-danger`) already carries them, and what the preview shows is what the leader receives. With nothing marked, every button behaves as it does today.
 
-- [ ] Com zero tarefas marcadas e o cursor sobre uma linha, enviar o comando habitual com seus argumentos, sem acrescentar tarefa.
-- [ ] Com A marcada e o cursor em B, mostrar e enviar o caminho do TODO da worktree, o título e o ID de A.
-- [ ] Com várias marcadas, incluir apenas essas tarefas na ordem do painel. Títulos iguais continuam distinguíveis pelos IDs.
-- [ ] Em todos os casos, code-review conserva o intervalo do grupo e to-tickets conserva o caminho da spec quando disponíveis. Conferir também os avisos próprios quando faltarem dados.
-- [ ] Enter entrega uma vez o texto exibido, inclusive após edição. Esc cancela a prévia sem envio. Abrir e cancelar preservam a seleção e o grupo.
+The command stays a single line, which is already a rule of the delivery (`matt_skills.py:67-68`). After the command and its own arguments comes one reference to the marked tasks, in this shape:
 
-## Dependências
+```
+/grill-with-docs Tarefas marcadas em <absolute path of the TODO.md that Tasks reads>: "<title of A>" (ID <id of A>); "<title of B>" (ID <id of B>)
+```
 
-Pode começar imediatamente e em paralelo com a troca de pasta.
+With own arguments, they come first: `/code-review <base>..<integration branch> Tarefas marcadas em …`. For Codex the prefix is `$`, as today. This shape was proposed in the rewrite, not dictated by Vini; he confirms it at acceptance, and the preview stays editable.
+
+This ticket is done in Python, in the current Tasks. T39 (#63) ports the skills strip to Rust and is blocked by this ticket, so the port carries the same behaviour.
+
+## Acceptance criteria
+
+Check the preview and the message delivered to a simulated leader in an isolated terminal, with the Claude prefix and the Codex prefix, for the six skills.
+
+- [ ] Nothing marked, cursor on a task: the usual command with its own arguments is shown and sent, with no task reference. This is today's behaviour and stays as a regression test.
+- [ ] A marked, cursor on B: the preview and the delivery carry the path of the TODO.md, the title and the ID of A, and nothing of B.
+- [ ] Several marked: only those tasks, in the order of the panel. Two tasks with the same title stay distinguishable by their IDs.
+- [ ] The command with the task reference is one printable line in the shape above, for every skill and both prefixes.
+- [ ] `code-review` keeps the commit range of the group and `to-tickets` keeps the spec path when they are available, with zero, one or several tasks marked. The existing warnings still appear when the data is missing.
+- [ ] Items of the Triage group are never part of the reference: they cannot be marked (T52, #77), and a test shows that a Triage item under the cursor adds nothing.
+- [ ] Enter delivers once the text shown, including after an edit. Esc closes the preview and sends nothing. Opening, cancelling and sending leave the marks and the group as they were.
+- [ ] Leader's composer busy: when the delivery is saved to continue in the background, the skill preview closes and the notice says the delivery is saved and must not be sent again, as Despachar does (`watchdog_app/dispatch.py:173-174`). A second Enter cannot save a second copy of the same command.
+- [ ] Both mandatory Python suites pass: `env -u WATCHDOG_FULL_CONTROLS python3 -m unittest discover -s tests` and `WATCHDOG_FULL_CONTROLS=1 python3 -m unittest discover -s tests`.
+
+## Read from the code, not reproduced
+
+The busy-composer criterion comes from reading the code. The send returns "delivery saved" at the deadline (`watchdog_app/pane_delivery.py:194-195`, `:404-409`), the skill delivery does not handle that case (`matt_skills.py:54-69`), and the panel only leaves the confirmation and audit screens by itself after an error (`tasks_ui.py:1264-1267`), so the skill preview would stay open with the command in it. Start with a test that reproduces the second copy. If it cannot be reproduced, report that to the leader instead of changing the code.
+
+## Out of scope
+
+- Despachar, Implementar aqui and Verify Leader keep their own selection rules.
+- The "grande" action of spec #44, which will send the grill for a Triage item, is a later ticket of that spec.
+- Folder switching: spec #25 and its tickets #26 and #27 were closed as won't do on 2026-12-01.
+
+## Dependencies
+
+None. Blocks T39 (#63).
+
+## Comentários
+
+### 2026-12-01T21:57:25Z · viniabdalla
+
+2026-12-01: rewritten after the audit of T21, T22 and T23 against branch `drawers`. The five original criteria stand. Added: the one-line shape of the task reference, Triage items never enter, the busy-composer case (a second Enter must not save a second copy; read from the code, not reproduced), and the order with T39 (#63), which is now blocked by this ticket. The mention of folder switching left with spec #25, closed as won't do. The body is now in English, as the other open tickets.

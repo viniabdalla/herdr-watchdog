@@ -113,50 +113,29 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Run 7aa353c2-9f6d-4e2f-b038-886a7fd92115, candidato b1b75b3 integrado naquela branch. O guia de lá é docs/interface-languages.md e o fechamento do P9 está em d45b935. Este checkout ainda tem rótulos em inglês e não contém o catálogo do P9. Resta conferir o reaproveitamento nos quatro painéis e o idioma inicial. O P9 inicia em inglês.
   Aceite:
     Demonstrar com evidência verificável o resultado já solicitado: apresentar primeiro os painéis Tarefas, Progresso, Arquivos e Agentes em português para facilitar o uso.
+- [ ] [Bug] Reenviar meta may open Codex's "Replace goal?" question, which Watchdog reads as an empty composer
+  ID: 43493ab4-871e-4ffd-9e04-0880344efc1b
+  Resumo:
+    Tested on 2026-12-01: a second /goal with the first still open makes Codex 0.167.0 ask "Replace goal?" and wait; pane_delivery.composer_of returns empty with the question on screen. In Claude Code 2.1.319 the second /goal replaces the first without asking. Not tested through the Reenviar meta button.
+  Origem: sugestao-agente
+  Referência: .watchdog/run/2026-12-01/teste-goal-resultado.md and the first comment on issue #27
+  Execução:
+    Aguarda a triagem do Vini.
+  Aceite:
+    a definir na triagem
 
 ## Em andamento
 ## Próximo
-- [ ] T21 (#26) Trocar e lembrar a pasta da aba
-  ID: e81f510c-ae62-4ee9-8e2b-6b937b521fc4
-  Resumo:
-    Trocar e lembrar a pasta da aba.
-  Origem: pedido-humano
-  Referência: spec #25 e issue #26 (docs/issues/26-trocar-e-lembrar-a-pasta-da-aba.md)
-  Execução:
-    Liberado. A spec #25 teve as duas recusas reproduzidas numa worktree Git temporária.
-  Aceite:
-    A lista contém as worktrees do repositório do Tasks, inclusive a original, e identifica a atual.
-    Ao escolher B, o Tasks passa a ler o TODO de B e Progress, Artifacts e Yazi passam a acompanhar B. Os quatro conservam os mesmos panes.
-    Reabrir o Watchdog recupera B. Selecionar A na mesma lista traz os quatro painéis de volta.
-    Quando a troca é recusada, o Tasks informa na tela o motivo e o próximo passo.
-    Demonstrar o percurso com duas worktrees e uma segunda aba em recursos isolados. Conferir que os painéis da outra aba e o state.db compartilhado ficam intactos.
-- [ ] T22 (#27) Despachar ao mesmo líder depois de trocar a pasta
-  ID: daff81d9-4574-42fc-9bd2-ea09e2e2d9c1
-  Resumo:
-    Despachar ao mesmo líder depois de trocar a pasta.
-  Origem: pedido-humano
-  Referência: spec #25 e issue #27 (docs/issues/27-despachar-ao-mesmo-lider-depois-da-troca.md)
-  Execução:
-    Bloqueado por: T21 (#26).
-  Aceite:
-    Em recursos isolados, ligar o líder em A, trocar a aba para B, marcar uma tarefa de B e confirmar o primeiro despacho. Conferir na mensagem recebida a tarefa e o caminho de B, na mesma conversa.
-    Repetir com um grupo que já tem meta nessa conversa. A atualização incremental também leva o caminho de B. Ao voltar para A, o próximo despacho leva o caminho de A.
-    Religar mantém a conferência de identidade. Se o líder começou em A e o Tasks está em B, uma religação recusada identifica as duas pastas e orienta voltar a A ou abrir um líder em B.
-    Toda recusa de despacho ou religação explica o motivo e o próximo passo na tela. Conferir que as ações preservam os painéis da outra aba e o state.db compartilhado.
-- [ ] T23 (#28) Levar a seleção aos seis botões de skill do Tasks
+- [ ] T23 (#28) Carry the marked tasks to the six skill buttons of Tasks
   ID: da3dc660-82bc-4771-ac62-6e07bf5e5c6c
   Resumo:
-    Levar a seleção aos seis botões de skill do Tasks.
+    With tasks marked, the preview of the six skill buttons carries them to the leader; with none marked, nothing changes. Done in Python, before T39 (#63).
   Origem: pedido-humano
   Referência: spec #24 e issue #28 (docs/issues/28-selecao-nos-seis-botoes-de-skill.md)
   Execução:
-    Liberado; pode começar em paralelo com T21 (#26). Reproduzido em terminal isolado que grill-with-docs envia só o nome da skill mesmo com tarefa marcada.
+    Liberado.
   Aceite:
-    Com zero tarefas marcadas e o cursor sobre uma linha, enviar o comando habitual com seus argumentos, sem acrescentar tarefa.
-    Com A marcada e o cursor em B, mostrar e enviar o caminho do TODO da worktree, o título e o ID de A.
-    Com várias marcadas, incluir apenas essas tarefas na ordem do painel. Títulos iguais continuam distinguíveis pelos IDs.
-    Em todos os casos, code-review conserva o intervalo do grupo e to-tickets conserva o caminho da spec quando disponíveis. Conferir também os avisos próprios quando faltarem dados.
-    Enter entrega uma vez o texto exibido, inclusive após edição. Esc cancela a prévia sem envio. Abrir e cancelar preservam a seleção e o grupo.
+    The criteria of issue #28.
 - [ ] [Verificação] Conferir o limite de contexto e a leitura após compactação
   ID: e3f85c0d-2191-449c-a650-95e52a95c3e2
   Resumo:
@@ -242,7 +221,7 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Origem: pedido-humano
   Referência: spec #49, spec #66 and issue #63 (docs/issues/63-t39-tasks-acoes-em-rust.md); architecture in DRAWERS.md
   Execução:
-    Bloqueado por: T38 (#62), T34 (#58), T50 (#75).
+    Bloqueado por: T38 (#62), T34 (#58), T50 (#75), T23 (#28).
   Aceite:
     The criteria of issue #63.
 - [ ] T40 (#64) Serve the Artifacts panel and the native plugin panel from Rust
