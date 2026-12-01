@@ -302,6 +302,16 @@ texto por cima. Se o texto ainda assim continuar no compositor, a entrega fica
 quando o compositor esvaziar (por exemplo, quando o Vini apertar Enter) e a meta
 é registrada no grupo. Nenhum aviso sobre a fila é digitado no seu pane.
 
+Depois de dois minutos aguardando o compositor ou parada, a entrega aparece no
+Tasks e no Progress ("ENTREGAS PARADAS"), com o pane, o começo do texto e o que a
+libera (esvaziar o compositor ou apertar Enter lá), e o Vini recebe uma
+notificação de desktop, uma só por entrega. A linha sai dos dois painéis quando a
+entrega fecha, sem reiniciar. No Tasks, `x` pede confirmação e descarta a entrega
+mais antiga; o equivalente na linha de comando é `watchdog pane discard --pane PANE
+--id ID`, com o `id` que o `queue-snapshot` mostra. Descartar remove o registro,
+nunca toca no pane, e a próxima entrega daquele pane segue. Só uma entrega
+aguardando ou parada pode ser descartada; uma que já está sendo enviada é recusada.
+
 Para ver o que espera num pane, sem alterar nada:
 
 ```bash

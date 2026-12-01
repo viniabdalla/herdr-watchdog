@@ -28,7 +28,7 @@ class DisclosureTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.repo = Path(self.temp.name)
-        p = patch.dict(os.environ, WATCHDOG_STATE_DIR=str(self.repo / 'state'))
+        p = patch.dict(os.environ, WATCHDOG_STATE_DIR=str(self.repo / 'state'), XDG_STATE_HOME=str(self.repo / 'xdg'))
         p.start(); self.addCleanup(p.stop)
         self.path = self.repo / 'TODO.md'
         self.path.write_text(TEXT)
@@ -143,7 +143,7 @@ class DisclosureTerminalTests(unittest.TestCase):
             repo = Path(folder)
             (repo / 'TODO.md').write_text(TEXT)
             terminal = Terminal(['python3', str(SCRIPT), 'tasks', '--repo', str(repo)],
-                                dict(os.environ, TERM='xterm-256color', WATCHDOG_STATE_DIR=str(repo / 'state')))
+                                dict(os.environ, TERM='xterm-256color', WATCHDOG_STATE_DIR=str(repo / 'state'), XDG_STATE_HOME=str(repo / 'xdg')))
             self.addCleanup(terminal.close)
             self.assertTrue(terminal.wait_for('Enter/▸: resumo'))
             self.assertNotIn(b'Investigar', terminal.output)

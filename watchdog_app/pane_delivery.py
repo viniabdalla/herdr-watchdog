@@ -71,6 +71,57 @@ ENTER_WINDOW = 1.5     # wait after each Enter
 ENTER_RETRIES = 2
 WAIT_POLL = 0.5
 HELD_POLL = 0.5
+# Spec #66, "Entrega parada avisa o Vini, não o pane": two minutes waiting or held, then Tasks, Progress
+# and one desktop notification; never a line typed into the pane.
+STALL_AFTER = 120
+EXCERPT = 60
+
+
+def excerpt(text):
+    """The beginning of the text: whitespace collapsed, at most 60 characters, then an ellipsis."""
+    flat = ' '.join(str(text).split())
+    return flat if len(flat) <= EXCERPT else flat[:EXCERPT].rstrip()+'…'
+
+
+def release_text(pane):
+    return 'esvazie o compositor ou aperte Enter no pane '+pane
+
+
+def stalled_since(job):
+    """When the delivery began to wait (`waiting`) or to be held (`held`); other phases are not stalled."""
+    if job.get('phase') == 'held':
+        return job.get('held_at') or job.get('last_progress_at')
+    if job.get('phase') == 'waiting':
+        return job.get('created_at') or job.get('last_progress_at')
+    return None
+
+
+def stalled(job, now=None):
+    since = stalled_since(job)
+    return since is not None and (now or time.time())-since >= STALL_AFTER
+
+
+def notice_of(job):
+    """(title, body) of the desktop notification of one stalled delivery."""
+    state = 'parada' if job.get('phase') == 'held' else 'aguardando o compositor'
+    return ('Entrega '+state+' · '+job['pane'], excerpt(job['text'])+' — '+release_text(job['pane']))
+
+
+def announce(job, path):
+    """One desktop notification per stalled delivery, saved before the call so it is never repeated.
+
+    The notification goes to the desktop, never to a pane. A desktop without `notify-send` changes nothing:
+    the delivery goes on and the lines in Tasks and Progress remain."""
+    if job.get('notified_at') or not stalled(job):
+        return
+    job['notified_at'] = time.time()
+    atomic(path, job)
+    title, body = notice_of(job)
+    try:
+        subprocess.run(['notify-send', '--app-name=Herdr Watchdog', '--', title, body],
+                       check=True, capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        pass
 
 
 def surface(api, pane):
@@ -158,6 +209,7 @@ def advance(api, job, pending, *, deadline=None):
             raise DeliveryPending('Religar protege este pane; entrega anterior preservada')
         pane_agent(api, pane)
         phase = job['phase']
+        announce(job, pending)
         if phase in ('pasting', 'materialized', 'submitting'):
             # A record of an older version, mid-flight: its paste is never repeated; it only waits for `empty`.
             job.update(phase='sent', sent_at=job.get('sent_at', time.time()), keys=job.get('keys', []))
@@ -241,8 +293,61 @@ def queue_state_path(pending):
 
 
 def queue_notice(pane, session=None):
-    """No queue notice is typed any more (spec #66); the line stays empty until T44 shows held deliveries."""
+    """No queue notice is typed any more (spec #66); Tasks and Progress read `held_deliveries` instead."""
     return ''
+
+
+def held_deliveries(now=None, root=None):
+    """The deliveries waiting or held for two minutes, oldest first, for Tasks and Progress (spec #66).
+
+    Read only: the saved records are never changed, and a record that disappears mid-read is skipped, so a
+    closed delivery leaves the lines on the next read."""
+    root = root or pending_path('x').parent
+    found = []
+    for path in sorted(root.glob('*.pending.json')) + sorted(root.glob('*.queued.*.json')):
+        try:
+            job = json.loads(path.read_text())
+            if not isinstance(job, dict) or not stalled(job, now):
+                continue
+            found.append(dict(id=delivery_id(job, path), pane=job['pane'], session=job.get('session'),
+                              phase=job['phase'], since=stalled_since(job), excerpt=excerpt(job['text']),
+                              release=release_text(job['pane'])))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return sorted(found, key=lambda item: item['since'])
+
+
+def panel_lines(items):
+    """The lines Tasks and Progress print for the stalled deliveries: a header, then two lines for each."""
+    if not items:
+        return []
+    lines = ['ENTREGAS PARADAS ('+str(len(items))+')']
+    for item in items:
+        state = 'parada' if item['phase'] == 'held' else 'aguardando o compositor'
+        lines += [item['pane']+' · '+state+' · '+item['excerpt'], '  libera: '+item['release']]
+    return lines
+
+
+def delivery_id(job, path):
+    return job.get('delivery_id') or 'legacy-'+hashlib.sha256(
+        (str(path)+'\0'+json.dumps(job, sort_keys=True)).encode()).hexdigest()[:24]
+
+
+def discard(pane, delivery, session=None):
+    """Remove the record of a waiting or held delivery. The pane is never touched; the next delivery proceeds.
+
+    A delivery already being sent (text pasted, Enter not yet seen consumed) is refused: dropping its record
+    would let the next paste land on top of the text that is still there."""
+    with pane_lock(pane, session) as pending:
+        for path in ([pending] if pending.exists() else []) + queued_paths(pending):
+            job = json.loads(path.read_text())
+            if delivery_id(job, path) != delivery:
+                continue
+            if job.get('phase') not in ('waiting', 'held'):
+                raise RuntimeError('A entrega '+delivery+' já está sendo enviada; só aguardando ou parada pode ser descartada')
+            path.unlink()
+            return delivery
+    raise RuntimeError('Entrega '+delivery+' não encontrada no pane '+pane)
 
 
 def watch(record):
@@ -262,6 +367,12 @@ def watch(record):
                 front['last_progress_at'] = time.time()
                 atomic(paths[0], front)
                 paths[0].replace(pending)
+            for path in queued_paths(pending):
+                try:
+                    waiting = json.loads(path.read_text())
+                    announce(waiting, path)
+                except (OSError, ValueError, KeyError, TypeError):
+                    pass
             if pending.exists():
                 front = json.loads(pending.read_text())
                 try:
@@ -294,7 +405,7 @@ def send(pane, text, *, api=None, timeout=30, background=True, on_confirm=None):
     queued = None
     claimed = False
     job = dict(version=2, delivery_id=uuid.uuid4().hex, pane=pane, session=api.session, text=text,
-               phase='waiting', on_confirm=on_confirm, last_progress_at=time.time())
+               phase='waiting', on_confirm=on_confirm, created_at=time.time(), last_progress_at=time.time())
     try:
         queued = pending.with_name(prefix_of(pending)+'.queued.'+str(time.time_ns())+'.'+uuid.uuid4().hex+'.json')
         # Save before waiting for the lease: concurrent B survives even while A
@@ -355,12 +466,11 @@ def queue_snapshot(pane, session=None):
     """The pending front and the saved queue behind it, unchanged (spec #66 story 35)."""
     with pane_lock(pane, session) as pending:
         entries = ([pending] if pending.exists() else []) + queued_paths(pending)
-        return [dict(id=(lambda job: job.get('delivery_id') or 'legacy-'+hashlib.sha256(
-                    (str(path)+'\0'+json.dumps(job, sort_keys=True)).encode()).hexdigest()[:24])(json.loads(path.read_text())),
-                     job=json.loads(path.read_text())) for path in entries]
+        return [dict(id=delivery_id(json.loads(path.read_text()), path), job=json.loads(path.read_text()))
+                for path in entries]
 
 
-RECOVERY_COMMANDS = ('resume', 'watch', 'queue-snapshot')
+RECOVERY_COMMANDS = ('resume', 'watch', 'queue-snapshot', 'discard')
 
 
 def main(argv=None, prog=None):
@@ -373,8 +483,15 @@ def main(argv=None, prog=None):
     snapshot_parser = commands.add_parser('queue-snapshot')
     snapshot_parser.add_argument('--pane', required=True)
     snapshot_parser.add_argument('--session')
+    discard_parser = commands.add_parser('discard')
+    discard_parser.add_argument('--pane', required=True)
+    discard_parser.add_argument('--id', required=True, dest='delivery')
+    discard_parser.add_argument('--session')
     args = parser.parse_args(argv)
     try:
+        if args.command == 'discard':
+            print('Entrega descartada: '+discard(args.pane, args.delivery, args.session))
+            return 0
         if args.command == 'queue-snapshot':
             print(json.dumps(queue_snapshot(args.pane, args.session), ensure_ascii=False, indent=2))
             return 0

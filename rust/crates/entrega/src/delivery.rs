@@ -187,6 +187,7 @@ pub(crate) fn advance(api: &Herdr, job: &mut Job, pending: &Path, deadline: Opti
         }
         pane_agent(api, &pane)?;
         let phase = text_field(job, "phase")?;
+        crate::held::announce(job, pending)?;
         match phase.as_str() {
             // Registro de versao antiga, no meio do caminho: a colagem nunca se repete; so espera `empty`.
             "pasting" | "materialized" | "submitting" => {
@@ -290,6 +291,7 @@ pub fn send(entrega: &Entrega, pane: &str, text: &str, session: Option<&str>, op
     job.insert("text".into(), s(text));
     job.insert("phase".into(), s("waiting"));
     job.insert("on_confirm".into(), Value::Null);
+    job.insert("created_at".into(), number(now()));
     job.insert("last_progress_at".into(), number(now()));
     let attempt = (|| -> Step<()> {
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);

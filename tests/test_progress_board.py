@@ -198,7 +198,7 @@ class BoardTests(test_progress_agents.ProgressAgentsTests):
         from watchdog_app import leader_kit
         from watchdog_app.store import atomic
         patch.stopall()
-        patch.dict(os.environ, WATCHDOG_STATE_DIR=str(self.repo/'state')).start()
+        patch.dict(os.environ, WATCHDOG_STATE_DIR=str(self.repo/'state'), XDG_STATE_HOME=str(self.repo/'xdg')).start()
         self.addCleanup(patch.stopall)
         target = self.repo/'.watchdog/executors.json'
         atomic(target, {'version': 1, 'project': str(self.repo), 'executors': [self.record]})
