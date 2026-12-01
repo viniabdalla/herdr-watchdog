@@ -219,6 +219,8 @@ class LeaderLinkTests(unittest.TestCase):
 
     def test_existing_claude_codex_claude_cycle_keeps_progress_and_older_panels(self):
         # Spec #1 L120-123,165,180: explicit A->B->A with both agents alive, no redirect cycle.
+        # The redirects are Frozen-drawer knowledge (panel_transfer.py): full controls only (ticket #72, criterion 4).
+        patcher = patch.dict(os.environ, {'WATCHDOG_FULL_CONTROLS': '1'}); patcher.start(); self.addCleanup(patcher.stop)
         from types import SimpleNamespace
         from watchdog_app.actions import Session
         from watchdog_app.leader_link import connect

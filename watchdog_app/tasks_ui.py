@@ -1143,9 +1143,9 @@ class TasksUI:
             self.mouse_armed = target
             return None
         clicked = mask & (curses.BUTTON1_CLICKED | curses.BUTTON1_DOUBLE_CLICKED)
-        released = mask & curses.BUTTON1_RELEASED and self.mouse_armed == target
+        button_up = mask & curses.BUTTON1_RELEASED and self.mouse_armed == target
         self.mouse_armed = None
-        if target and (clicked or released):
+        if target and (clicked or button_up):
             kind, value = target
             if kind == 'key':
                 return value

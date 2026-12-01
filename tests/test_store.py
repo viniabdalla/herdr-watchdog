@@ -53,6 +53,10 @@ class StoreTests(unittest.TestCase):
 class PanelTransferTests(unittest.TestCase):
     """Real Store redirects; native/Herdr boundaries explicitly simulated."""
     def setUp(self):
+        # Frozen drawer (panel_transfer.py): the redirects exist only with full controls (spec #66; ticket #72, criterion 4).
+        import os
+        from unittest.mock import patch
+        patcher = patch.dict(os.environ, {'WATCHDOG_FULL_CONTROLS': '1'}); patcher.start(); self.addCleanup(patcher.stop)
         import test_clean_sessions as fixtures
         from dataclasses import asdict
         import uuid

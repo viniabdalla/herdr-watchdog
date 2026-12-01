@@ -35,7 +35,7 @@ Módulos por gaveta, depois das mudanças:
 - **Despacho**: leader_kit, dispatch (com o despacho que hoje está em actions), progress_notices, notice, matt_skills, o envio do Religar (hoje em relink_delivery) e checkpoint.
 - **Curador**: curate, artifacts.
 - **Painéis UI**: app, picker, layouts, panes, plugin_panel, tasks_ui, progress_ui, progress_agents.
-- **Congelada**: audit, audit_ui, clean_sessions, clean_sessions_ui, agents_ui.
+- **Congelada**: audit, audit_ui, clean_sessions, clean_sessions_ui, agents_ui, panel_transfer (posse e redirecionamento do vínculo, só com `WATCHDOG_FULL_CONTROLS=1`; o caminho normal não nomeia esses estados — `tests/test_panel_transfer_boundary.py`).
 - **Fora**: os 13 módulos mission_* da spec, mais mission_scope, mission_terminal e verification.
 
 ## 2. Fichas

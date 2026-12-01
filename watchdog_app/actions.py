@@ -7,7 +7,7 @@ from pathlib import Path
 from . import bindings
 from .herdr import Herdr
 from .todo import locked
-from .store import correlated
+from . import panel_transfer
 
 
 class Busy(RuntimeError):
@@ -127,8 +127,7 @@ class Session:
         if self.binding is None:
             raise RuntimeError('No conversation binding. Open this panel with watchdog first.')
         data = json.loads(self.file.read_text())
-        if data.get('ownership') in ('released', 'transferring'):
-            raise RuntimeError('Panel ownership was released; follow the verified successor in Tasks')
+        panel_transfer.assert_active(data, panel_transfer.FOLLOW_MESSAGE)
         if Path(data['repo']).resolve() != self.repo:
             raise RuntimeError('Conversation binding changed; reopen Tasks before sending or reviewing')
         if data.get('binding') != asdict(self.binding):
@@ -164,7 +163,7 @@ class Session:
             return False
         with Store(self.file.parent).lock(same[0]):
             data = json.loads(self.file.read_text())
-            if data.get('ownership') in ('released', 'transferring') or data.get('binding') != asdict(self.binding):
+            if panel_transfer.relinquished(data) or data.get('binding') != asdict(self.binding):
                 return False
             data.setdefault('reopened', []).append(data['binding'])
             data['reopened'] = data['reopened'][-5:]
@@ -178,40 +177,16 @@ class Session:
         """Follow only correlated Watchdog redirects; the final identity is live verified.
 
         With `link`, the final file is read as the leader's pane (spec #66) and nothing is proved."""
-        current = Path(file)
-        for _ in range(16):
-            data = json.loads(current.read_text())
-            if Path(data['repo']).resolve() != Path(repo).resolve():
-                raise RuntimeError('Panel redirect belongs to another project')
-            if data.get('ownership') != 'released':
-                if link:
-                    return cls(current, repo, link=True)
-                return cls(current, repo, follow=True, allow_unavailable=allow_unavailable)
-            target = Path(data['successor_binding_file'])
-            if target.is_symlink() or target.parent.resolve() != current.parent.resolve():
-                raise RuntimeError('Successor binding must stay in Watchdog state')
-            value = json.loads(target.read_text())
-            if not correlated(data, value):
-                raise RuntimeError('Successor panel transfer correlation changed')
-            current = target
-        raise RuntimeError('Panel redirect chain is cyclic or too long')
+        current = panel_transfer.current_file(file, repo)  # Clean sessions only; else the file as given
+        data = json.loads(current.read_text())
+        if Path(data['repo']).resolve() != Path(repo).resolve():
+            raise RuntimeError('Panel redirect belongs to another project')
+        if link:
+            return cls(current, repo, link=True)
+        return cls(current, repo, follow=True, allow_unavailable=allow_unavailable)
 
     def successor_file(self):
-        """Frozen drawer (Clean sessions transfer checks); Tasks and Progress no longer follow it. UI-only explicit redirect. Existing dispatch jobs never retarget silently."""
-        if not self.file:
-            return None
-        data = json.loads(self.file.read_text())
-        target = data.get('successor_binding_file')
-        if data.get('ownership') != 'released' or not target:
-            return None
-        path = Path(target)
-        if path.is_symlink() or path.parent.resolve() != self.file.parent.resolve():
-            raise RuntimeError('Successor binding must stay in Watchdog state')
-        value = json.loads(path.read_text())
-        if (not correlated(data, value) or
-                (data['binding'] != asdict(self.binding) and asdict(self.binding) not in data.get('reopened', []))):
-            raise RuntimeError('Successor panel transfer correlation changed')
-        return Session.for_panel(path, self.repo).file
+        return panel_transfer.successor_file(self)
 
     @contextmanager
     def routing(self):

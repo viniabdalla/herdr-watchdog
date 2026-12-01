@@ -1696,8 +1696,11 @@ class ArtifactsParityTests(unittest.TestCase):
     def test_binding_files_the_binary_does_not_serve_go_to_python(self):
         box = self.box()
         data = json.loads(self.binding_file(box).read_text())
-        for name, changes in (('released', {'ownership': 'released', 'successor_binding_file': str(box.root / 'none.json')}),
-                              ('other-repo', {'repo': str(box.root / 'other')})):
+        # spec #66 / ticket #72, criterion 4: a released file is not followed on the normal path; the pane is the link
+        # (only Clean sessions, with full controls, reads the redirect), so Python and Rust both just serve it.
+        self.assertEqual(self.both(box, file=self.binding_file(
+            box, ownership='released', successor_binding_file=str(box.root / 'none.json')))['code'], 0)
+        for name, changes in (('other-repo', {'repo': str(box.root / 'other')}),):
             with self.subTest(name):
                 self.assertNotEqual(self.both(box, file=self.binding_file(box, **changes))['code'], 0)
         missing = box.root / 'wstate' / 'missing.json'
