@@ -4,7 +4,7 @@ status: ativo
 area: pessoal
 prioridade: alta
 resumo: Painéis Herdr para tarefas de projetos, progresso das sessões e arquivos criados pela IA
-atualizado: 2026-11-30
+atualizado: 2026-12-01
 motivo:
 ---
 
@@ -213,16 +213,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: T32 (#56).
   Aceite:
     The criteria of issue #57.
-- [ ] T44 (#69) A held delivery tells Vini, never the pane
-  ID: 61054c1f-f976-4ffb-a9c5-f1598ed6d3cd
-  Resumo:
-    A delivery waiting or held for two minutes shows in Tasks and Progress and sends one desktop notification; no queue notice is typed into a pane; Vini can discard it. Covers bug #32, criterion 3.
-  Origem: pedido-humano
-  Referência: spec #66 and issue #69 (docs/issues/69-t44-entrega-parada-avisa-vini.md)
-  Execução:
-    Bloqueado por: T43 (#68).
-  Aceite:
-    The criteria of issue #69.
 - [ ] T45 (#70) Tasks is linked to the leader's pane
   ID: f860bc89-823e-4d1d-844e-f0cc927d99ab
   Resumo:
@@ -369,6 +359,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-01 T44 (#69) A held delivery tells Vini, never the pane
+  ID: 61054c1f-f976-4ffb-a9c5-f1598ed6d3cd
+  Resumo:
+    A delivery waiting or held for two minutes shows in Tasks and Progress and sends one desktop notification; no queue notice is typed into a pane; Vini can discard it. Covers bug #32, criterion 3.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #69 (docs/issues/69-t44-entrega-parada-avisa-vini.md)
+  Execução:
+    Sonnet executor via kit (wA:pV), commit 5224455, integrated in eecf5d6. A delivery waiting or held for two minutes is listed in Tasks and Progress with its pane, text start and what releases it; one desktop notification per delivery (notify-send); nothing typed into a pane; discard with x in Tasks or `watchdog pane discard`. Python and Rust (entrega held.rs). Integration checks at eecf5d6 in an isolated PID namespace: rust/check.sh OK (parity 187/187 both modes); Python suites 960 per mode OK. Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #69.
 - [x] 2026-11-30 T43 (#68) Deliver by asking only whether the composer is empty
   ID: 1282a2ad-5d79-4c16-9a65-fe3ed4c29f2a
   Resumo:
