@@ -213,16 +213,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: T32 (#56).
   Aceite:
     The criteria of issue #57.
-- [ ] T47 (#72) Remove the reconciliation and link-transfer machinery and close the Entrega front
-  ID: 5c691cf5-eef8-495f-937c-4beda0ee2b50
-  Resumo:
-    Delete what T43 to T46 made unreachable (reconcile, resolve-queue, recover-notice, uncertain and stalled deliveries, link transfer) and make the Entrega the only place that types into a pane.
-  Origem: pedido-humano
-  Referência: spec #66 and issue #72 (docs/issues/72-t47-limpeza-reconciliacao-frente-entrega.md)
-  Execução:
-    Bloqueado por: T44 (#69), T45 (#70), T46 (#71).
-  Aceite:
-    The criteria of issue #72.
 - [ ] T48 (#73) Give the Base named Herdr operations
   ID: 4aa8ff55-b2ef-4a7f-b4d7-5c68c3cf8e1f
   Resumo:
@@ -339,6 +329,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-01 T47 (#72) Remove the reconciliation and link-transfer machinery and close the Entrega front
+  ID: 5c691cf5-eef8-495f-937c-4beda0ee2b50
+  Resumo:
+    Delete what T43 to T46 made unreachable (reconcile, resolve-queue, recover-notice, uncertain and stalled deliveries, link transfer) and make the Entrega the only place that types into a pane.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #72 (docs/issues/72-t47-limpeza-reconciliacao-frente-entrega.md)
+  Execução:
+    Sonnet executor via kit (wA:pY), commits 6db4097 and 1c2a706 (sent back once: link states were still on the normal path), integrated in c963d87. kit abrir delivers the contract through the Entrega under the pane lock; paste/keys/composer reading are private to the Entrega, with Religar as the named exception in architecture tests (Python and Rust); released/transferring and successor redirects moved to the Frozen panel_transfer.py, with a boundary test; dead Entrega code and queue_notice removed. archive_legacy kept on purpose (spec #66 archives old records on first run). Integration checks at c963d87 in an isolated PID namespace: rust/check.sh OK (parity 188/188, pane-link 11/11, pane-follow 12/12, both modes); Python suites 986 per mode OK. Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #72.
 - [x] 2026-12-01 T46 (#71) Curator, Artifacts and Progress read whoever is in the leader's pane now
   ID: fdb3ed9c-d839-4b81-b538-9ef9b52bdd54
   Resumo:
