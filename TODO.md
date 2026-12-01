@@ -223,16 +223,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: T47 (#72).
   Aceite:
     The criteria of issue #73.
-- [ ] T49 (#74) Each drawer declares the subcommands it serves
-  ID: 12c888db-5558-4468-867f-97e9e77aa91f
-  Resumo:
-    Each drawer declares its words and answers handled or not mine; only the binary knows about forwarding to Python; the central list of served subcommands is gone. Rust only, no behavior change.
-  Origem: pedido-humano
-  Referência: spec #66 and issue #74 (docs/issues/74-t49-roteamento-por-gaveta.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T47 (#72).
-  Aceite:
-    The criteria of issue #74.
 - [ ] T50 (#75) Update DRAWERS.md to the new rack and quiet The Drawer's list
   ID: 34cf220c-8cd9-448e-821d-1986d1188f68
   Resumo:
@@ -329,6 +319,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-01 T49 (#74) Each drawer declares the subcommands it serves
+  ID: 12c888db-5558-4468-867f-97e9e77aa91f
+  Resumo:
+    Each drawer declares its words and answers handled or not mine; only the binary knows about forwarding to Python; the central list of served subcommands is gone. Rust only, no behavior change.
+  Origem: pedido-humano
+  Referência: spec #66 and issue #74 (docs/issues/74-t49-roteamento-por-gaveta.md); architecture in DRAWERS.md
+  Execução:
+    Sonnet executor via kit (wA:p0; the kit's Entrega delivery was held because the new pane's composer was unreadable, so the contract went by agent prompt), commit 0616e07, integrated in 6f75ed7. Each drawer declares the subcommands it serves; the central list is gone; one Answer type in the Base (drawers cannot depend on the binary); only the binary forwards to Python, enforced by an architecture test; list/status, pane, religar and artifacts adapters moved to Identidade, Entrega, Despacho and Curador; environment read once at the entry. Integration checks at 6f75ed7 in an isolated PID namespace: rust/check.sh OK (parity 188/188, pane-link 11/11, pane-follow 12/12, both modes); Python suites 986 per mode OK. Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #74.
 - [x] 2026-12-01 T47 (#72) Remove the reconciliation and link-transfer machinery and close the Entrega front
   ID: 5c691cf5-eef8-495f-937c-4beda0ee2b50
   Resumo:
