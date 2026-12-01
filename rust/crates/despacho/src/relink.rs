@@ -111,7 +111,7 @@ impl<'a> Delivery<'a> {
     /// O destino vivo ainda e o alvo: pane, terminal, harness, processo, conta, primeiro plano e projeto.
     /// A sessao anunciada pode estar obsoleta (e justamente o que o Religar conserta).
     pub fn validate(&self, candidate: &Binding, repo: &Path, api: &Herdr) -> Res<Value> {
-        let agent = api.call(["agent", "get", candidate.pane.as_str()]).map_err(herdr)?;
+        let agent = api.agent_get(candidate.pane.as_str()).map_err(herdr)?;
         let agent = agent.get("agent").cloned().ok_or_else(|| "'agent'".to_string())?;
         let identity = agent_identity(&agent)?;
         let expected = [json!(candidate.pane), json!(candidate.terminal), json!(candidate.kind), json!(candidate.session)];
@@ -127,7 +127,7 @@ impl<'a> Delivery<'a> {
         {
             return Err(moved());
         }
-        let info = api.call(["pane", "process-info", "--pane", candidate.pane.as_str()]).map_err(herdr)?;
+        let info = api.process_info(candidate.pane.as_str()).map_err(herdr)?;
         let foreground = info
             .get("process_info").and_then(|p| p.get("foreground_processes")).and_then(Value::as_array)
             .ok_or_else(|| "'process_info'".to_string())?;

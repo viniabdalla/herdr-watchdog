@@ -120,19 +120,7 @@ pub fn run(argv: &[String], env: &Env, out: &mut dyn Write, err: &mut dyn Write)
                         "Run watchdog in a terminal to choose a conversation, or pass --pane and --session".into(),
                     ));
                 };
-                let mut open: Vec<String> = [
-                    "plugin", "pane", "open", "--plugin", "watchdog", "--entrypoint", "picker", "--placement", "split",
-                    "--target-pane", &target, "--direction", "right", "--cwd", &repo.display().to_string(), "--focus",
-                    "--env", &format!("WATCHDOG_REPO={}", repo.display()),
-                ]
-                .iter().map(|a| a.to_string()).collect();
-                if let Some(p) = pane.as_deref().filter(|p| !p.is_empty()) {
-                    open.extend(["--env".into(), format!("WATCHDOG_PANE={p}")]);
-                }
-                if let Some(s) = session.as_deref().filter(|s| !s.is_empty()) {
-                    open.extend(["--env".into(), format!("WATCHDOG_SESSION={s}")]);
-                }
-                let answer = herdr.call(&open).map_err(|e| IdentityError::Runtime(e.to_string()))?;
+                let answer = herdr.open_picker(&target, &repo.display().to_string(), pane.as_deref(), session.as_deref(), None).map_err(|e| IdentityError::Runtime(e.to_string()))?;
                 writeln!(out, "{}", dumps(&answer, COMPACT)).ok();
                 return Ok(Answer::Exit(0));
             }

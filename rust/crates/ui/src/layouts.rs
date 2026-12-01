@@ -5,7 +5,7 @@
 //! ids repetidos ou terminal trocado sao recusados antes de mover qualquer coisa); criar terminal.
 use serde_json::{Map, Value};
 use std::path::Path;
-use watchdog_base::herdr::Herdr;
+use watchdog_base::herdr::{Herdr, Placement};
 
 pub const PRESETS: [(i64, &str, &str); 4] = [
     (1, "Right column", "conversation     | tasks\n                 | progress\n                 | artifacts\n                 | files"),
@@ -35,7 +35,7 @@ fn failed(error: impl std::fmt::Display) -> String {
 
 /// `Herdr.checked`: o terminal do pane e o mesmo de quando foi registrado.
 pub fn checked(herdr: &Herdr, pane: &Value) -> Result<Value, String> {
-    let live = herdr.call(["pane", "get", &field(pane, "pane_id")?]).map_err(failed)?;
+    let live = herdr.pane_get(&field(pane, "pane_id")?).map_err(failed)?;
     let live = live.get("pane").cloned().ok_or("'pane'")?;
     if field(&live, "terminal_id")? != field(pane, "terminal_id")? {
         return Err("Pane terminal changed; refusing to rearrange it".into());
@@ -53,7 +53,7 @@ fn inside(root: &Path, value: Option<&Value>) -> bool {
 /// `Herdr.panel`: o registro de um painel, atualizado quando o Herdr o restaurou depois de reiniciar
 /// (mesmo pane, mesma aba, ainda dentro do projeto); qualquer outra coisa e "trocado" e recusado.
 pub fn panel(herdr: &Herdr, pane: &Value, repo: &Path) -> Result<Value, String> {
-    let live = herdr.call(["pane", "get", &field(pane, "pane_id")?]).map_err(failed)?;
+    let live = herdr.pane_get(&field(pane, "pane_id")?).map_err(failed)?;
     let live = live.get("pane").cloned().ok_or("'pane'")?;
     if live.get("terminal_id") == pane.get("terminal_id") && live.get("terminal_id").is_some() {
         return Ok(pane.clone());
@@ -88,16 +88,11 @@ impl Move<'_> {
            tab: Option<&str>, dest: Option<&str>, direction: &str, ratio: f64, new_label: Option<&str>) -> Result<String, String> {
         let reference = panes.get(name).cloned().ok_or_else(|| format!("'{name}'"))?;
         checked(self.herdr, &reference)?;
-        let mut args: Vec<String> = vec!["pane".into(), "move".into(), field(&reference, "pane_id")?];
-        match new_label {
-            Some(label) => args.extend(["--new-tab".into(), "--workspace".into(), self.workspace.clone(), "--label".into(), label.into()]),
-            None => args.extend([
-                "--tab".into(), tab.unwrap_or_default().into(), "--target-pane".into(), dest.unwrap_or_default().into(),
-                "--split".into(), direction.into(), "--ratio".into(), py_float(ratio),
-            ]),
-        }
-        args.push("--no-focus".into());
-        let result = self.herdr.call(&args).map_err(failed)?;
+        let placement = match new_label {
+            Some(label) => Placement::NewTab { workspace: &self.workspace, label },
+            None => Placement::Split { tab: tab.unwrap_or_default(), target_pane: dest.unwrap_or_default(), direction, ratio },
+        };
+        let result = self.herdr.pane_move(&field(&reference, "pane_id")?, placement).map_err(failed)?;
         let result = result.get("move_result").cloned().ok_or("'move_result'")?;
         if result.get("changed").and_then(Value::as_bool) != Some(true) {
             return Err("Herdr did not move the panel; layout stopped without retrying".into());
@@ -109,11 +104,6 @@ impl Move<'_> {
         save(panes, conversation)?;
         Ok(id)
     }
-}
-
-/// `str(float)` do Python para as razoes usadas (0.64, 0.25, 0.3333333333333333...): a forma mais curta que volta ao mesmo numero.
-fn py_float(value: f64) -> String {
-    format!("{value:?}")
 }
 
 /// `layouts.arrange`: devolve a aba a focar. `save` grava o estado depois de cada mudanca.
@@ -147,7 +137,7 @@ pub fn arrange(
         checked(herdr, pane)?;
     }
     let workspace = field(&live, "workspace_id")?;
-    let current = herdr.call(["pane", "list", "--workspace", &workspace]).map_err(failed)?;
+    let current = herdr.pane_list(&workspace).map_err(failed)?;
     let current = current.get("panes").and_then(Value::as_array).cloned().ok_or("'panes'")?;
     let mut unknown = false;
     for pane in &current {
@@ -158,7 +148,7 @@ pub fn arrange(
     let mut live = live;
     if unknown {
         let result = herdr
-            .call(["pane", "move", &field(&live, "pane_id")?, "--new-tab", "--workspace", &workspace, "--label", "Watchdog conversation", "--no-focus"])
+            .pane_move(&field(&live, "pane_id")?, Placement::NewTab { workspace: &workspace, label: "Watchdog conversation" })
             .map_err(failed)?;
         let result = result.get("move_result").cloned().ok_or("'move_result'")?;
         let pane = result.get("pane").cloned().ok_or("'pane'")?;
@@ -202,7 +192,7 @@ pub fn arrange(
             if has(panes, "files") {
                 let files = mv!("files", Some(&target), Some(&live_pane), "down", 0.68, None);
                 let artifacts = mv!("artifacts", Some(&target), Some(&files), "right", 0.32, None);
-                herdr.call(["pane", "swap", "--source-pane", &files, "--target-pane", &artifacts]).map_err(failed)?;
+                herdr.pane_swap(&files, &artifacts).map_err(failed)?;
             } else {
                 mv!("artifacts", Some(&target), Some(&live_pane), "down", 0.68, None);
             }
@@ -240,6 +230,6 @@ pub fn arrange(
     for pane in panes.values() {
         checked(herdr, pane)?;
     }
-    herdr.call(["tab", "focus", &focus]).map_err(failed)?;
+    herdr.tab_focus(&focus).map_err(failed)?;
     Ok(focus)
 }

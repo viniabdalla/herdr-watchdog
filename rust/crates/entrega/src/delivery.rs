@@ -83,7 +83,7 @@ type Step<T> = Result<T, Stop>;
 
 /// `composer_of`: `empty`, `busy` ou `unknown` (desconhecido conta como ocupado).
 pub(crate) fn composer_of(api: &Herdr, pane: &str) -> Res<State> {
-    let screen = api.output(["agent", "read", pane, "--source", "visible", "--format", "ansi"]).map_err(herdr_error)?;
+    let screen = api.screen_ansi(pane).map_err(herdr_error)?;
     state(&screen).map_err(Failure::Error)
 }
 
@@ -94,7 +94,7 @@ fn gone(message: &str) -> bool {
 
 /// O agente do pane, ou a recusa de uma frase.
 pub(crate) fn pane_agent(api: &Herdr, pane: &str) -> Step<Value> {
-    let result = match api.call(["agent", "get", pane]) {
+    let result = match api.agent_get(pane) {
         Ok(r) => r,
         Err(e) => {
             let message = e.to_string();
@@ -113,7 +113,7 @@ pub(crate) fn pane_agent(api: &Herdr, pane: &str) -> Step<Value> {
 
 /// O compositor visivel do pane: `Some(linhas)` (vazio = sem rascunho) ou `None` (layout desconhecido).
 pub(crate) fn surface(api: &Herdr, pane: &str) -> Res<Option<Vec<String>>> {
-    let screen = api.output(["agent", "read", pane, "--source", "visible", "--format", "ansi"]).map_err(herdr_error)?;
+    let screen = api.screen_ansi(pane).map_err(herdr_error)?;
     composer(&screen).map_err(Failure::Error)
 }
 
@@ -154,7 +154,7 @@ fn press_enter(api: &Herdr, job: &mut Job, pending: &Path, pane: &str) -> Res<()
     set(job, "last_key_at", number(now()));
     set(job, "last_progress_at", number(now()));
     atomic_job(pending, job)?; // gravado antes da tecla: um reinicio nunca a conta duas vezes
-    api.call(["pane", "send-keys", pane, "Enter"]).map_err(herdr_error)?;
+    api.press(pane, "Enter").map_err(herdr_error)?;
     Ok(())
 }
 
@@ -200,7 +200,7 @@ pub(crate) fn advance(api: &Herdr, job: &mut Job, pending: &Path, deadline: Opti
                 set(job, "last_progress_at", number(now()));
                 atomic_job(pending, job)?;
                 let text = text_field(job, "text")?;
-                api.call(["pane", "send-text", pane.as_str(), text.as_str()]).map_err(herdr_error)?;
+                api.paste(pane.as_str(), text.as_str()).map_err(herdr_error)?;
                 sleep(PASTE_PAUSE);
                 press_enter(api, job, pending, &pane)?;
             }

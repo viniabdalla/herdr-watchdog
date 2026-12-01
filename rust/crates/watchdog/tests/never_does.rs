@@ -36,18 +36,22 @@ fn entrega_does_not_know_the_kit_the_leader_the_group_or_the_todo() {
     assert!(!deps.contains("watchdog-todo") && !deps.contains("watchdog-despacho") && !deps.contains("watchdog-identidade"), "{deps}");
 }
 
-/// Os verbos do Herdr que um crate passa a `.call([...])`: os literais entre aspas de cada chamada.
-fn herdr_verbs(text: &str) -> Vec<String> {
-    let mut verbs = vec![];
-    for line in text.lines().filter(|l| l.contains(".call([") || l.contains(".output([")) {
-        let inside = &line[line.find('[').unwrap() + 1..line.find(']').unwrap_or(line.len())];
-        let literals: Vec<&str> = inside.split('"').skip(1).step_by(2).collect();
-        if literals.len() >= 2 {
-            verbs.push(format!("{} {}", literals[0], literals[1]));
+/// As operacoes do Herdr (da Base) que um crate chama: `api.<operacao>(` e `herdr.<operacao>(`.
+fn herdr_operations(text: &str, all: &[&str]) -> Vec<String> {
+    let mut found = vec![];
+    for operation in all {
+        if text.contains(&format!(".{operation}(")) {
+            found.push(operation.to_string());
         }
     }
-    verbs
+    found
 }
+
+/// Toda operacao com nome que a Base oferece sobre o Herdr (`crates/base/src/herdr.rs`).
+const ALL_HERDR_OPERATIONS: [&str; 20] = [
+    "agent_get", "agent_list", "screen_ansi", "screen_text", "pane_get", "pane_list", "process_info", "paste", "press", "pane_split_down",
+    "tab_create", "tab_focus", "pane_rename", "pane_run", "pane_move", "pane_swap", "agent_start", "report_agent_session", "open_picker", "checked",
+];
 
 #[test]
 fn despacho_types_into_panes_only_through_the_entrega_and_never_pushes_or_uses_the_curador() {
@@ -66,10 +70,15 @@ fn despacho_types_into_panes_only_through_the_entrega_and_never_pushes_or_uses_t
     assert!(!kit.contains("\"prompt\"") && !kit.contains("context.locks.hold(&pane_id"), "o kit nao digita nem segura a trava do pane");
     assert_eq!(kit.matches("send(&entrega, &pane_id").count(), 1, "o contrato sai pela porta de envio da Entrega");
     assert!(text.contains("paste(api") && text.contains("press(api"), "the Religar is typed by the Entrega");
-    let verbs = herdr_verbs(&text);
-    assert!(!verbs.is_empty());
-    for verb in verbs {
-        assert!(["agent get", "pane process-info", "pane get", "pane list", "pane split", "tab create"].contains(&verb.as_str()), "despacho calls the Herdr verb `{verb}` itself");
+    // Spec #66, "Herdr com operacoes com nome" (ticket #73): o Despacho so pede ao Herdr o que lhe cabe, por operacoes
+    // da Base (ler agente, panes e processo; dividir, criar aba e iniciar o agente do kit).
+    let operations = herdr_operations(&text, &ALL_HERDR_OPERATIONS);
+    assert!(!operations.is_empty());
+    for operation in operations {
+        assert!(
+            ["agent_get", "process_info", "pane_get", "pane_list", "pane_split_down", "tab_create", "agent_start", "checked"].contains(&operation.as_str()),
+            "despacho calls the Herdr operation `{operation}` itself"
+        );
     }
 }
 
@@ -83,7 +92,7 @@ fn identidade_never_types_into_a_pane_and_depends_on_no_delivery_crate() {
     }
     let deps = manifest("identidade");
     assert!(!deps.contains("watchdog-entrega") && !deps.contains("watchdog-despacho"), "{deps}");
-    assert!(text.contains("report-agent-session"), "the proven session is announced, which is not typing");
+    assert!(text.contains(".report_agent_session("), "the proven session is announced, which is not typing");
 }
 
 #[test]

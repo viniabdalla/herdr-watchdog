@@ -51,7 +51,7 @@ pub fn canonical_stem(repo: &Path, pane: &str) -> String {
 
 /// `pane_link.agent_in`: o agente que esta no pane agora.
 pub fn agent_in(herdr: &Herdr, pane: &str) -> Result<Value, LeaderError> {
-    let reply = herdr.call(["agent", "get", pane]).map_err(|error| {
+    let reply = herdr.agent_get(pane).map_err(|error| {
         let message = error.to_string().to_lowercase();
         if ["unknown pane", "not found", "no such", "not exist"].iter().any(|needle| message.contains(needle)) {
             LeaderError::Gone(gone_text(pane))
@@ -74,7 +74,7 @@ pub fn session_of(agent: &Value) -> String {
 
 /// `pane_link.synthesized`: um pane que o motor nao anuncia; so o que o Herdr diz dele.
 pub fn synthesized(herdr: &Herdr, pane: &str, agent: &Value) -> Result<Binding, LeaderError> {
-    let live = herdr.call(["pane", "get", pane]).map_err(herdr_error)?;
+    let live = herdr.pane_get(pane).map_err(herdr_error)?;
     let live = live.get("pane").cloned().ok_or_else(|| LeaderError::Other(IdentityError::Key("pane".into())))?;
     let text = |value: &Value, name: &str| value.get(name).and_then(Value::as_str).filter(|v| !v.is_empty()).map(String::from);
     Ok(Binding {

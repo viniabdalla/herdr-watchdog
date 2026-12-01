@@ -129,30 +129,11 @@ fn failed(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-fn herdr_call(herdr: &Herdr, args: &[&str]) -> Result<Value, String> {
-    herdr.call(args).map_err(failed)
-}
-
 fn open_selector(herdr: &Herdr, repo: &Path, target: Option<String>, pane: Option<&str>, session: Option<&str>, preset: Option<i64>) -> Result<Value, String> {
     let Some(target) = target else {
         return Err("Run watchdog in a terminal to choose a conversation, or pass --pane and --session".into());
     };
-    let repo = repo.display().to_string();
-    let mut open: Vec<String> = [
-        "plugin", "pane", "open", "--plugin", "watchdog", "--entrypoint", "picker", "--placement", "split", "--target-pane", &target,
-        "--direction", "right", "--cwd", &repo, "--focus", "--env", &format!("WATCHDOG_REPO={repo}"),
-    ]
-    .iter().map(|a| a.to_string()).collect();
-    if let Some(p) = pane.filter(|p| !p.is_empty()) {
-        open.extend(["--env".into(), format!("WATCHDOG_PANE={p}")]);
-    }
-    if let Some(s) = session.filter(|s| !s.is_empty()) {
-        open.extend(["--env".into(), format!("WATCHDOG_SESSION={s}")]);
-    }
-    if let Some(n) = preset {
-        open.extend(["--env".into(), format!("WATCHDOG_LAYOUT={n}")]);
-    }
-    herdr.call(&open).map_err(failed)
+    herdr.open_picker(&target, &repo.display().to_string(), pane, session, preset).map_err(failed)
 }
 
 struct Running {
@@ -161,7 +142,7 @@ struct Running {
 }
 
 fn panel_process(herdr: &Herdr, pane: &Value, role: &str, state: &Value, settings: &Settings) -> Result<Running, String> {
-    let info = herdr_call(herdr, &["pane", "process-info", "--pane", &field(pane, "pane_id")?])?;
+    let info = herdr.process_info(&field(pane, "pane_id")?).map_err(failed)?;
     let info = info.get("process_info").cloned().ok_or("'process_info'")?;
     let shell = info.get("shell_pid").cloned();
     let processes = info.get("foreground_processes").and_then(Value::as_array).cloned().ok_or("'foreground_processes'")?;
@@ -223,13 +204,13 @@ fn ensure_panels(herdr: &Herdr, state: &mut Value, save: &dyn Fn(&Value) -> Resu
         } else {
             let mut pane = match &anchor {
                 None => {
-                    let created = herdr_call(herdr, &["tab", "create", "--workspace", &workspace, "--cwd", &repo, "--label", "Watchdog starting", "--no-focus"])?;
+                    let created = herdr.tab_create(&workspace, &repo, "Watchdog starting").map_err(failed)?;
                     let pane = created.get("root_pane").cloned().ok_or("'root_pane'")?;
                     anchor = Some(field(&pane, "pane_id")?);
                     pane
                 }
                 Some(anchor) => {
-                    let split = herdr_call(herdr, &["pane", "split", anchor, "--direction", "down", "--cwd", &repo, "--no-focus"])?;
+                    let split = herdr.pane_split_down(anchor, &repo).map_err(failed)?;
                     split.get("pane").cloned().ok_or("'pane'")?
                 }
             };
@@ -238,7 +219,7 @@ fn ensure_panels(herdr: &Herdr, state: &mut Value, save: &dyn Fn(&Value) -> Resu
             save(state)?;
         }
         let pane_id = field(&state["panes"][*role], "pane_id")?;
-        herdr_call(herdr, &["pane", "rename", &pane_id, &format!("Watchdog {}", title(role))])?;
+        herdr.pane_rename(&pane_id, &format!("Watchdog {}", title(role))).map_err(failed)?;
         let client = field(state, "yazi_client_id")?;
         let argv: Vec<String> = if *role == "files" {
             vec!["yazi".into(), "--client-id".into(), client, repo.clone()]
@@ -254,7 +235,7 @@ fn ensure_panels(herdr: &Herdr, state: &mut Value, save: &dyn Fn(&Value) -> Resu
         };
         state["panes"][*role]["launch_state"] = json!("starting");
         save(state)?;
-        herdr_call(herdr, &["pane", "run", &pane_id, &shell_join(&argv)])?;
+        herdr.pane_run(&pane_id, &shell_join(&argv)).map_err(failed)?;
         let deadline = Instant::now() + Duration::from_secs(6);
         loop {
             let pane = state["panes"][*role].clone();
@@ -306,7 +287,7 @@ fn apply(herdr: &Herdr, binding: &Binding, repo: &Path, preset: i64, env: &Env, 
         let refreshed = layouts::panel(herdr, &state["panes"][role.as_str()], repo)?;
         state["panes"][role.as_str()] = refreshed;
     }
-    let conversation = herdr_call(herdr, &["pane", "get", &binding.pane])?.get("pane").cloned().ok_or("'pane'")?;
+    let conversation = herdr.pane_get(&binding.pane).map_err(failed)?.get("pane").cloned().ok_or("'pane'")?;
     state["conversation"] = conversation;
     save(&state)?;
     ensure_panels(herdr, &mut state, &save, &roles, settings)?;

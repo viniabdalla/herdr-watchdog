@@ -49,12 +49,12 @@ pub mod religar_steps {
 
     /// Cola o texto no compositor do pane. O chamador ja gravou a intencao: nunca se repete.
     pub fn paste(api: &Herdr, pane: &str, text: &str) -> Result<(), String> {
-        api.call(["pane", "send-text", pane, text]).map(|_| ()).map_err(|e| e.to_string())
+        api.paste(pane, text).map(|_| ()).map_err(|e| e.to_string())
     }
 
     /// Pressiona uma tecla (Enter) no pane. O chamador ja gravou a intencao: nunca se repete.
     pub fn press(api: &Herdr, pane: &str, key: &str) -> Result<(), String> {
-        api.call(["pane", "send-keys", pane, key]).map(|_| ()).map_err(|e| e.to_string())
+        api.press(pane, key).map(|_| ()).map_err(|e| e.to_string())
     }
 }
 

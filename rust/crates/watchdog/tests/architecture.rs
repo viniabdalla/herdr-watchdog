@@ -87,7 +87,7 @@ fn real_workspace_respects_the_rack() {
 }
 
 // -- Quem digita num pane (spec #66, "Entrega fecha a frente"; ticket #72) ---------------------------------------
-// Colar, teclar e ler o compositor pertencem a Entrega. A unica excecao e o envio do Religar, nomeada aqui ate o
+// Colar, teclar e ler o compositor pertencem a Entrega (a Base so oferece as operacoes com nome do Herdr). A unica excecao e o envio do Religar, nomeada aqui ate o
 // Vini decidir sobre o Religar; qualquer outro crate que digite faz este teste falhar.
 const TYPING: [&str; 7] = ["send-text", "send-keys", "\"prompt\"", "paste(", "press(", "religar_steps", "composer_rows"];
 const RELIGAR_EXCEPTION: &str = "crates/despacho/src/relink.rs";
@@ -101,7 +101,7 @@ fn code_of(text: &str) -> String {
 fn typists(files: &[(String, String)]) -> Vec<String> {
     files
         .iter()
-        .filter(|(path, _)| !path.starts_with("crates/entrega/") && path != RELIGAR_EXCEPTION)
+        .filter(|(path, _)| !path.starts_with("crates/entrega/") && !path.starts_with("crates/base/") && path != RELIGAR_EXCEPTION)
         .filter_map(|(path, text)| {
             let code = code_of(text);
             TYPING.iter().find(|t| code.contains(*t)).map(|t| format!("{path}: digita num pane (`{t}`) fora da Entrega"))
@@ -153,6 +153,84 @@ fn only_the_entrega_and_the_named_religar_exception_type_into_a_pane() {
     let files = sources_of_the_workspace();
     assert!(files.iter().any(|(p, _)| p == RELIGAR_EXCEPTION), "a excecao nomeada precisa existir; se o Religar saiu, apague-a daqui");
     assert_eq!(typists(&files), Vec::<String>::new());
+}
+
+// -- Herdr so por operacoes com nome (spec #66, "Herdr com operacoes com nome"; ticket #73) ------------------------
+// A lista de argumentos da CLI do Herdr (`["pane", "get", ...]`) existe so na Base. Fora dela, so operacoes com nome.
+const HERDR_NOUNS: [&str; 5] = ["pane", "agent", "tab", "plugin", "workspace"];
+const HERDR_VERBS: [&str; 17] = [
+    "get", "list", "read", "send-text", "send-keys", "split", "move", "swap", "rename", "run", "create", "focus", "process-info",
+    "report-agent-session", "open", "start", "close",
+];
+
+/// Cada arquivo fora da Base que escreve o comeco de um comando do Herdr: um substantivo e um verbo entre aspas, em sequencia.
+fn herdr_argument_lists(files: &[(String, String)]) -> Vec<String> {
+    let mut out = vec![];
+    for (path, text) in files.iter().filter(|(path, _)| !path.starts_with("crates/base/")) {
+        let code = code_of(text).split_whitespace().collect::<Vec<_>>().join(" ");
+        for noun in HERDR_NOUNS {
+            for verb in HERDR_VERBS {
+                for sep in [", ", ","] {
+                    let needle = format!("\"{noun}\"{sep}\"{verb}\"");
+                    if code.contains(&needle) {
+                        out.push(format!("{path}: escreve um comando do Herdr (`{needle}`) fora da Base"));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Os arquivos de `src/` e `examples/` de cada crate.
+fn sources_and_examples() -> Vec<(String, String)> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut files = sources_of_the_workspace();
+    for krate in std::fs::read_dir(root.join("crates")).unwrap() {
+        let examples = krate.unwrap().path().join("examples");
+        if examples.is_dir() {
+            walk(&examples, &root, &mut files);
+        }
+    }
+    files
+}
+
+#[test]
+fn a_herdr_argument_list_outside_the_base_fails() {
+    let intruder = vec![("crates/ui/src/x.rs".to_string(), "herdr.call([\"pane\", \"get\", p]);".to_string())];
+    assert_eq!(herdr_argument_lists(&intruder).len(), 1);
+    let wrapped = vec![("crates/despacho/src/y.rs".to_string(), "let a = [\n  \"plugin\",\n  \"pane\", \"open\"];\nlet b = [\"pane\",\n \"open\"];".to_string())];
+    assert_eq!(herdr_argument_lists(&wrapped).len(), 1);
+    // a Base escreve os argumentos; um comentario que cita o comando ou uma chave JSON nao conta
+    let allowed = vec![
+        ("crates/base/src/herdr.rs".to_string(), "self.call([\"pane\", \"get\", pane])".to_string()),
+        ("crates/ui/src/z.rs".to_string(), "// herdr pane get\n// [\"pane\", \"get\"]\njson!({\"pane\": 1, \"workspace\": 2})".to_string()),
+        ("crates/despacho/src/kit_args.rs".to_string(), "&[\"ticket\", \"workspace\", \"leva\", \"pane\", \"terminal\"]".to_string()),
+    ];
+    assert_eq!(herdr_argument_lists(&allowed), Vec::<String>::new());
+}
+
+#[test]
+fn no_herdr_argument_list_is_written_outside_the_base() {
+    // Spec #66, "Herdr com operacoes com nome"; aceite do #73, primeiro criterio.
+    assert_eq!(herdr_argument_lists(&sources_and_examples()), Vec::<String>::new());
+}
+
+#[test]
+fn the_generic_herdr_call_is_not_public() {
+    // Aceite do #73, segundo criterio: `call`, `exec`, `output` e `command` da Base nao saem do modulo.
+    let files = sources_of_the_workspace();
+    let (_, herdr) = files.iter().find(|(p, _)| p == "crates/base/src/herdr.rs").expect("the Base module that speaks to Herdr");
+    let code = code_of(herdr);
+    for generic in ["call", "exec", "output", "command"] {
+        assert!(!code.contains(&format!("pub fn {generic}")) && !code.contains(&format!("pub(crate) fn {generic}")), "`{generic}` is public in the Base");
+        assert!(code.contains(&format!("fn {generic}")), "the Base lost its private `{generic}`; update this test");
+    }
+    // e ninguem fora da Base chama o que ja nao existe como API publica
+    for (path, text) in files.iter().filter(|(p, _)| !p.starts_with("crates/base/")) {
+        let code = code_of(text);
+        assert!(!code.contains("api.call(") && !code.contains("herdr.call(") && !code.contains("api.output(") && !code.contains("herdr.exec("), "{path} still uses the generic call");
+    }
 }
 
 // -- Roteamento por gaveta (spec #66, linhas 44, 119 e 132; ticket #74) -----------------------------------------
