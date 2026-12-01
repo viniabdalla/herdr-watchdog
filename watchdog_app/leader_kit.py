@@ -15,7 +15,7 @@ import uuid
 
 from .herdr import Herdr
 from .mission_launch import command, git
-from .pane_delivery import pane_lock
+from .pane_delivery import pane_lock, send
 from .store import atomic
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -277,9 +277,9 @@ def open_executor(repo, *, ticket, group, leader, workspace, leva, acceptance, s
             native = live.get('agent_session') or {}
             record['session'] = native.get('value') if native.get('kind') == 'id' else None
             record['operation'] = 'contract'; save()
-            with pane_lock(record['pane'], session):
-                api.call('agent','prompt',record['pane'],Path(record['contract']).read_text(),
-                         '--wait','--until','working','--timeout','15000')
+            # Spec #66, story 36: the contract goes through the Entrega's send door, which holds the pane
+            # lock itself; a contract that cannot be confirmed stays saved and is never pasted twice.
+            send(record['pane'], Path(record['contract']).read_text(), api=api)
             live = api.checked(pane)
             if live.get('agent') != harness:
                 raise RuntimeError('Harness mudou após submissão do contrato')

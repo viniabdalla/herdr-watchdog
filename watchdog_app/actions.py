@@ -197,7 +197,7 @@ class Session:
         raise RuntimeError('Panel redirect chain is cyclic or too long')
 
     def successor_file(self):
-        """UI-only explicit redirect. Existing dispatch jobs never retarget silently."""
+        """Frozen drawer (Clean sessions transfer checks); Tasks and Progress no longer follow it. UI-only explicit redirect. Existing dispatch jobs never retarget silently."""
         if not self.file:
             return None
         data = json.loads(self.file.read_text())

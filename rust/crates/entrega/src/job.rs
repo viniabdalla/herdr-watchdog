@@ -93,14 +93,6 @@ pub fn set(map: &mut Job, key: &str, value: Value) {
     map.insert(key.to_string(), value);
 }
 
-pub fn pop(map: &mut Job, key: &str) {
-    map.shift_remove(key);
-}
-
-pub fn keys_len(job: &Job) -> usize {
-    job.get("keys").and_then(Value::as_array).map(Vec::len).unwrap_or(0)
-}
-
 /// `json.dumps(value, sort_keys=True)` com os separadores do Python.
 pub const SORTED: Options = Options { indent: None, ensure_ascii: true, sort_keys: true };
 

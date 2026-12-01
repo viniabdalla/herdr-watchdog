@@ -85,3 +85,72 @@ fn real_workspace_respects_the_rack() {
     assert_eq!(graph.len(), 8, "esperados 7 gavetas + binario: {graph:?}");
     assert_eq!(violations(&graph), Vec::<String>::new());
 }
+
+// -- Quem digita num pane (spec #66, "Entrega fecha a frente"; ticket #72) ---------------------------------------
+// Colar, teclar e ler o compositor pertencem a Entrega. A unica excecao e o envio do Religar, nomeada aqui ate o
+// Vini decidir sobre o Religar; qualquer outro crate que digite faz este teste falhar.
+const TYPING: [&str; 7] = ["send-text", "send-keys", "\"prompt\"", "paste(", "press(", "religar_steps", "composer_rows"];
+const RELIGAR_EXCEPTION: &str = "crates/despacho/src/relink.rs";
+
+/// Remove comentarios de linha, para que a prosa de um modulo nao conte como codigo.
+fn code_of(text: &str) -> String {
+    text.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n")
+}
+
+/// Cada arquivo de `src/` que digita num pane sem ser da Entrega nem a excecao do Religar.
+fn typists(files: &[(String, String)]) -> Vec<String> {
+    files
+        .iter()
+        .filter(|(path, _)| !path.starts_with("crates/entrega/") && path != RELIGAR_EXCEPTION)
+        .filter_map(|(path, text)| {
+            let code = code_of(text);
+            TYPING.iter().find(|t| code.contains(*t)).map(|t| format!("{path}: digita num pane (`{t}`) fora da Entrega"))
+        })
+        .collect()
+}
+
+fn walk(dir: &std::path::Path, root: &std::path::Path, out: &mut Vec<(String, String)>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            walk(&path, root, out);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            let rel = path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
+            out.push((rel, std::fs::read_to_string(&path).unwrap()));
+        }
+    }
+}
+
+fn sources_of_the_workspace() -> Vec<(String, String)> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut files = Vec::new();
+    for krate in std::fs::read_dir(root.join("crates")).unwrap() {
+        let src = krate.unwrap().path().join("src");
+        if src.is_dir() {
+            walk(&src, &root, &mut files);
+        }
+    }
+    files
+}
+
+#[test]
+fn a_crate_other_than_the_entrega_that_pastes_or_presses_keys_fails() {
+    let intruder = vec![("crates/ui/src/x.rs".to_string(), "api.call([\"pane\", \"send-text\", p, t]);".to_string())];
+    assert_eq!(typists(&intruder).len(), 1);
+    let loose = vec![("crates/curador/src/y.rs".to_string(), "use watchdog_entrega::religar_steps::paste;".to_string())];
+    assert_eq!(typists(&loose).len(), 1);
+    // a Entrega e a excecao nomeada do Religar passam; um comentario que cita o comando nao conta
+    let allowed = vec![
+        ("crates/entrega/src/delivery.rs".to_string(), "api.call([\"pane\", \"send-text\"]);".to_string()),
+        (RELIGAR_EXCEPTION.to_string(), "paste(api, pane, &text)?;".to_string()),
+        ("crates/ui/src/z.rs".to_string(), "// o kit nao usa send-text".to_string()),
+    ];
+    assert!(typists(&allowed).is_empty());
+}
+
+#[test]
+fn only_the_entrega_and_the_named_religar_exception_type_into_a_pane() {
+    let files = sources_of_the_workspace();
+    assert!(files.iter().any(|(p, _)| p == RELIGAR_EXCEPTION), "a excecao nomeada precisa existir; se o Religar saiu, apague-a daqui");
+    assert_eq!(typists(&files), Vec::<String>::new());
+}

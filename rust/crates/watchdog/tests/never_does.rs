@@ -52,8 +52,7 @@ fn herdr_verbs(text: &str) -> Vec<String> {
 #[test]
 fn despacho_types_into_panes_only_through_the_entrega_and_never_pushes_or_uses_the_curador() {
     // DRAWERS.md Despacho: "digitar num pane sem passar pela Entrega", "fazer push, deploy ou merge", "usar o Curador".
-    // T32: o kit abre o pane do executor pelo Herdr da Base, entrega o contrato (`agent prompt`) so com a trava do
-    // pane presa e nunca digita texto ou teclas (`send-text`, `send-keys`); o aviso segue pela Entrega.
+    // T32: o kit abre o pane do executor pelo Herdr da Base, entrega o contrato pela porta de envio da Entrega e nunca digita texto ou teclas (`send-text`, `send-keys`); o aviso segue pela Entrega.
     // T34: o Religar e digitado so pela Entrega (`paste`/`press`); leituras do pane para validar o alvo sao permitidas.
     let text = code(&sources("despacho"));
     for forbidden in ["send-text", "send-keys", "\"push\"", "\"merge\"", "watchdog_curador"] {
@@ -62,10 +61,10 @@ fn despacho_types_into_panes_only_through_the_entrega_and_never_pushes_or_uses_t
     assert!(!manifest("despacho").contains("watchdog-curador"));
     assert!(text.contains("watchdog_entrega"), "the notice goes through the Entrega");
     let kit = code(&fs::read_to_string(crate_dir("despacho").join("src/kit.rs")).unwrap());
-    let prompt = kit.find("\"agent\", \"prompt\"").expect("o contrato e entregue por `agent prompt`");
-    let hold = kit[..prompt].rfind("context.locks.hold(&pane_id").expect("a trava do pane vem antes do contrato");
-    assert!(hold < prompt);
-    assert_eq!(kit.matches("\"agent\", \"prompt\"").count(), 1);
+    // Spec #66, historia 36: o contrato entra pela porta de envio da Entrega (que segura a trava do pane),
+    // nunca por `agent prompt` nem por passos soltos.
+    assert!(!kit.contains("\"prompt\"") && !kit.contains("context.locks.hold(&pane_id"), "o kit nao digita nem segura a trava do pane");
+    assert_eq!(kit.matches("send(&entrega, &pane_id").count(), 1, "o contrato sai pela porta de envio da Entrega");
     assert!(text.contains("paste(api") && text.contains("press(api"), "the Religar is typed by the Entrega");
     let verbs = herdr_verbs(&text);
     assert!(!verbs.is_empty());

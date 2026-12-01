@@ -126,27 +126,28 @@ As fichas seguem por andar, de baixo para cima. Os campos `Arquivos`, `Segredo`,
 ### Entrega em panes
 - Arquivos: `watchdog_app/pane_delivery.py`, `rust/crates/entrega/`
 - Segredo: como digitar no pane de outro agente sem atropelar ninguém e confirmar o consumo.
-- Frente: entregar(texto, pane, identidade); `watchdog pane resume|watch|reconcile|queue-snapshot|resolve-queue|recover-notice`
+- Frente: entregar(texto, pane); `watchdog pane resume|watch|queue-snapshot|discard`. Colar, teclar e ler o compositor não são públicos (spec #66, ticket #72); a única exceção nomeada é o envio do Religar, até o Vini decidir sobre o Religar.
 - Ideal: muda
 - Muda:
   - Porta para Rust em `rust/crates/entrega` (T30, T31).
   - notice, matt_skills e o envio do Religar sobem para o Despacho; fica só o correio.
 - Camada: L2
 - Responsabilidade: fazer uma mensagem chegar inteira ao pane de outro agente e confirmar que foi lida.
-- Conhecimento que esconde: a máquina de estados (trava → compositor vazio → cola → confere o texto → Enter → confere consumo); quando o segundo Enter vira Tab (só aviso simples ao Codex ocupado, nunca `/…` ou `$…`); o registro privado de mensagens pendentes, na fila, travadas e reconciliadas; a espera em segundo plano depois de 30 s.
-- Entra: o texto, o pane de destino e a identidade que o pane precisa ter.
-- Sai: "consumida", "guardada, segue em segundo plano" (código 2), "incerta" ou "travada", sempre com o registro.
+- Conhecimento que esconde: a máquina de estados (trava → o pane existe e tem Claude ou Codex → compositor vazio → cola → Enter → consumida quando o compositor esvazia; senão repete o Enter e fica parada); quando o segundo Enter vira Tab (só aviso simples ao Codex ocupado, nunca `/…` ou `$…`); o registro privado de mensagens aguardando, enviadas, paradas e descartadas, com a fila atrás delas; a espera em segundo plano depois de 30 s; o aviso de desktop de uma entrega parada por dois minutos; o arquivo de registros antigos incertos ou travados.
+- Entra: o texto e o pane de destino. Nenhuma sessão, conta, terminal ou processo é conferido.
+- Sai: "consumida", "guardada, segue em segundo plano" (código 2) ou "recusada" (o pane não existe mais, ou não tem Claude nem Codex), sempre com o registro. Não existe estado incerto.
 - Usa: Base.
 - Nunca faz:
-  - reenviar uma entrega incerta;
+  - colar duas vezes a mesma entrega;
+  - digitar um aviso de fila no pane;
   - apagar ou sobrescrever rascunho de pessoa;
-  - seguir quando a identidade do pane mudou;
+  - comparar a tela com o texto enviado;
   - conhecer o kit, o líder, o grupo ou o TODO;
   - mandar texto e Enter separados.
-- Fluxo: segura a trava do pane → espera compositor vazio → cola → confere o texto inteiro → Enter → confere consumo → solta a trava.
-- Desenho duas vezes: (a) expor os passos (colar, conferir, enter) para quem chama; (b) "entregue isto neste pane com esta identidade", com resume, reconcile e recover para o líder destravar. Vence (b): é a gaveta mais profunda do rack, com uma porta e 691 linhas de cuidado por trás.
+- Fluxo: segura a trava do pane → espera compositor vazio → cola → pausa → Enter → confere que o compositor esvaziou → solta a trava.
+- Desenho duas vezes: (a) expor os passos (colar, teclar, ler o compositor) para quem chama; (b) "entregue isto neste pane", com resume, watch, queue-snapshot e discard para o líder destravar. Vence (b): é a gaveta mais profunda do rack, com uma porta e 691 linhas de cuidado por trás.
 - Erro eliminado por definição: retomar uma entrega já consumida devolve "consumida" sem tocar no pane.
-- Testes A/B: com rascunho humano no compositor, nada é colado até ele esvaziar; após 30 s sai com código 2 e uma única cópia chega depois (spec #49, histórias 22 a 24); identidade trocada no meio deixa "incerta" e nenhum segundo paste; Tab nunca é usado para `/…` ou `$…`; a Entrega não lê `.watchdog/executors.json`.
+- Testes A/B: com rascunho humano no compositor, nada é colado até ele esvaziar; após 30 s sai com código 2 e uma única cópia chega depois (spec #49, histórias 22 a 24); texto que fica no compositor vira entrega parada e fecha quando ele esvazia, sem segundo paste; o kit entrega o contrato do executor pela mesma porta (spec #66, história 36); só a Entrega e a exceção nomeada do Religar colam ou teclam (teste de arquitetura); Tab nunca é usado para `/…` ou `$…`; a Entrega não lê `.watchdog/executors.json`.
 
 ## L3 — Despacho e Curador
 
@@ -320,7 +321,7 @@ Com `mission_scope` em Fora, o Tasks e o Progress também perdem o uso dele. Sã
 1. **Esqueleto e Base**: workspace Cargo, binário que encaminha tudo ao Python, dublê de Herdr, suíte de paridade com `WATCHDOG_BIN`, teste de arquitetura do grafo de crates, Base com Herdr, estado, travas interoperáveis e git. Desbloqueia todo o resto.
 2. **TODO**: `watchdog todo`, `project-instructions`, `project-plan`. Desbloqueia Despacho e Curador.
 3. **Identidade**: conversa verificada, vínculo, transcripts, Religar (abrir e conferir). Desbloqueia Entrega com identidade fixada, Despacho e Curador. Pode correr junto com o passo 2.
-4. **Entrega**: envio confirmado, `pane`, resume, reconcile, queue-snapshot, resolve-queue, recover-notice. Só liga quando o teste de interop de travas passa. Desbloqueia o Despacho.
+4. **Entrega**: envio confirmado, `pane` resume, watch, queue-snapshot e discard. Só liga quando o teste de interop de travas passa. Desbloqueia o Despacho.
 5. **Despacho**: `kit …`, `aviso`, despacho de seleção, envio do Religar, checkpoint. Desbloqueia o Tasks em Rust.
 6. **Curador**: curate e `artifacts`. Pode correr junto com o passo 5.
 7. **Painéis UI**: seletor e layouts, Tasks em três telas, Progress, Artifacts, painel nativo do plugin, `herdr-plugin.toml` apontando para o binário.

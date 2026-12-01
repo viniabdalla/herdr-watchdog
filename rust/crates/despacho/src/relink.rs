@@ -6,7 +6,7 @@
 //! (`<pane>.relink.json`) impede que filas antigas passem na frente enquanto a identidade nao foi provada.
 //! O registro `relink-deliveries/<ref>.json` e o do Python, campo a campo.
 //!
-//! Nunca faz: digitar sem a Entrega (colar e Enter saem de `watchdog_entrega::{paste, press}`);
+//! Nunca faz: digitar sem a Entrega (colar e Enter saem de `watchdog_entrega::religar_steps`, a unica excecao nomeada);
 //! repetir uma invocacao incerta; confirmar um Religar (isso e do marcador, na Identidade).
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -16,7 +16,8 @@ use watchdog_base::herdr::Herdr;
 use watchdog_base::panelock::{sibling, HoldError};
 use watchdog_base::pyjson::{dumps, STATE};
 use watchdog_entrega::composer::matches;
-use watchdog_entrega::{agent_identity, composer_rows, paste, press, queue_state_path, queued_paths, Entrega, CONFIRM_TIMEOUT};
+use watchdog_entrega::religar_steps::{composer_rows, paste, press};
+use watchdog_entrega::{agent_identity, queue_state_path, queued_paths, Entrega, CONFIRM_TIMEOUT};
 use watchdog_identidade::engine::Engine;
 use watchdog_identidade::relink::{command_text, Origin, Relink};
 use watchdog_identidade::repository::{binding_project, project_root};

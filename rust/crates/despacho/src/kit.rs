@@ -11,6 +11,7 @@ use serde_json::{json, Map, Value};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use watchdog_base::clock::today_local;
+use watchdog_entrega::{send, Entrega, SendError, SendOptions, Watcher};
 use watchdog_base::disk::{self, py_path_str, resolve, write_atomic_at, StateRoot, MAX_READ};
 use watchdog_base::git::{git, notify_send};
 use watchdog_base::herdr::Herdr;
@@ -50,6 +51,8 @@ pub struct Context {
     /// Raiz do Watchdog (`ROOT` do Python): onde estao `watchdog` e `docs/dispatch.md`.
     pub root: PathBuf,
     pub cwd: PathBuf,
+    /// Como reinvocar o vigia em segundo plano da Entrega.
+    pub watcher: Option<Watcher>,
 }
 
 const HARNESSES: [&str; 2] = ["codex", "claude"];
@@ -515,13 +518,17 @@ fn launch(context: &Context, repo: &Path, a: &Abrir, config: &Config, api: &Herd
     record!().insert("operation".into(), json!("contract"));
     save(repo, data)?;
     {
+        // Spec #66, historia 36: o contrato entra pela porta de envio da Entrega, que segura a trava do pane.
         let pane_id = text(&data["executors"][index], "pane")?.to_string();
-        let _lock = context.locks.hold(&pane_id, a.session.as_deref(), None).map_err(|e| format!("{e:?}"))?;
         let prompt = read_text(&file).map_err(|f| match f {
             Fail::Message(m) => m,
             Fail::Forward => "contract".into(),
         })?;
-        call(api, &["agent", "prompt", &pane_id, &prompt, "--wait", "--until", "working", "--timeout", "15000"])?;
+        let entrega = Entrega { locks: context.locks.clone(), herdr_bin: context.herdr_bin.clone(), watcher: context.watcher.clone() };
+        match send(&entrega, &pane_id, &prompt, a.session.as_deref(), &SendOptions::default()) {
+            Ok(_) => {}
+            Err(SendError::Pending(m)) | Err(SendError::Failed(m)) => return Err(m),
+        }
     }
     let live = checked(api, &pane)?;
     if live.get("agent").and_then(Value::as_str) != Some(harness) {
