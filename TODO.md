@@ -4,7 +4,7 @@ status: ativo
 area: pessoal
 prioridade: alta
 resumo: Painéis Herdr para tarefas de projetos, progresso das sessões e arquivos criados pela IA
-atualizado: 2026-11-27
+atualizado: 2026-11-28
 motivo:
 ---
 
@@ -36,6 +36,15 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Os critérios da issue #46.
 
 ## Próximo
+- [ ] [Verificação] Rodar /watchdog-setup num repo novo real
+  ID: 18a83442-e20a-4eb0-856c-bfd1c1ae776c
+  Resumo:
+    conferir a skill de ponta a ponta, com GitHub e NAS de verdade, depois do /grill-with-docs e do /setup-matt-pocock-skills.
+  Origem: pedido-humano
+  Execução:
+    Instalar com `python3 install-skills.py --global` e atualizar o checkout que o `watchdog` instalado usa (~/Projects/herdr-watchdog).
+  Aceite:
+    Repo criado nos dois remotos, primeiro commit enviado, checks current e o líder confirma ter lido a regra do TODO.
 - [ ] [Bug #29] Prévia do despacho classifica errado dependências em texto solto
   ID: 1cdb7fd0-2848-4f93-a26d-9bfd2bd00a7a
   Resumo:
@@ -217,6 +226,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: O teste com modelo real já ocorreu. Falta o aceite do Vini previsto na tarefa.
 
 ## Feito
+- [x] 2026-11-28 [Feature] Skill /watchdog-setup prepara um repo novo para o Watchdog
+  ID: 1ea93e87-0dbc-4569-9f5c-a12c5507bb2a
+  Resumo:
+    uma skill cria Git, GitHub privado, repo central no NAS, TODO.md com instruções de escrita no topo, Dispatch, CLAUDE.md e .gitignore, e instala a regra do TODO.
+  Origem: pedido-humano
+  Referência: skills/watchdog-setup/SKILL.md; watchdog_app/project_setup.py
+  Execução:
+    Novo `watchdog setup preview|apply|check` (só cria ou acrescenta). Modelo docs/templates/todo.md ganhou as instruções e um item de exemplo; a regra agents-todo.md passa a dizer que o TODO nasce no /watchdog-setup. project-instructions embute o modelo numa cerca de 4 crases. install-skills.py ganhou --global e --skill. Testes: tests/test_project_setup.py e a suíte completa.
+  Aceite:
+    Numa pasta vazia, setup + project-instructions deixam tudo current e o TODO válido com 0 tarefas; a segunda execução não muda nada.
 - [x] 2026-11-27 [Feature] Kit abre executor Claude ou Codex
   ID: ec768bf3-4e5d-419c-895a-e897549a60bb
   Resumo:

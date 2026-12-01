@@ -1,0 +1,103 @@
+---
+name: watchdog-setup
+description: Prepara um repositório para o Watchdog. Cria o Git, o GitHub privado, o repo central no NAS e o TODO.md com as instruções de escrita, além das regras do projeto. Roda depois do /grill-with-docs e do /setup-matt-pocock-skills.
+disable-model-invocation: true
+---
+
+# Watchdog setup
+
+Prepara o projeto da pasta atual, ou da pasta que o Vini indicar, para o Watchdog.
+Tudo é **idempotente**: só cria o que falta e acrescenta só a parte que falta.
+Num projeto já preparado, a skill não muda nada. Há **um único ok** do Vini, no
+passo 3, antes de qualquer escrita local ou externa.
+
+`<repo>` é a raiz do projeto, `<nome>` é o nome da pasta dela e
+`<central>` é `/srv/dev-disk-by-uuid-90f50d7d-ad82-4396-930f-7ef07249b6ba/git/<nome>.git`
+e `<tmp>` é uma pasta temporária (o scratchpad da sessão ou `mktemp -d`).
+
+## 1. Levantar o estado (só leitura)
+
+Termine este passo com cada linha abaixo marcada como *existe* ou *falta*:
+
+- Watchdog atualizado: `watchdog setup --help` funciona. Se falhar, a instalação do
+  Watchdog é anterior a esta skill. Avise o Vini e pare.
+- Pasta: o projeto fica em `/mnt/nextcloud/00-workspaces/01-projects/<nome>`. Se estiver
+  em outro lugar, avise antes de continuar.
+- Git: `git -C <repo> rev-parse --show-toplevel`, a branch atual e se já existe commit.
+- Remotos: `git -C <repo> remote -v` mostra `origin` (GitHub) e `nas`.
+- GitHub: `gh repo view viniabdalla/<nome> --json visibility,url`.
+- NAS: `ssh nas test -d <central>`.
+- Arquivos: `watchdog setup check --repo <repo> --human` e
+  `watchdog project-instructions check --repo <repo> --human`.
+- Pré-requisitos, que não são escritos aqui: `GLOSSARY.md`, que vem do `/grill-with-docs`, e
+  `docs/agents/issue-tracker.md`, que vem do `/setup-matt-pocock-skills`. Anote o que faltar.
+
+## 2. Perguntar só o que falta
+
+Faça numa única pergunta, e só para os itens que faltam:
+
+- Para criar o `TODO.md`: `area`, `prioridade` (alta, média ou baixa) e `resumo` (uma linha).
+- Para criar a seção `## Dispatch`: harness (`codex` ou `claude`), modelo, esforço, permissões
+  e testes obrigatórios dos executores. Os campos sem resposta ficam com o marcador do modelo
+  e entram no relatório final como pendentes. A branch de integração é `main` e o checkout é `<repo>`.
+
+## 3. Mostrar o plano e pedir o ok
+
+Gere as duas prévias:
+
+```bash
+watchdog setup preview --repo <repo> --human --area … --prioridade … --resumo … [--harness … --model … --effort … --permissions … --tests …]
+watchdog project-instructions preview --repo <repo> > <tmp>/instructions-preview.json
+watchdog project-instructions preview --repo <repo> --human
+```
+
+Mostre ao Vini, numa só mensagem:
+
+- as ações externas que faltam: `git init -b main`, o GitHub **privado** `viniabdalla/<nome>`
+  e o repo central `<central>`;
+- os diffs das duas prévias;
+- os pré-requisitos que faltam, vindos do passo 1;
+- o commit "Preparar o projeto para o Watchdog" com push para `nas` e `origin`.
+
+Espere o ok. Sem ok, encerre sem escrever nada.
+
+## 4. Executar
+
+Rode só os itens que faltam, nesta ordem:
+
+1. `git -C <repo> init -b main`
+2. `ssh nas git init --bare --initial-branch=main <central>` e depois
+   `git -C <repo> remote add nas nas:<central>`
+3. `gh repo create viniabdalla/<nome> --private --source <repo> --remote origin`, sem `--push`
+4. `watchdog setup apply --repo <repo> --confirm`, com os mesmos argumentos da prévia
+5. `watchdog project-instructions apply --repo <repo> --preview-file <tmp>/instructions-preview.json --confirm`.
+   Se ele recusar a prévia por estar velha, gere outra, mostre o diff novo e peça o ok de novo.
+
+Se um item falhar, pare. Informe o que já foi criado e o erro.
+
+## 5. Conferir, commitar e enviar
+
+O passo termina quando os três comandos abaixo passam e o push chega aos dois remotos:
+
+```bash
+watchdog setup check --repo <repo> --human
+watchdog project-instructions check --repo <repo> --human
+watchdog todo validate --repo <repo>
+```
+
+Faça o stage só dos arquivos que esta skill escreveu: `TODO.md`, `CLAUDE.md`, `AGENTS.md`,
+`.gitignore`, `docs/agents/todo.md` e `docs/agents/issue-tracker.md`. Faça o commit
+"Preparar o projeto para o Watchdog" e depois
+`git push -u origin main` e `git push nas main`.
+
+## 6. Relatório
+
+Diga ao Vini:
+
+- o que foi criado e o que já existia;
+- os campos do `## Dispatch` que ficaram com marcador;
+- os pré-requisitos que faltam;
+- as URLs do GitHub e do NAS.
+
+Diga também que instalar as regras não prova que um agente as leu. A conferência
+é uma conversa real do líder confirmar a regra do TODO.

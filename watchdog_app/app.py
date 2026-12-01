@@ -212,6 +212,9 @@ def main(argv=None):
     if argv[:1] == ['project-instructions']:
         from .project_instructions import main as instructions_main
         return instructions_main(argv[1:])
+    if argv[:1] == ['setup']:
+        from .project_setup import main as setup_main
+        return setup_main(argv[1:])
     if argv[:1] == ['project-plan']:
         from .project_plans import main as plan_main
         return plan_main(argv[1:])

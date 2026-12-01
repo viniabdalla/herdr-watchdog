@@ -163,9 +163,8 @@ def todo_proposed(name, raw):
     elif name==TODO_RULE:
         template=read_regular(TEMPLATES/'agents-todo.md').decode()
         template=re.sub(r'^<!--.*?-->\s*','',template,flags=re.S)
-        template=template.replace('modelo `docs/templates/todo.md`\n  em `/home/tropico/Projects/herdr-watchdog`',
+        template=template.replace('modelo `docs/templates/todo.md`\n  do Watchdog',
                                   'modelo na seção "Modelo local do TODO.md" deste arquivo')
-        template=template.replace(' (`/home/tropico/Projects/herdr-watchdog`)','')
         if raw is None:text=template
         else:
             sections=headings(template)
@@ -173,7 +172,7 @@ def todo_proposed(name, raw):
                 end=sections[i+1][2] if i+1<len(sections) else len(template)
                 text=append_section(text,heading,template[start+len(heading):end].strip())
         skeleton=read_regular(TEMPLATES/'todo.md').decode()
-        text=append_section(text,'## Modelo local do TODO.md','```markdown\n'+skeleton.rstrip()+'\n```')
+        text=append_section(text,'## Modelo local do TODO.md','````markdown\n'+skeleton.rstrip()+'\n````')
     elif name==TRACKER:
         trigger=read_regular(TEMPLATES/'issue-tracker-todo.md').decode()
         trigger=re.sub(r'^<!--.*?-->\s*','',trigger,flags=re.S).strip()

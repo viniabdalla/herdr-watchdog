@@ -32,6 +32,21 @@ confira a prévia e informe um intervalo se necessário. A análise lista porta,
 raio e decisão por parte; a decisão de levar a integração para fora da máquina
 continua com o Vini. A invocação automática está desativada nos dois harnesses.
 
+A skill `watchdog-setup` (`skills/watchdog-setup`) prepara um repo novo depois do
+`/grill-with-docs` e do `/setup-matt-pocock-skills`. Ela cria o Git, o GitHub
+privado, o repo central no NAS e o `TODO.md`, que já vem com as instruções de escrita
+no topo. Também cria a seção `## Dispatch`, o `@AGENTS.md`, o `.gitignore` e a regra
+do TODO (`watchdog project-instructions`), e faz o primeiro commit para os dois remotos.
+Antes de qualquer escrita, mostra o plano e espera um ok. Instale para a conta com
+`python3 install-skills.py --global`, que liga `merge-danger` e `watchdog-setup` em
+`~/.claude/skills` e `~/.agents/skills`. A parte local também roda sozinha:
+
+```sh
+watchdog setup preview --repo PATH --human --area pessoal --prioridade alta --resumo "..."
+watchdog setup apply --repo PATH --confirm --area pessoal --prioridade alta --resumo "..."
+watchdog setup check --repo PATH --human
+```
+
 Run from the project folder, or pass `--repo /path/to/project`. `--pane ID
 --session UUID` selects an exact verified conversation. Missing native session
 registration is reported; Watchdog never guesses a UUID from focus or cwd.

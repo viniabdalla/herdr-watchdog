@@ -4,15 +4,17 @@
 
 Esta regra vale mais que a regra global do TODO (git-todo). O que ela não cobre continua valendo pela global.
 O `TODO.md` na raiz é o to-do vivo: o Watchdog (Tasks, Progress, curador e despacho) lê esse arquivo.
-Ele nasce no planejamento, mesmo sem o Watchdog ligado:
-`/grill-with-docs` → `/to-spec` → `/to-tickets` (cria o TODO) → Watchdog (Tasks → Despachar).
+Ele nasce na preparação do projeto e recebe os tickets no planejamento, mesmo sem o Watchdog ligado:
+`/grill-with-docs` → `/setup-matt-pocock-skills` → `/watchdog-setup` (cria o TODO) → `/to-spec` → `/to-tickets` → Watchdog (Tasks → Despachar).
 
 ## Quem cria e quando
 
+- **`/watchdog-setup`:** cria o `TODO.md` vazio, com as instruções de escrita no topo. As instruções
+  ficam no arquivo; não as apague nem as transforme em item.
 - **Fim do `/grill-with-docs`:** garanta os arquivos de domínio (ver "Arquivos obrigatórios").
 - **`/to-spec`:** não escreve no TODO. A spec só aparece depois, em `Referência:` dos tickets.
 - **`/to-tickets` publicou os tickets:** crie o `TODO.md` se faltar (modelo `docs/templates/todo.md`
-  em `/home/tropico/Projects/herdr-watchdog`) e acrescente em `## Próximo` **um item por ticket**, na ordem das dependências.
+  do Watchdog) e acrescente em `## Próximo` **um item por ticket**, na ordem das dependências.
   O gatilho está em `docs/agents/issue-tracker.md`, que as skills leem na hora de publicar.
 - **Issue de defeito aberta:** um item `[Bug #n]` por issue. Nunca junte vários bugs num item.
 - Fora desses momentos, só mexa no TODO para refletir uma mudança real de estado.
@@ -45,16 +47,16 @@ Ele nasce no planejamento, mesmo sem o Watchdog ligado:
 ## Arquivos obrigatórios
 
 Crie só o que falta, nunca sobrescreva; num arquivo que já existe, acrescente só a parte que falta.
-Repositório git e branch de integração: pergunte ao Vini, não crie por conta própria.
+Repositório git, GitHub e NAS: o `/watchdog-setup` cria depois do ok do Vini; fora dele, pergunte antes.
 
 | Momento | Arquivo |
 |---|---|
 | Fim do `/grill-with-docs` | `GLOSSARY.md` com os termos decididos na conversa (o contrato do executor exige o arquivo) |
 | `/to-spec` | `docs/issues/` com a cópia local da spec |
-| `/to-tickets` | `TODO.md` (modelo acima), um item por ticket |
+| `/watchdog-setup` | `TODO.md` vazio com as instruções; o `/to-tickets` acrescenta um item por ticket |
 | `/to-spec` | Seção "Cópia local" em `docs/agents/issue-tracker.md`; sem esse arquivo, avise para rodar `/setup-matt-pocock-skills` |
-| `/to-tickets` ou antes de abrir o Watchdog | `AGENTS.md` com `## Dispatch` (modelo `docs/templates/dispatch-agents.md` do Watchdog (`/home/tropico/Projects/herdr-watchdog`)) |
-| `/to-tickets` ou antes de abrir o Watchdog | `CLAUDE.md` com `@AGENTS.md` e `.gitignore` com `.worktrees/` e `.watchdog/` |
+| `/watchdog-setup` | `AGENTS.md` com `## Dispatch` (modelo `docs/templates/dispatch-agents.md` do Watchdog) |
+| `/watchdog-setup` | `CLAUDE.md` com `@AGENTS.md` e `.gitignore` com `/.worktrees/` e `/.watchdog/` |
 
 ## Manutenção
 
