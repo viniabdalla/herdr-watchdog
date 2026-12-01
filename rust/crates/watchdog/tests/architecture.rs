@@ -232,3 +232,67 @@ fn the_generic_herdr_call_is_not_public() {
         assert!(!code.contains("api.call(") && !code.contains("herdr.call(") && !code.contains("api.output(") && !code.contains("herdr.exec("), "{path} still uses the generic call");
     }
 }
+
+// -- Roteamento por gaveta (spec #66, linhas 44, 119 e 132; ticket #74) -----------------------------------------
+// Linha 132: "nenhuma gaveta alem do binario menciona o encaminhamento ao Python". Linha 119: "a lista central de
+// subcomandos servidos ... da lugar a uma tabela montada no binario, que e o unico lugar que conhece o Python".
+const FORWARDING: [&str; 3] = ["forward", "watchdog_py_entry", "watchdog_python"];
+const BINARY: &str = "crates/watchdog/";
+
+/// Cada arquivo de `src/` fora do binario cujo codigo (sem comentarios) menciona o repasse ao Python.
+fn forwarders(files: &[(String, String)]) -> Vec<String> {
+    files
+        .iter()
+        .filter(|(path, _)| !path.starts_with(BINARY))
+        .filter_map(|(path, text)| {
+            let code = code_of(text).to_lowercase();
+            FORWARDING.iter().find(|t| code.contains(*t)).map(|t| format!("{path}: menciona o repasse ao Python (`{t}`)"))
+        })
+        .collect()
+}
+
+#[test]
+fn a_crate_other_than_the_binary_that_mentions_forwarding_to_python_fails() {
+    let intruder = vec![("crates/ui/src/x.rs".to_string(), "enum Outcome { Forward }".to_string())];
+    assert_eq!(forwarders(&intruder).len(), 1);
+    let env = vec![("crates/despacho/src/y.rs".to_string(), "let e = var(\"WATCHDOG_PY_ENTRY\");".to_string())];
+    assert_eq!(forwarders(&env).len(), 1);
+    // o binario e a prosa de um comentario passam
+    let allowed = vec![
+        ("crates/watchdog/src/main.rs".to_string(), "fn forward() {}".to_string()),
+        ("crates/ui/src/z.rs".to_string(), "// o binario repassa ao Python".to_string()),
+    ];
+    assert!(forwarders(&allowed).is_empty());
+}
+
+#[test]
+fn only_the_binary_knows_there_is_a_python_to_forward_to() {
+    assert_eq!(forwarders(&sources_of_the_workspace()), Vec::<String>::new());
+}
+
+#[test]
+fn the_binary_holds_no_central_list_of_served_subcommands() {
+    // Linha 119: as palavras servidas moram nas gavetas (`SERVES`); o binario nao as repete.
+    let words: Vec<&str> = [
+        watchdog_todo::serve::SERVES,
+        watchdog_identidade::serve::SERVES,
+        watchdog_entrega::serve::SERVES,
+        watchdog_despacho::serve::SERVES,
+        watchdog_curador::serve::SERVES,
+        watchdog_ui::serve::SERVES,
+    ]
+    .iter()
+    .flat_map(|s| s.words.iter().copied())
+    .collect();
+    assert!(words.len() >= 12, "as gavetas declaram as palavras servidas: {words:?}");
+    let mut seen = std::collections::BTreeSet::new();
+    for word in &words {
+        assert!(seen.insert(*word), "duas gavetas servem `{word}`");
+    }
+    for (path, text) in sources_of_the_workspace().iter().filter(|(p, _)| p.starts_with(BINARY)) {
+        let code = code_of(text);
+        for word in &words {
+            assert!(!code.contains(&format!("\"{word}\"")), "{path} repete a palavra servida `{word}`: ela pertence a gaveta dona");
+        }
+    }
+}

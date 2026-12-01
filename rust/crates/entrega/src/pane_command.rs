@@ -1,11 +1,11 @@
 //! `watchdog pane resume|watch|queue-snapshot|discard` (T31, T43 e T44, porta da CLI de
 //! `pane_delivery.py`). So a forma canonica entra aqui (opcao e valor em argumentos separados, valor sem `-`
 //! no comeco, sem abreviacao nem repeticao); tudo o que o `argparse` julgaria de outro jeito volta como
-//! `None` e quem chama repassa ao Python sem ter feito nada. Roteia: a regra mora na Entrega.
+//! `None` e a Entrega responde `NotMine`, sem ter feito nada. Roteia: a regra mora na Entrega.
 use std::io::Write;
 use std::path::Path;
-use watchdog_entrega::recovery;
-use watchdog_entrega::Entrega;
+use crate::recovery;
+use crate::Entrega;
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
@@ -97,7 +97,7 @@ pub fn parse(args: &[String]) -> Option<Command> {
 pub fn run(entrega: &Entrega, command: &Command, stdout: &mut dyn Write, stderr: &mut dyn Write) -> i32 {
     let outcome = match command {
         Command::Resume(record) => recovery::resume(entrega, Path::new(record)),
-        Command::Watch(record) => return watchdog_entrega::watch(entrega, Path::new(record)),
+        Command::Watch(record) => return crate::watch(entrega, Path::new(record)),
         Command::Discard { pane, id, session } => recovery::discard(entrega, pane, id, session.as_deref()).map(|id| {
             let _ = writeln!(stdout, "Entrega descartada: {id}");
             0

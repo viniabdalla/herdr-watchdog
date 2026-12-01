@@ -7,6 +7,8 @@
 //! Parte do Herdr (T29): `herdr` (CLI e socket, limite de 20 s, mutacao incerta
 //! nunca repetida) e `exec` (processo com limite de tempo).
 //!
+//! Parte do roteamento (T49): `route` (`Answer`, `Serves`), `env` e `process` (o ambiente interpretado uma vez na entrada).
+//!
 //! Parte de travas (T30): `panelock` (a trava por pane e seu registro, no formato do Python).
 //!
 //! Parte do estado por conversa (T36): `store` (arquivo, trava e preferencia de layout, no formato do Python).
@@ -17,12 +19,15 @@
 //! disco exigem (`pytext`, `pyjson`, `sha256`, `clock`).
 pub mod clock;
 pub mod disk;
+pub mod env;
 pub mod exec;
 pub mod git;
 pub mod herdr;
 pub mod panelock;
+pub mod process;
 pub mod pyjson;
 pub mod pytext;
+pub mod route;
 pub mod sha256;
 pub mod store;
 pub mod term;

@@ -220,12 +220,22 @@ fn the_curador_has_no_dependency_on_the_ui_the_despacho_or_the_entrega_and_never
     for forbidden in ["watchdog-ui", "watchdog-despacho", "watchdog-entrega"] {
         assert!(!manifest.contains(forbidden), "curador depends on {forbidden}");
     }
-    let mut code = String::new();
+    // O adaptador de linha de comando (T49, #74) mora aqui e pergunta a Identidade quem esta no pane; so ele e o
+    // `serve` criam o cliente do Herdr. A logica do Curador (`artifacts`, ...) continua sem tocar no Herdr.
+    const ADAPTERS: [&str; 2] = ["artifacts_command.rs", "serve.rs"];
+    let (mut code, mut logic) = (String::new(), String::new());
     for entry in fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("src")).unwrap() {
-        code += &fs::read_to_string(entry.unwrap().path()).unwrap();
+        let path = entry.unwrap().path();
+        let text = fs::read_to_string(&path).unwrap();
+        code += &text;
+        if !ADAPTERS.contains(&path.file_name().unwrap().to_str().unwrap()) {
+            logic += &text;
+        }
     }
-    let code: String = code.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n");
-    for forbidden in ["fs::write", "write_atomic", "remove_file", "OpenOptions", "TODO.md", "send-text", "Herdr", "launcher", "watchdog_ui", "watchdog_despacho"] {
+    let strip = |text: &str| -> String { text.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n") };
+    let (code, logic) = (strip(&code), strip(&logic));
+    for forbidden in ["fs::write", "write_atomic", "remove_file", "OpenOptions", "TODO.md", "send-text", "launcher", "watchdog_ui", "watchdog_despacho"] {
         assert!(!code.contains(forbidden), "curador mentions {forbidden}");
     }
+    assert!(!logic.contains("Herdr"), "a logica do curador mentions Herdr");
 }

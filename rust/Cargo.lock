@@ -804,6 +804,12 @@ name = "watchdog"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "watchdog-base",
+ "watchdog-curador",
+ "watchdog-despacho",
+ "watchdog-entrega",
+ "watchdog-identidade",
+ "watchdog-todo",
  "watchdog-ui",
 ]
 
@@ -867,11 +873,7 @@ dependencies = [
  "ratatui",
  "serde_json",
  "watchdog-base",
- "watchdog-curador",
- "watchdog-despacho",
- "watchdog-entrega",
  "watchdog-identidade",
- "watchdog-todo",
 ]
 
 [[package]]

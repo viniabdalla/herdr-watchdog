@@ -5,7 +5,7 @@
 //!
 //! Git, comandos e o Herdr vem da Base. Nao ha push, agendador, repeticao nem integracao aqui. O que
 //! o Python faria de um jeito que so ele sabe descrever (JSON invalido, UTF-8 invalido, texto de
-//! erro de `argparse`) volta como `Fail::Forward` antes de qualquer mutacao: o binario repassa ao Python.
+//! erro de `argparse`) volta como `Fail::Declined` antes de qualquer mutacao: a resposta e `NotMine`.
 use crate::kit_args::{Abrir, Kit};
 use serde_json::{json, Map, Value};
 use std::ffi::OsString;
@@ -18,15 +18,12 @@ use watchdog_base::herdr::Herdr;
 use watchdog_base::panelock::PaneLocks;
 use watchdog_base::pyjson::{dumps, PRETTY_UTF8, STATE};
 use watchdog_base::pytext::{decode_utf8, is_space, strip};
-
-pub enum Outcome {
-    Forward,
-    Done { code: i32, stdout: String, stderr: String },
-}
+use watchdog_base::route::Answer;
 
 pub enum Fail {
     Message(String),
-    Forward,
+    /// A forma ou o conteudo que so o `argparse` ou o JSON do Python julgam: nada foi feito.
+    Declined,
 }
 
 impl From<&str> for Fail {
@@ -206,10 +203,10 @@ fn registry(repo: &Path) -> R<Value> {
     if !path.exists() {
         return Ok(json!({"version": 1, "project": project, "executors": []}));
     }
-    let bytes = disk::read_regular(&path, MAX_READ).map_err(|_| Fail::Forward)?;
-    let value: Value = serde_json::from_slice(&bytes).map_err(|_| Fail::Forward)?;
+    let bytes = disk::read_regular(&path, MAX_READ).map_err(|_| Fail::Declined)?;
+    let value: Value = serde_json::from_slice(&bytes).map_err(|_| Fail::Declined)?;
     if !value.is_object() {
-        return Err(Fail::Forward);
+        return Err(Fail::Declined);
     }
     let version_ok = matches!(value.get("version"), Some(Value::Bool(true))) || value.get("version").and_then(Value::as_f64) == Some(1.0);
     if !version_ok || value.get("project").and_then(Value::as_str) != Some(project.as_str()) {
@@ -269,8 +266,8 @@ fn check(context: &Context, repo: &Path, group: &str, ticket: &str, step: i64, s
         return Err("Executor sem correspondência única no grupo".to_string().into());
     }
     let record = matches.remove(0);
-    let map = record.as_object_mut().ok_or(Fail::Forward)?;
-    let checks = map.entry("checks").or_insert_with(|| json!([])).as_array_mut().ok_or(Fail::Forward)?;
+    let map = record.as_object_mut().ok_or(Fail::Declined)?;
+    let checks = map.entry("checks").or_insert_with(|| json!([])).as_array_mut().ok_or(Fail::Declined)?;
     if step as usize != checks.len() + 1 {
         return Err("Registre cada checagem em ordem, sem repetir etapas".to_string().into());
     }
@@ -500,7 +497,7 @@ fn launch(context: &Context, repo: &Path, a: &Abrir, config: &Config, api: &Herd
     let file = PathBuf::from(text(&data["executors"][index], "contract")?);
     let body = contract(&Contract { context, record: &data["executors"][index], config }).map_err(|f| match f {
         Fail::Message(m) => m,
-        Fail::Forward => "contract".into(),
+        Fail::Declined => "contract".into(),
     })?;
     std::fs::write(&file, &body).map_err(|e| disk::os_error_message(&e, Some(&file)))?;
     let argv = agent_arguments(harness, model, &config.effort, &config.permissions);
@@ -517,7 +514,7 @@ fn launch(context: &Context, repo: &Path, a: &Abrir, config: &Config, api: &Herd
         let pane_id = text(&data["executors"][index], "pane")?.to_string();
         let prompt = read_text(&file).map_err(|f| match f {
             Fail::Message(m) => m,
-            Fail::Forward => "contract".into(),
+            Fail::Declined => "contract".into(),
         })?;
         let entrega = Entrega { locks: context.locks.clone(), herdr_bin: context.herdr_bin.clone(), watcher: context.watcher.clone() };
         match send(&entrega, &pane_id, &prompt, a.session.as_deref(), &SendOptions::default()) {
@@ -573,7 +570,7 @@ fn finish(context: &Context, repo: &Path, group: &str, completed: &[String], blo
     let mut state = match watchdog_todo::long_run::record(repo, &context.state) {
         Ok(state) => state,
         Err(e) if e.0 == "Grupo do long run inválido" => return Err(Fail::Message(e.0)),
-        Err(_) => return Err(Fail::Forward),
+        Err(_) => return Err(Fail::Declined),
     };
     let members: Vec<String> = state.as_ref().and_then(|s| s.get("members")).and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
     let valid = state.as_ref().is_some_and(|s| !members.is_empty() && s.get("base").and_then(Value::as_str) == Some(group));
@@ -645,11 +642,11 @@ fn finish(context: &Context, repo: &Path, group: &str, completed: &[String], blo
 
 // -- porta -----------------------------------------------------------------------------------------------
 
-fn print(value: &Value) -> Outcome {
-    Outcome::Done { code: 0, stdout: format!("{}\n", dumps(value, PRETTY_UTF8)), stderr: String::new() }
+fn print(value: &Value) -> Answer {
+    Answer::done(0, format!("{}\n", dumps(value, PRETTY_UTF8)), "")
 }
 
-pub fn run(context: &Context, kit: &Kit) -> Outcome {
+pub fn run(context: &Context, kit: &Kit) -> Answer {
     let absolute = |repo: &str| resolve(&context.cwd.join(repo));
     let result = match kit {
         Kit::Abrir(a) => open(context, &absolute(&a.repo), a),
@@ -659,8 +656,8 @@ pub fn run(context: &Context, kit: &Kit) -> Outcome {
     };
     match result {
         Ok(value) => print(&value),
-        Err(Fail::Forward) => Outcome::Forward,
-        Err(Fail::Message(message)) => Outcome::Done { code: 1, stdout: String::new(), stderr: format!("Watchdog kit: {message}\n") },
+        Err(Fail::Declined) => Answer::NotMine,
+        Err(Fail::Message(message)) => Answer::done(1, "", format!("Watchdog kit: {message}\n")),
     }
 }
 

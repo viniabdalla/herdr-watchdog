@@ -20,8 +20,10 @@ pub mod composer;
 mod delivery;
 pub mod held;
 mod job;
+pub mod pane_command;
 mod queue;
 pub mod recovery;
+pub mod serve;
 
 pub use delivery::{send, Outcome, SendError, SendOptions, CONFIRM_TIMEOUT};
 pub use queue::{queue_state_path, queued_paths, watch};
@@ -80,6 +82,15 @@ pub struct Entrega {
 }
 
 impl Entrega {
+    /// A Entrega com o ambiente que a entrada interpretou (travas por pane, `HERDR_BIN_PATH`, o vigia).
+    pub fn from_process(process: &watchdog_base::process::Process) -> Entrega {
+        Entrega {
+            locks: process.pane_locks(),
+            herdr_bin: process.herdr_bin(),
+            watcher: process.exe.clone().map(|program| Watcher { program, prefix: vec![OsString::from(WATCH_COMMAND)] }),
+        }
+    }
+
     pub(crate) fn herdr(&self, session: Option<&str>) -> watchdog_base::herdr::Herdr {
         watchdog_base::herdr::Herdr::new(self.herdr_bin.clone(), session.map(str::to_string))
     }
