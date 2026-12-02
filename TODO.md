@@ -243,6 +243,66 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: T40 (#64).
   Aceite:
     The criteria of issue #65.
+- [ ] T53 (#79) watchdog-dev in a leftover panel shell becomes that panel
+  ID: 6faf2909-45c4-4893-b0a0-e8ad594c8d3f
+  Resumo:
+    Typing watchdog-dev in the shell left in a dead panel pane brings the panels back there; no new tab, no --repo.
+  Origem: pedido-humano
+  Referência: spec #78 and issue #79 (docs/issues/79-t53-leftover-panel-shell.md)
+  Execução:
+    Livre para começar.
+  Aceite:
+    The criteria of issue #79.
+- [ ] T54 (#80) Kit parity tests stable under load
+  ID: 28ef24eb-14ad-45ed-88db-8728e641b274
+  Resumo:
+    The kit parity tests stop failing when the machine is busy (Python and Rust poll the agent a different number of times).
+  Origem: pedido-humano
+  Referência: spec #78 and issue #80 (docs/issues/80-t54-kit-parity-under-load.md)
+  Execução:
+    Livre para começar.
+  Aceite:
+    The criteria of issue #80.
+- [ ] T55 (#81) Setup and kit name unfilled placeholder fields
+  ID: 26cf0e0f-9da1-4677-b131-915b1beac494
+  Resumo:
+    `setup check` and `kit abrir` name each field still holding a <...> placeholder; new --limits and --always-ask.
+  Origem: pedido-humano
+  Referência: spec #78 and issue #81 (docs/issues/81-t55-placeholders-by-name.md)
+  Execução:
+    Livre para começar.
+  Aceite:
+    The criteria of issue #81.
+- [ ] T56 (#82) One spelling for the project path in setup and project-instructions
+  ID: 5a908108-9fa1-418d-b2e7-1d67736b3647
+  Resumo:
+    Setup and project-instructions accept ~/nextcloud and /run/media and always write /mnt/nextcloud.
+  Origem: pedido-humano
+  Referência: spec #78 and issue #82 (docs/issues/82-t56-one-path-spelling.md)
+  Execução:
+    Livre para começar.
+  Aceite:
+    The criteria of issue #82.
+- [ ] T57 (#84) setup check warns when the global watchdog cannot read the project's TODO.md
+  ID: 571dc42e-29fd-4866-aa77-c278e03c5201
+  Resumo:
+    A warning, not a failure, naming watchdog-dev when the global watchdog rejects the TODO.
+  Origem: pedido-humano
+  Referência: spec #78 and issue #84 (docs/issues/84-t57-global-watchdog-warning.md)
+  Execução:
+    Bloqueado por: T55 (#81).
+  Aceite:
+    The criteria of issue #84.
+- [ ] T58 (#83) watchdog-dev refuses to write instructions from stale templates
+  ID: 11bf7ca4-2a13-4541-a179-ecd0d01051de
+  Resumo:
+    When templates changed and the binary was not rebuilt, watchdog-dev warns and refuses apply.
+  Origem: pedido-humano
+  Referência: spec #78 and issue #83 (docs/issues/83-t58-stale-templates-guard.md)
+  Execução:
+    Livre para começar.
+  Aceite:
+    The criteria of issue #83.
 ## Bloqueado
 - [ ] [Verificação] Dar aceite ao modo Para um agente
   ID: 56b84864-b28d-4a82-b341-84b8d3545e3e
