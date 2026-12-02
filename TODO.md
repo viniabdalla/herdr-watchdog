@@ -145,6 +145,25 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Aceite:
     a definir na triagem
 
+- [ ] [Bug] Despachar from Tasks did not record the group T23, T25, T33, T37, T38
+  ID: bece4877-6b51-47ec-bc6b-0063baefb793
+  Resumo:
+    On 2026-12-01 Vini dispatched these five tasks from Tasks, but the long-run file (~/.local/state/herdr-watchdog/long-runs/3a24a036….json) kept its 11:25 content with the old, all-done members; no new base or modes were written. The leader ran the group with kit --grupo 3a24a036, so Progress group bars do not count these tasks.
+  Origem: sugestao-agente
+  Execução:
+    Aguarda a triagem do Vini.
+  Aceite:
+    a definir na triagem
+- [ ] [Bug] pane_delivery.send reported consumed while the text stayed in an idle Codex composer
+  ID: 5462e947-8962-458b-8a9d-59753013b5a2
+  Resumo:
+    On 2026-12-01 a leader reply to T25 (pane wA:p19, Codex gpt-6.1-sol) returned "consumed", but the text was still in the composer minutes later; one manual Enter submitted it. A later reply to T37 in the same setup went through.
+  Origem: sugestao-agente
+  Execução:
+    Aguarda a triagem do Vini.
+  Aceite:
+    a definir na triagem
+
 ## Em andamento
 ## Próximo
 - [ ] [Verificação] Rodar /watchdog-setup num repo novo real
