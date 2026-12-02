@@ -1,7 +1,7 @@
 ---
 number: 81
 title: "T55: Setup and kit name unfilled placeholder fields"
-state: open
+state: closed
 labels: ["ready-for-agent"]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/81
 blocked_by: []
@@ -27,3 +27,10 @@ A template placeholder left in a prepared project is reported by name. `watchdog
 ## Blocked by
 
 None (can start immediately).
+
+
+## Comentários
+
+### 2026-12-02T22:51:38Z · viniabdalla
+
+T55 concluído: commit f4db3af, integrated in drawers 556f935. Executor (sanitized, serialized): default and full-controls suites 1070 tests each OK, rust/check.sh OK; after merging 038b795, 39 focused cases PASS. Leader on 556f935 under the suite lock: kit placeholder parity and project setup tests OK with Python and Rust. setup check names each <...> field in Dispatch and the TODO header and exits 1; kit abrir names the Dispatch field holding a placeholder (Python and Rust); new --limits and --always-ask.
