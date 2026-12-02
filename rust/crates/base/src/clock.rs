@@ -70,3 +70,8 @@ pub fn local_epoch(year: i64, month: i64, day: i64, hour: i64, minute: i64, seco
     tm.tm_isdst = -1;
     unsafe { libc::mktime(&mut tm) as i64 }
 }
+
+/// Seconds since the Unix epoch for persisted delivery/executor timestamps.
+pub fn epoch_seconds() -> f64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64()
+}

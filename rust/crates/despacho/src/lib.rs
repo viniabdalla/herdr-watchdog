@@ -16,6 +16,7 @@ pub mod aviso;
 pub mod kit;
 pub mod kit_args;
 pub mod registry;
+pub mod progress;
 pub mod relink;
 pub mod religar_command;
 pub mod serve;

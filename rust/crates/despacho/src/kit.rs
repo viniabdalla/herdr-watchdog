@@ -164,7 +164,7 @@ fn agent_arguments(harness: &str, model: &str, effort: &str, permissions: &str) 
 }
 
 /// `shlex.quote`.
-fn quote(arg: &str) -> String {
+pub(crate) fn quote(arg: &str) -> String {
     let safe = |c: char| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c);
     if arg.is_empty() {
         return "''".into();

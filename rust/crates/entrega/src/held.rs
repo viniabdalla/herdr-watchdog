@@ -45,10 +45,17 @@ pub fn stalled(job: &Job) -> bool {
 
 /// (titulo, corpo) da notificacao de uma entrega parada.
 fn notice_of(job: &Job) -> Res<(String, String)> {
-    let state = if job.get("phase").and_then(Value::as_str) == Some("held") { "parada" } else { "aguardando o compositor" };
+    let state = if job.get("phase").and_then(Value::as_str) == Some("held") {
+        "parada"
+    } else {
+        "aguardando o compositor"
+    };
     let pane = text_field(job, "pane")?;
     let text = text_field(job, "text")?;
-    Ok((format!("Entrega {state} · {pane}"), format!("{} — {}", excerpt(&text), release_text(&pane))))
+    Ok((
+        format!("Entrega {state} · {pane}"),
+        format!("{} — {}", excerpt(&text), release_text(&pane)),
+    ))
 }
 
 /// Uma notificacao de desktop por entrega parada, gravada antes da chamada para nunca se repetir. Um desktop
@@ -78,18 +85,74 @@ mod tests {
         // ticket #69, criterio 1: "the beginning of its text".
         assert_eq!(excerpt("a\n  b"), "a b");
         assert_eq!(excerpt(&"x".repeat(60)), "x".repeat(60));
-        assert_eq!(excerpt(&format!("{} {}", "x".repeat(59), "yy")), format!("{}…", "x".repeat(59)));
+        assert_eq!(
+            excerpt(&format!("{} {}", "x".repeat(59), "yy")),
+            format!("{}…", "x".repeat(59))
+        );
     }
 
     #[test]
     fn only_waiting_or_held_for_two_minutes_is_stalled() {
         // spec #66: "Depois de dois minutos aguardando ou parada".
         let old = now() - 300.0;
-        assert!(stalled(&job(json!({"phase": "waiting", "created_at": old}))));
+        assert!(stalled(&job(
+            json!({"phase": "waiting", "created_at": old})
+        )));
         assert!(stalled(&job(json!({"phase": "held", "held_at": old}))));
-        assert!(!stalled(&job(json!({"phase": "waiting", "created_at": now() - 5.0}))));
+        assert!(!stalled(&job(
+            json!({"phase": "waiting", "created_at": now() - 5.0})
+        )));
         assert!(!stalled(&job(json!({"phase": "sent", "created_at": old}))));
     }
+}
+
+/// Read-only panel view. A vanished or malformed record is skipped; no watcher or notification starts.
+pub fn panel_lines(root: &Path) -> Vec<String> {
+    use watchdog_base::disk::{read_regular, MAX_READ};
+    let mut found = Vec::new();
+    for path in watchdog_base::disk::directory_entries(root) {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if !(name.ends_with(".pending.json")
+            || (name.contains(".queued.") && name.ends_with(".json")))
+        {
+            continue;
+        }
+        let Some(job) = read_regular(&path, MAX_READ)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .and_then(|v| v.as_object().cloned())
+        else {
+            continue;
+        };
+        if !stalled(&job) {
+            continue;
+        }
+        let (Some(pane), Some(text)) = (
+            job.get("pane").and_then(Value::as_str),
+            job.get("text").and_then(Value::as_str),
+        ) else {
+            continue;
+        };
+        let phase = if job.get("phase").and_then(Value::as_str) == Some("held") {
+            "parada"
+        } else {
+            "aguardando o compositor"
+        };
+        found.push((
+            stalled_since(&job).unwrap_or_default(),
+            format!("{pane} · {phase} · {}", excerpt(text)),
+            format!("  libera: {}", release_text(pane)),
+        ));
+    }
+    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    if found.is_empty() {
+        return vec![];
+    }
+    let mut lines = vec![format!("ENTREGAS PARADAS ({})", found.len())];
+    for (_, title, release) in found {
+        lines.extend([title, release]);
+    }
+    lines
 }
 
 /// Read-only panel projection. Never acquires a delivery lock: the watcher may

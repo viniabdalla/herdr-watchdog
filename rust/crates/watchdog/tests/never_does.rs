@@ -48,8 +48,8 @@ fn herdr_operations(text: &str, all: &[&str]) -> Vec<String> {
 }
 
 /// Toda operacao com nome que a Base oferece sobre o Herdr (`crates/base/src/herdr.rs`).
-const ALL_HERDR_OPERATIONS: [&str; 20] = [
-    "agent_get", "agent_list", "screen_ansi", "screen_text", "pane_get", "pane_list", "process_info", "paste", "press", "pane_split_down",
+const ALL_HERDR_OPERATIONS: [&str; 22] = [
+    "agent_focus", "pane_close", "agent_get", "agent_list", "screen_ansi", "screen_text", "pane_get", "pane_list", "process_info", "paste", "press", "pane_split_down",
     "tab_create", "tab_focus", "pane_rename", "pane_run", "pane_move", "pane_swap", "agent_start", "report_agent_session", "open_picker", "checked",
 ];
 
@@ -76,7 +76,7 @@ fn despacho_types_into_panes_only_through_the_entrega_and_never_pushes_or_uses_t
     assert!(!operations.is_empty());
     for operation in operations {
         assert!(
-            ["agent_get", "process_info", "pane_get", "pane_list", "pane_split_down", "tab_create", "agent_start", "checked"].contains(&operation.as_str()),
+            ["agent_get", "process_info", "pane_get", "pane_list", "pane_split_down", "tab_create", "agent_start", "checked", "pane_close"].contains(&operation.as_str()),
             "despacho calls the Herdr operation `{operation}` itself"
         );
     }
@@ -99,8 +99,14 @@ fn identidade_never_types_into_a_pane_and_depends_on_no_delivery_crate() {
 fn despacho_never_edits_the_todo_file() {
     // DRAWERS.md Despacho: "editar o TODO.md sem passar pela gaveta TODO". O kit so le a foto do TODO (encerrar).
     let text = code(&sources("despacho"));
-    assert!(!text.contains("join(\"TODO.md\")") && !text.contains("edit::") && !text.contains("migrate::"), "o Despacho nao edita o TODO");
+    assert!(!text.contains("edit::") && !text.contains("migrate::"), "o Despacho nao edita o TODO");
+    let progress = code(&fs::read_to_string(crate_dir("despacho").join("src/progress.rs")).unwrap());
+    for mutation in ["write_atomic", "replace_via_exchange", "fs::write", "remove_file"] {
+        assert!(!progress.contains(mutation), "Progress only names TODO.md in the Unblock prompt: {mutation}");
+    }
     assert!(!text.contains("long_run::save") && !text.contains("long_run::reset"), "group identities and persistence belong to TODO");
+    let selection = code(&fs::read_to_string(crate_dir("despacho").join("src/selection.rs")).unwrap());
+    assert!(!selection.contains("join(\"TODO.md\")"), "selection delegates TODO paths to its drawer");
 }
 
 #[test]
@@ -138,6 +144,18 @@ fn paineis_ui_never_mutate_before_the_picker_ends_never_recreate_terminals_and_n
     for forbidden in ["TODO.md", "watchdog_todo", "send-text", "send-keys", "watchdog_entrega", "executors.json"] {
         assert!(!launcher.contains(forbidden), "o lancador mencionou {forbidden}");
     }
+}
+
+#[test]
+fn progress_uses_drawer_fronts_without_generation_one_or_frozen_controls() {
+    // Spec #49 L54-56, L96; DRAWERS.md L240-246: UI only renders, never types or reads generation 1.
+    let progress = code(&fs::read_to_string(crate_dir("ui").join("src/progress.rs")).unwrap());
+    for forbidden in ["executors.json", "RunStore", "mission", "clean_sessions", "audit_ui", "write_atomic", "replace_via_exchange", "parse_binding", "verify_panel_binding", ".paste(", ".press("] {
+        assert!(!progress.contains(forbidden), "Progress crossed a drawer boundary: {forbidden}");
+    }
+    assert!(progress.contains("watchdog_entrega::send("));
+    assert!(progress.contains("watchdog_identidade::progress::current("));
+    assert!(progress.contains("WATCHDOG_FULL_CONTROLS"));
 }
 
 #[test]

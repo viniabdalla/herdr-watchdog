@@ -194,16 +194,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Human-gated after that (issue labelled ready-for-human): merging into main is a one-way door and Vini's decision. No agent merges into main or pushes.
   Aceite:
     The criteria of issue #76.
-- [ ] T37 (#61) Serve the Progress panel from Rust
-  ID: 6a1c682f-9ff7-4628-a2d0-ccc99b7300fa
-  Resumo:
-    Port Progress: group bar, project bar and the AGENTES section with BLOQUEIO executors in red at the top and queued ones with a yellow dot, plus the Unblock button that asks the leader. Held deliveries and the agent in each pane follow spec #66.
-  Origem: pedido-humano
-  Referência: spec #49, spec #66 and issue #61 (docs/issues/61-t37-progress-em-rust.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T36 (#60), T32 (#56), T27 (#51), T50 (#75).
-  Aceite:
-    The criteria of issue #61.
 - [ ] T39 (#63) Serve Tasks actions from Rust: curator suggestions, checkpoint, Matt skills, Trocar líder
   ID: b9b36be2-8ce7-4c44-a238-e3ac4e5d8b80
   Resumo:
@@ -258,6 +248,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-01 T37 (#61) Serve the Progress panel from Rust
+  ID: 6a1c682f-9ff7-4628-a2d0-ccc99b7300fa
+  Resumo:
+    Port Progress: group bar, project bar and the AGENTES section with BLOQUEIO executors in red at the top and queued ones with a yellow dot, plus the Unblock button that asks the leader. Held deliveries and the agent in each pane follow spec #66.
+  Origem: pedido-humano
+  Referência: spec #49, spec #66 and issue #61 (docs/issues/61-t37-progress-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Codex gpt-6.1-sol executor via kit (wA:p1C), commits 224f109, 5d1c85e and 45368fd (merge of drawers 5c56ab1 resolving conflicts with T38 in held.rs, serve.rs and never_does.rs), integrated in this merge. Progress served natively in Rust, with the T25 integration-checkout registry (rust/crates/despacho/src/registry.rs:118). Leader checks, isolated: cargo green; parity 208/208, pane-link 11/11, pane-follow 12/12 with both binaries; full-controls suite 1058 OK; default suite 1058 with one pty timing flake (test_progress_board scroll, passes 6/6 alone). Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #61.
 - [x] 2026-12-01 T38 (#62) Serve Tasks list, selection, preview and dispatch from Rust
   ID: 52d3cb1f-c258-4353-a399-bfca5b267e1d
   Resumo:

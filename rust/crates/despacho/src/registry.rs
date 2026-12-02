@@ -20,29 +20,52 @@ enum Step {
 }
 
 fn now() -> f64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0)
 }
 
-fn mark_in(locks: &PaneLocks, folder: &Path, target: &Path, pane: &str, ticket: &str, event: Event, detail: &str) -> Result<Step, String> {
-    let _held = locks.hold(&format!("kit:{}", py_path_str(folder)), None, None).map_err(|_| "trava".to_string())?;
+fn mark_in(
+    locks: &PaneLocks,
+    folder: &Path,
+    target: &Path,
+    pane: &str,
+    ticket: &str,
+    event: Event,
+    detail: &str,
+) -> Result<Step, String> {
+    let _held = locks
+        .hold(&format!("kit:{}", py_path_str(folder)), None, None)
+        .map_err(|_| "trava".to_string())?;
     let raw = watchdog_base::disk::read_regular(target, MAX_READ).map_err(|e| e.to_string())?;
     let mut data: Value = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
     let version_ok = data.get("version").and_then(Value::as_f64) == Some(1.0);
-    if !version_ok || data.get("project").and_then(Value::as_str) != Some(py_path_str(folder).as_str()) {
+    if !version_ok
+        || data.get("project").and_then(Value::as_str) != Some(py_path_str(folder).as_str())
+    {
         return Err("Registro de executores pertence a outro projeto ou versão".into());
     }
-    let executors = data.get_mut("executors").and_then(Value::as_array_mut).ok_or("executors")?;
+    let executors = data
+        .get_mut("executors")
+        .and_then(Value::as_array_mut)
+        .ok_or("executors")?;
     let positions: Vec<usize> = executors
         .iter()
         .enumerate()
-        .filter(|(_, r)| r.get("pane").and_then(Value::as_str) == Some(pane) && r.get("ticket").and_then(Value::as_str) == Some(ticket))
+        .filter(|(_, r)| {
+            r.get("pane").and_then(Value::as_str) == Some(pane)
+                && r.get("ticket").and_then(Value::as_str) == Some(ticket)
+        })
         .map(|(i, _)| i)
         .collect();
     if positions.len() != 1 {
         return Ok(Step::NoMatch);
     }
     let record = executors[positions[0]].as_object_mut().ok_or("registro")?;
-    let at = serde_json::Number::from_f64(now()).map(Value::Number).unwrap_or(Value::Null);
+    let at = serde_json::Number::from_f64(now())
+        .map(Value::Number)
+        .unwrap_or(Value::Null);
     match event {
         Event::Bloqueio => {
             record.insert("blocked".into(), json!({"reason": detail, "at": at}));
@@ -56,7 +79,14 @@ fn mark_in(locks: &PaneLocks, folder: &Path, target: &Path, pane: &str, ticket: 
     Ok(Step::Marked)
 }
 
-pub fn mark_notice(locks: &PaneLocks, start: &Path, pane: &str, ticket: &str, event: Event, detail: &str) -> bool {
+pub fn mark_notice(
+    locks: &PaneLocks,
+    start: &Path,
+    pane: &str,
+    ticket: &str,
+    event: Event,
+    detail: &str,
+) -> bool {
     let start = resolve(start);
     for folder in start.ancestors() {
         let target = folder.join(".watchdog/executors.json");
@@ -70,4 +100,67 @@ pub fn mark_notice(locks: &PaneLocks, start: &Path, pane: &str, ticket: &str, ev
         };
     }
     false
+}
+
+/// Progress reads the panel checkout and its explicitly declared integration checkout, once per id.
+/// No lock, write, discovery of other worktrees, or generation-1 store is needed.
+pub fn panel_records(repo: &Path) -> (Vec<Value>, Vec<String>) {
+    let repo = resolve(repo);
+    let mut sources = vec![repo.clone()];
+    if let Ok(raw) = watchdog_base::disk::read_regular(&repo.join("AGENTS.md"), MAX_READ) {
+        let text = String::from_utf8_lossy(&raw);
+        let mut dispatch = false;
+        for line in text.lines() {
+            if line.starts_with("## ") {
+                dispatch = line.trim() == "## Dispatch";
+            }
+            if dispatch {
+                if let Some(path) = line.strip_prefix("Checkout de integração:") {
+                    let path = resolve(&repo.join(path.trim().trim_matches('`')));
+                    if path.is_dir() && !sources.contains(&path) {
+                        sources.push(path);
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    let (mut records, mut errors, mut seen) = (vec![], vec![], std::collections::HashSet::new());
+    for source in sources {
+        let target = source.join(".watchdog/executors.json");
+        if !target.exists() {
+            continue;
+        }
+        let read = || -> Result<Value, String> {
+            let raw =
+                watchdog_base::disk::read_regular(&target, MAX_READ).map_err(|e| e.to_string())?;
+            let data: Value = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
+            if data["version"].as_f64() != Some(1.0)
+                || data["project"].as_str() != Some(py_path_str(&source).as_str())
+            {
+                return Err("Registro de executores pertence a outro projeto ou versão".into());
+            }
+            if !data["executors"].is_array() {
+                return Err("executors não é uma lista".into());
+            }
+            Ok(data)
+        };
+        match read() {
+            Ok(data) => {
+                for record in data["executors"].as_array().unwrap() {
+                    if let Some(id) = record.get("id").filter(|id| !id.is_null()) {
+                        if !seen.insert(id.to_string()) {
+                            continue;
+                        }
+                    }
+                    records.push(record.clone());
+                }
+            }
+            Err(error) => errors.push(format!(
+                "Registro de agentes · {} · {error}",
+                source.display()
+            )),
+        }
+    }
+    (records, errors)
 }

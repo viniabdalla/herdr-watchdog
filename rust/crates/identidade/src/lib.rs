@@ -17,6 +17,7 @@ pub mod error;
 pub mod link;
 pub mod list_status;
 pub mod panel;
+pub mod progress;
 pub mod pathx;
 pub mod relink;
 pub mod repository;
