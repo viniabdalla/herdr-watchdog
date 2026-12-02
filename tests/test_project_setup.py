@@ -1,4 +1,6 @@
 """watchdog setup: creates only what is missing and never rewrites existing text."""
+from contextlib import redirect_stdout
+import io
 from pathlib import Path
 import sys
 import tempfile
@@ -32,7 +34,8 @@ class ProjectSetupTests(unittest.TestCase):
         return [name for name, _, _ in items]
 
     def test_empty_folder_gets_every_file_and_a_valid_empty_todo(self):
-        self.assertEqual(self.run_setup(), ['TODO.md', 'CLAUDE.md', 'AGENTS.md', '.gitignore'])
+        self.assertEqual(self.run_setup(), ['TODO.md', 'CLAUDE.md', 'AGENTS.md', '.gitignore',
+                                            'docs/agents/todo.md', 'docs/issues/README.md'])
         todo = (self.repo/'TODO.md').read_text()
         self.assertIn('Como escrever neste arquivo', todo)
         self.assertIn('atualizado: 2026-11-28', todo)
@@ -47,19 +50,22 @@ class ProjectSetupTests(unittest.TestCase):
 
     def test_second_run_changes_nothing(self):
         self.run_setup()
-        before = {p.name: p.read_bytes() for p in self.repo.iterdir()}
+        before = {p: p.read_bytes() for p in self.repo.rglob('*') if p.is_file()}
         self.assertEqual(project_setup.proposals(self.repo)[1], [])
-        self.assertEqual({p.name: p.read_bytes() for p in self.repo.iterdir()}, before)
+        self.assertEqual({p: p.read_bytes() for p in self.repo.rglob('*') if p.is_file()}, before)
 
     def test_existing_text_is_kept_and_only_missing_parts_appended(self):
         (self.repo/'TODO.md').write_text('meu todo\n')
         (self.repo/'CLAUDE.md').write_text('# Regras\nsem nova linha')
         (self.repo/'AGENTS.md').write_text('# Projeto\n\n## Dispatch\n\nBranch de integração: `dev`\n')
         (self.repo/'.gitignore').write_text('node_modules\n.watchdog\n')
-        self.assertEqual(self.run_setup(), ['CLAUDE.md', '.gitignore'])
+        self.assertEqual(self.run_setup(), ['CLAUDE.md', 'AGENTS.md', '.gitignore',
+                                            'docs/agents/todo.md', 'docs/issues/README.md'])
         self.assertEqual((self.repo/'TODO.md').read_text(), 'meu todo\n')
         self.assertEqual((self.repo/'CLAUDE.md').read_text(), '# Regras\nsem nova linha\n\n@AGENTS.md\n')
-        self.assertIn('`dev`', (self.repo/'AGENTS.md').read_text())
+        agents = (self.repo/'AGENTS.md').read_text()
+        self.assertTrue(agents.startswith('# Projeto\n\n## Watchdog\n'))
+        self.assertTrue(agents.endswith('## Dispatch\n\nBranch de integração: `dev`\n'))
         self.assertEqual((self.repo/'.gitignore').read_text(), 'node_modules\n.watchdog\n\n/.worktrees/\n')
 
     def test_file_changed_after_preview_is_refused(self):
@@ -69,17 +75,61 @@ class ProjectSetupTests(unittest.TestCase):
             project_setup.apply(repo, items)
         self.assertEqual((self.repo/'TODO.md').read_text(), 'escrito por outro\n')
 
-    def test_instructions_install_on_top_of_setup(self):
+    def test_setup_installs_the_instructions_in_the_same_step(self):
+        # Vini, 2026-12-02 (setup-fix-brief.md, F1): one preview, one ok, one apply.
         self.run_setup()
-        plan = project_instructions.preview(self.repo)
-        project_instructions.apply(self.repo, plan, confirmed=True,
-                                   root=Path(self.tmp.name)/'state')
         self.assertEqual(project_instructions.check(self.repo)['status'], 'current')
         rule = (self.repo/'docs/agents/todo.md').read_text()
         self.assertIn('## Modelo local do TODO.md\n\n````markdown', rule)
         self.assertNotIn('/home/tropico/Projects', rule)
         self.assertEqual(project_setup.proposals(self.repo)[1], [])
 
+
+    def test_the_skill_order_is_one_preview_one_apply_then_every_check_passes(self):
+        # setup-fix-brief.md F1: the skill ran `project-instructions apply` after `setup apply`
+        # and its saved preview was always refused as stale on a new project.
+        args = ['--repo', str(self.repo), '--area', 'pessoal', '--prioridade', 'alta', '--resumo', 'Demo',
+                '--harness', 'codex', '--model', 'gpt', '--effort', 'médio', '--permissions', 'full access',
+                '--tests', 'make test']
+        with redirect_stdout(io.StringIO()) as shown:
+            self.assertEqual(project_setup.main(['preview', '--human', *args]), 0)
+        self.assertIn('docs/agents/todo.md (absent)', shown.getvalue())
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(project_setup.main(['apply', '--confirm', *args]), 0)
+            self.assertEqual(project_setup.main(['check', '--repo', str(self.repo)]), 0)
+        self.assertEqual(project_instructions.check(self.repo)['status'], 'current')
+
+    def test_agents_md_says_how_the_project_is_run_and_executors_never_get_the_todo_rules(self):
+        # setup-fix-brief.md, item 2: the statement Vini approved; F2: Dispatch carries no TODO rules.
+        self.run_setup()
+        agents = (self.repo/'AGENTS.md').read_text()
+        self.assertIn('This project is managed with Watchdog tasks in TODO.md.', agents)
+        self.assertIn('In both cases only the main agent edits TODO.md.', agents)
+        self.assertLess(agents.index('## Watchdog\n'), agents.index(project_instructions.BEGIN))
+        self.assertLess(agents.index(project_instructions.END), agents.index('## Dispatch'))
+        dispatch = configuration(self.repo)['dispatch']
+        self.assertNotIn('watchdog-todo', dispatch)
+        self.assertNotIn('TODO instructions', dispatch)
+        self.assertEqual((self.repo/'CLAUDE.md').read_text(), '@AGENTS.md\n')
+
+    def test_issue_tracker_gets_the_local_copy_rule_and_docs_issues_exists(self):
+        # setup-fix-brief.md F3.
+        tracker = self.repo/'docs/agents/issue-tracker.md'
+        tracker.parent.mkdir(parents=True)
+        tracker.write_text('# Issue tracker\n\n## When a skill says "publish to the issue tracker"\n\nCreate a GitHub issue.\n')
+        self.assertIn('docs/agents/issue-tracker.md', self.run_setup())
+        text = tracker.read_text()
+        self.assertIn('## Local copy in `docs/issues/`', text)
+        self.assertIn('crie ou atualize o `TODO.md`', text)
+        self.assertTrue((self.repo/'docs/issues/README.md').is_file())
+        self.assertEqual(project_setup.proposals(self.repo)[1], [])
+
+    def test_an_existing_local_copy_section_in_portuguese_is_kept(self):
+        tracker = self.repo/'docs/agents/issue-tracker.md'
+        tracker.parent.mkdir(parents=True)
+        tracker.write_text('# Issue tracker\n\n## Cópia local em `docs/issues/`\n\nRegra antiga.\n')
+        self.run_setup()
+        self.assertNotIn('## Local copy', tracker.read_text())
 
 if __name__ == '__main__':
     unittest.main()

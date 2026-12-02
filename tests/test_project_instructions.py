@@ -50,6 +50,34 @@ class InstructionTests(unittest.TestCase):
             (self.repo/'AGENTS.md').write_text(text)
             with self.assertRaises(RuntimeError):pi.preview(self.repo)
 
+    # Vini, 2026-12-02 (setup-fix-brief.md, F2): AGENTS.md holds the rules under their own heading,
+    # before ## Dispatch (the kit pastes Dispatch into every executor contract); CLAUDE.md is only @AGENTS.md.
+    def test_block_goes_before_dispatch_with_its_own_heading(self):
+        (self.repo/'AGENTS.md').write_text('# P\n\n## Dispatch\n\nBranch de integração: `main`\n')
+        pi.apply(self.repo,pi.preview(self.repo),confirmed=True)
+        text=(self.repo/'AGENTS.md').read_text()
+        self.assertLess(text.index(pi.BEGIN),text.index('## Dispatch'))
+        self.assertIn(pi.BEGIN+'\n'+pi.HEADING+'\n\nWatchdog TODO instructions v1',text)
+        self.assertEqual(text[text.index('## Dispatch'):].split('\n## ')[0].rstrip(),'## Dispatch\n\nBranch de integração: `main`')
+        self.assertEqual(pi.check(self.repo)['status'],'current')
+
+    def test_a_block_inside_dispatch_moves_out_and_claude_keeps_only_the_import(self):
+        (self.repo/'AGENTS.md').write_text('# P\n\n## Dispatch\n\nModelo: `x`\n\n'+pi.BEGIN+'\nold\n'+pi.END+'\n')
+        (self.repo/'CLAUDE.md').write_text('@AGENTS.md\n'+pi.BEGIN+'\nold\n'+pi.END+'\n')
+        pi.apply(self.repo,pi.preview(self.repo),confirmed=True)
+        text=(self.repo/'AGENTS.md').read_text()
+        dispatch=text[text.index('## Dispatch'):].split('\n## ')[0]
+        self.assertNotIn('watchdog-todo:',dispatch)
+        self.assertEqual(dispatch.rstrip(),'## Dispatch\n\nModelo: `x`')
+        self.assertEqual((self.repo/'CLAUDE.md').read_text(),'@AGENTS.md\n')
+        self.assertEqual(pi.check(self.repo)['status'],'current')
+
+    def test_an_absent_claude_md_is_not_created(self):
+        plan=pi.preview(self.repo)
+        self.assertNotIn('CLAUDE.md',[f['path'] for f in plan['files']])
+        pi.apply(self.repo,plan,confirmed=True)
+        self.assertFalse((self.repo/'CLAUDE.md').exists())
+
     def test_concurrent_editor_is_not_overwritten_during_exchange(self):
         (self.repo/'AGENTS.md').write_text('user rules\n')
         plan=pi.preview(self.repo);original=pi.exchange;calls=[]
@@ -77,7 +105,8 @@ class InstructionTests(unittest.TestCase):
     def test_unsafe_old_or_tampered_preview_fails_before_any_file_write(self):
         import difflib
         import copy
-        for name in pi.NAMES:
+        # An absent CLAUDE.md has no preview entry since 2026-12-02 (it is created by `watchdog setup`).
+        for name in ('AGENTS.md',):
             other=next(item for item in pi.NAMES if item!=name)
             for fence in ('```text','~~~text'):
                 for payload in ('old','tampered'):
