@@ -2336,6 +2336,99 @@ class LauncherParityTests(unittest.TestCase):
         created = [c for c in results[1]['herdr'] if c['args'][:2] in (['tab', 'create'], ['pane', 'split'])]
         self.assertEqual(len(created), 1, 'only the closed panel gets a new terminal')
 
+    def test_leftover_panel_caller_still_refuses_foreign_process_and_replaced_terminal(self):
+        # Spec #78 lines 38-39, 58: caller pane matching alone never grants ownership.
+        box = self.box()
+        for replaced in (False, True):
+            results = []
+            for binary in (REFERENCE, SUBJECT):
+                self.reset(box)
+                opened = box.run(binary, ['layout', '4', '--repo', '{repo}'])
+                self.assertEqual(opened.returncode, 0, opened.stderr)
+                wstate = next(f for f in (box.root / 'wstate').glob('*.json') if f.name != 'preferences.json')
+                own = json.loads(wstate.read_text())['panes']['tasks']['pane_id']
+                fields = dict(foreground=[{'pid': 4242, 'name': 'sleep', 'argv': ['sleep', '60']}])
+                if replaced:
+                    fields.update(terminal_id='someone-else', cwd='/elsewhere',
+                                  foreground=[{'pid': '<caller>', 'name': 'watchdog-dev', 'argv': ['watchdog-dev']}])
+                box.herdr.update_pane(own, **fields)
+                box.env['HERDR_PANE_ID'] = own
+                box.herdr.clear_calls()
+                run = box.run(binary, [], cwd=box.repo)
+                seen = self.normal(box.observe(run))
+                # Busy-prompt polling count depends on scheduler speed; retain
+                # every mutation and the order of distinct reads.
+                seen['herdr'] = [call for i, call in enumerate(seen['herdr'])
+                                 if not (i and call == seen['herdr'][i - 1]
+                                         and call['args'][:2] == ['pane', 'process-info'])]
+                self.assertEqual(seen['code'], 1)
+                self.assertIn('was replaced by another terminal' if replaced else 'running another command', seen['stderr'])
+                self.assertEqual(self.mutations(seen), [])
+                results.append(seen)
+                box.env['HERDR_PANE_ID'] = 'w1:p1'
+            self.assertEqual(results[1], results[0])
+
+    def test_leftover_panel_shell_execs_its_role_after_restoring_layout(self):
+        # Spec #78 lines 26, 35-40, 58-59, 70: own launcher foreground takes over
+        # the owned pane, with no --repo, after arranging and saving the panels.
+        box = self.box()
+        install = box.root / 'installation'
+        install.mkdir()
+        shutil.copytree(ROOT / 'watchdog_app', install / 'watchdog_app')
+        entry = install / 'watchdog'
+        entry.write_text('#!/usr/bin/env python3\nimport json, os, sys\n'
+                         'from pathlib import Path\n'
+                         'if sys.argv[1:2] == ["panel"]:\n'
+                         ' print(json.dumps({"exec_panel": sys.argv[2:], "pid": os.getpid()}))\n'
+                         ' raise SystemExit(0)\n'
+                         'from watchdog_app.app import main\nraise SystemExit(main())\n')
+        entry.chmod(0o755)
+        yazi = box.root / 'herdr/bin/yazi'
+        yazi.parent.mkdir(parents=True, exist_ok=True)
+        yazi.write_text('#!/usr/bin/env python3\nimport json, os, sys\nprint(json.dumps({"exec_panel": sys.argv[1:], "pid": os.getpid()}))\n')
+        yazi.chmod(0o755)
+        box.env['PATH'] = str(yazi.parent) + os.pathsep + box.env['PATH']
+        for role in ('tasks', 'progress', 'artifacts', 'files'):
+            results = []
+            for binary in (REFERENCE, SUBJECT):
+                self.reset(box)
+                box.env.update(WATCHDOG_PY_ENTRY=str(entry))
+                launcher = str(entry) if binary == REFERENCE else binary
+                layout = '4' if role in ('tasks', 'progress') else '2'
+                opened = box.run(launcher, ['layout', layout, '--repo', '{repo}'])
+                self.assertEqual(opened.returncode, 0, opened.stderr)
+                wstate = next(f for f in (box.root / 'wstate').glob('*.json') if f.name != 'preferences.json')
+                before = json.loads(wstate.read_text())
+                own = before['panes'][role]['pane_id']
+                box.herdr.update_pane(own, foreground=[
+                    {'pid': '<caller>', 'name': 'watchdog-dev', 'argv': ['watchdog-dev']},
+                    {'pid': 4243, 'name': 'herdr', 'argv': ['herdr', 'pane', 'process-info', '--pane', own]}])
+                # Another ended panel must be restarted before the self exec.
+                other = 'progress' if role == 'tasks' else 'tasks'
+                box.herdr.update_pane(before['panes'][other]['pane_id'], foreground=[], pids=[])
+                box.env['HERDR_PANE_ID'] = own
+                box.herdr.clear_calls()
+                process = box.start(launcher, [], cwd=box.repo)
+                out, err = process.communicate(timeout=30)
+                self.assertEqual(process.returncode, 0, err)
+                executed = json.loads(out)
+                self.assertIn('exec_panel', executed, 'launcher must exec the panel, not open the picker')
+                self.assertEqual(executed['pid'], process.pid, 'exec must preserve launcher PID')
+                expected = ['--client-id', before['yazi_client_id'], str(box.repo)] if role == 'files' else [role, '--repo', str(box.repo), '--yazi-client-id', before['yazi_client_id'], '--binding-file', str(wstate)]
+                self.assertEqual(executed['exec_panel'], expected)
+                after = json.loads(wstate.read_text())
+                self.assertEqual(after['operation'], 'ready')
+                self.assertEqual(after['binding'], before['binding'])
+                self.assertEqual(after['panes'][role]['pane_id'], own)
+                calls = box.herdr.calls()
+                self.assertFalse(any(c['args'][:2] in (['tab', 'create'], ['pane', 'split']) for c in calls))
+                runs = [c['args'][2] for c in calls if c['args'][:2] == ['pane', 'run']]
+                self.assertEqual(runs, [before['panes'][other]['pane_id']])
+                results.append(self.normal(box.observe(subprocess.CompletedProcess([], 0, '', err))))
+                box.env['HERDR_PANE_ID'] = 'w1:p1'
+            if results:
+                self.assertEqual(results[1], results[0])
+
     def test_list_option_prints_the_presets(self):
         seen = self.both(self.box(), ['--list'])
         self.assertIn('4. Conversation + Tasks + Progress', seen['stdout'])
