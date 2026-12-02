@@ -2,8 +2,9 @@
 from pathlib import Path
 import re
 
-from .pane_delivery import send
+from .pane_delivery import DeliveryPending, send
 from . import long_run
+from .todo import SECTIONS
 
 # Keep numbering stable when one skill is missing. Other tickets extend this list.
 SKILLS = ('grill-with-docs', 'to-spec', 'to-tickets', 'retro', 'code-review', 'merge-danger')
@@ -25,7 +26,20 @@ def installed(repo, binding):
             if any((root/name/'SKILL.md').is_file() for root in roots)]
 
 
-def preview(session, key):
+def marked_reference(snapshot, ids):
+    """Spec #24 L2: path of the TODO and title + ID of each marked task, in panel order; '' when none.
+
+    Triage items live outside `snapshot.tasks`, so they never enter (#28)."""
+    ids = set(ids or ())
+    chosen = [task for section in SECTIONS for task in snapshot.tasks
+              if task.section == section and task.id in ids and not task.done]
+    if not chosen:
+        return ''
+    items = '; '.join('"%s" (ID %s)' % (task.title.split(' — Blocked: ', 1)[0], task.id) for task in chosen)
+    return 'Tarefas marcadas em %s: %s' % (snapshot.repo / 'TODO.md', items)
+
+
+def preview(session, key, snapshot=None, ids=()):
     session.verify()
     command = dict(installed(session.repo, session.binding)).get(key)
     if command is None:
@@ -47,6 +61,9 @@ def preview(session, key):
             command += ' ' + group['base'] + '..' + group['integration_branch']
         else:
             warning = 'Grupo sem base de revisão; preencha o intervalo antes de enviar.'
+    reference = marked_reference(snapshot, ids) if snapshot is not None else ''
+    if reference:
+        command += ' ' + reference
     return {'kind': 'skill', 'prompt': command, 'warning': warning,
             'binding': session.binding, 'pane': session.binding.pane, 'key': key}
 
@@ -66,4 +83,7 @@ def deliver(session, offer):
         text = offer['prompt'].strip()
         if not text or any(not character.isprintable() for character in text):
             raise RuntimeError('Digite um comando em uma única linha')
-        send(offer['pane'], text)
+        try:
+            send(offer['pane'], text)
+        except DeliveryPending as error:
+            raise DeliveryPending('Skill guardada; aguarde a confirmação, sem reenviar. ' + str(error)) from error

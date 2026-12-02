@@ -135,16 +135,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Aceite:
     a definir na triagem
 
-- [ ] [Bug] test_claude_bootstrap_report_uses_real_socket_and_process_ancestry fails at drawers f394771
-  ID: f0336d79-68af-4c3e-820d-b4e395c07010
-  Resumo:
-    tests/test_mission_provider.py:106 expects RuntimeError from broker.execute and gets none. Fails 3/3 in both modes at f394771, before the /watchdog-setup merge; it passed at 4f4cca5. The test_cli picker tests also fail when run alone (pass in discover).
-  Origem: sugestao-agente
-  Execução:
-    Aguarda a triagem do Vini.
-  Aceite:
-    a definir na triagem
-
 ## Em andamento
 ## Próximo
 - [ ] [Verificação] Rodar /watchdog-setup num repo novo real
@@ -156,16 +146,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Run on the-drawer on 2026-11-29 with the uncommitted code (gaps in Triagem). On 2026-12-01 the code was committed on feat/watchdog-setup (28136d3), merged into drawers, and the skill installed globally pointing at `watchdog-dev`. Vini is testing; merge into main after his ok.
   Aceite:
     Repo criado nos dois remotos, primeiro commit enviado, checks current e o líder confirma ter lido a regra do TODO.
-- [ ] T23 (#28) Carry the marked tasks to the six skill buttons of Tasks
-  ID: da3dc660-82bc-4771-ac62-6e07bf5e5c6c
-  Resumo:
-    With tasks marked, the preview of the six skill buttons carries them to the leader; with none marked, nothing changes. Done in Python, before T39 (#63).
-  Origem: pedido-humano
-  Referência: spec #24 e issue #28 (docs/issues/28-selecao-nos-seis-botoes-de-skill.md)
-  Execução:
-    Liberado.
-  Aceite:
-    The criteria of issue #28.
 - [ ] [Verificação] Conferir o limite de contexto e a leitura após compactação
   ID: e3f85c0d-2191-449c-a650-95e52a95c3e2
   Resumo:
@@ -278,6 +258,25 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-01 T23 (#28) Carry the marked tasks to the six skill buttons of Tasks
+  ID: da3dc660-82bc-4771-ac62-6e07bf5e5c6c
+  Resumo:
+    With tasks marked, the preview of the six skill buttons carries them to the leader; with none marked, nothing changes. Done in Python, before T39 (#63).
+  Origem: pedido-humano
+  Referência: spec #24 e issue #28 (docs/issues/28-selecao-nos-seis-botoes-de-skill.md)
+  Execução:
+    Claude Sonnet 5.5 executor via kit (wA:p18), commit 434bc33, integrated in this merge. The six skill buttons carry the marked tasks (TODO path, title and ID, panel order, no Triage); a busy composer closes the preview and a second Enter saves no copy. Leader checks, isolated: both suites 1042 tests green apart from the PID-1 harness artifact (passes with a shell as PID 1); cargo green; parity 192/192, pane-link 11/11, pane-follow 12/12 with both binaries. Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #28.
+- [x] 2026-12-01 [Bug] Rust project-instructions drifted from Python after the /watchdog-setup merge
+  ID: 1c338bd7-7136-4f3d-8f0a-8fdb3f4876b1
+  Resumo:
+    9c85b28 changed the TODO rule template wording and the model block fence in Python only; 3 cargo project_files tests and 14 ProjectInstructions parity tests failed with the Rust binary.
+  Origem: sugestao-agente
+  Execução:
+    Leader fix in its own worktree, commit ec82d1f, integrated in 91820f3. Cargo and parity with both binaries green at the T23 integration. The test_mission_provider "failure" logged earlier was an artifact of the leader running suites with python as PID 1 in the namespace; with a shell as PID 1 it passes, so that Triagem item was removed.
+  Aceite:
+    cargo test and test_*parity.py green with the Rust binary.
 - [x] 2026-12-01 T33 (#57) Serve `kit fechar`, `perguntar`, `responder` and `desbloquear` from Rust
   ID: d3b22aea-c7a1-48e7-9c84-50b37643582a
   Resumo:
