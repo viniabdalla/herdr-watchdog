@@ -1,4 +1,4 @@
-//! Kit do lider, lado do executor (`watchdog kit abrir|listar|checar|encerrar`, T32): porta de
+//! Kit do lider, lado do executor (`watchdog kit …`, T32/T33): porta de
 //! `watchdog_app/leader_kit.py` e do `encerrar` de `progress_notices.py`. Cria a worktree e a branch a
 //! partir da branch de integracao, abre o pane do executor na aba da leva, entrega o contrato e guarda
 //! o registro `.watchdog/executors.json` versao 1, igual ao do Python (spec #49, historias 19 a 21).
@@ -640,6 +640,117 @@ fn finish(context: &Context, repo: &Path, group: &str, completed: &[String], blo
     Ok(state["notices"].clone())
 }
 
+// Questions share the TODO lock and state format with Python's progress_notices.
+fn question(context: &Context, repo: &Path, group: &str, ticket: &str, question: Option<&str>) -> R<Value> {
+    let _lock = watchdog_todo::snapshot::locked(repo, &context.state).map_err(|e| Fail::Message(e.0))?;
+    let mut state = watchdog_todo::long_run::record(repo, &context.state).map_err(|e| Fail::Message(e.0))?
+        .ok_or("Grupo ausente ou alterado; confira o grupo atual")?;
+    let members = state.get("members").and_then(Value::as_array).ok_or(Fail::Declined)?;
+    if members.is_empty() || state.get("base").and_then(Value::as_str) != Some(group) {
+        return Err("Grupo ausente ou alterado; confira o grupo atual".into());
+    }
+    let members: Vec<String> = members.iter().map(|v| v.as_str().map(String::from).ok_or(Fail::Declined)).collect::<R<_>>()?;
+    let snapshot = watchdog_todo::Snapshot::read(repo).map_err(|e| Fail::Message(e.0))?;
+    let tasks = watchdog_todo::long_run::members(&snapshot, &members);
+    let mut found = Vec::new();
+    for (member, task) in members.iter().zip(&tasks) {
+        let Some(task) = task else { continue };
+        let label = ticket_alias(&task.title).unwrap_or(&task.title);
+        if [member.as_str(), task.id.as_str(), task.title.as_str(), label, member.strip_prefix("id:").unwrap_or(member)].contains(&ticket) {
+            found.push((member.clone(), label.to_string()));
+        }
+    }
+    if found.len() != 1 { return Err(format!("Tarefa fora do grupo ou sem correspondência única: {ticket}").into()); }
+    let (identity, label) = found.remove(0);
+    let mut notices = state.get("notices").cloned().unwrap_or_else(|| json!({}));
+    let mut questions = notices.get("questions").cloned().unwrap_or_else(|| json!({}));
+    let questions_map = questions.as_object_mut().ok_or(Fail::Declined)?;
+    let event = if let Some(body) = question {
+        if strip(body).is_empty() { return Err("Informe a dúvida encaminhada ao Vini".into()); }
+        if questions_map.get(&identity).and_then(|v| v.get("body")).and_then(Value::as_str) == Some(strip(body)) { return Ok(notices); }
+        let event = json!({"title": format!("pergunta de {label} aguarda você"), "body": strip(body)});
+        questions_map.insert(identity.clone(), event.clone());
+        Some(event)
+    } else { questions_map.remove(&identity); None };
+    notices["questions"] = questions;
+    state["notices"] = notices;
+    let path = watchdog_todo::long_run::relative_path(repo);
+    let write = |v: &Value| context.state.write_atomic(&path, dumps(v, STATE).as_bytes()).map_err(|e| Fail::Message(disk::os_error_message(&e, None)));
+    write(&state)?;
+    if let Some(event) = event {
+        if let Err(error) = notify_send(event["title"].as_str().unwrap(), event["body"].as_str().unwrap()) {
+            state["notices"]["questions"][&identity]["notification_error"] = json!(error);
+            write(&state)?;
+        }
+    }
+    Ok(state["notices"].clone())
+}
+
+fn unblock(context: &Context, repo: &Path, group: &str, ticket: &str) -> R<Value> {
+    let _held = hold(context, &format!("kit:{}", py_path_str(repo)), None)?;
+    let mut data = registry(repo)?;
+    let executors = data.get_mut("executors").and_then(Value::as_array_mut).ok_or("'executors'")?;
+    let mut matches = matching(executors, group, ticket)?;
+    if matches.len() != 1 { return Err("Executor sem correspondência única no grupo".into()); }
+    let record = matches.remove(0);
+    record.as_object_mut().ok_or(Fail::Declined)?.remove("blocked");
+    let result = record.clone();
+    save(repo, &data)?;
+    Ok(result)
+}
+
+fn close_issue(repo: &Path, issue: i64, copy: &str, comment: &str) -> R<Value> {
+    let path = resolve(&repo.join(copy));
+    if !path.starts_with(repo) || !path.is_file() { return Err("Cópia local deve existir dentro do projeto".into()); }
+    let contents = read_text(&path)?;
+    let after = contents.strip_prefix("---\n").ok_or("Cópia local precisa de cabeçalho YAML válido")?;
+    let end = after.match_indices("\n---").find(|(i, _)| after[i+4..].is_empty() || after[i+4..].starts_with('\n'))
+        .map(|(i, _)| i).ok_or("Cópia local precisa de cabeçalho YAML válido")?;
+    let header = &after[..end];
+    // Match Python's ^number:\s*<issue>\s*$, including whitespace over newlines.
+    let valid_number = line_starts(header).into_iter().any(|i| header[i..].strip_prefix("number:").is_some_and(|s| {
+        let s = s.trim_start_matches(is_space);
+        s.strip_prefix(&issue.to_string()).is_some_and(|tail| tail.is_empty() || (tail.starts_with(is_space) && tail.trim_start_matches(is_space).len() < tail.len() && tail.chars().take_while(|c| *c != '\n').all(is_space)))
+    }));
+    if !valid_number { return Err("Número da cópia não corresponde à issue".into()); }
+    if strip(comment).is_empty() { return Err("Comentário de evidências obrigatório".into()); }
+    let parse = |raw: String| serde_json::from_str::<Value>(&raw).map_err(|e| Fail::Message(format!("Invalid issue response: {e}")));
+    let existing = parse(watchdog_base::git::issue_view(repo, issue, false)?)?;
+    if existing.get("number").and_then(Value::as_i64) != Some(issue) { return Err("Issue consultada não corresponde ao número solicitado".into()); }
+    ignored_directories(repo)?;
+    let folder = repo.join(".watchdog/run").join(today_local());
+    disk::mkdir_private(&folder).map_err(|e| disk::os_error_message(&e, Some(&folder)))?;
+    let evidence = folder.join(format!("{issue}-{}-comentario.md", &disk::uuid4_hex()[..8]));
+    write_atomic_at(&evidence, comment.as_bytes()).map_err(|e| disk::os_error_message(&e, Some(&evidence)))?;
+    if !key(&existing, "comments")?.as_array().ok_or("Invalid issue response")?.iter().any(|c| c.get("body").and_then(Value::as_str) == Some(comment)) {
+        watchdog_base::git::issue_comment(repo, issue, &evidence)?;
+    }
+    if text(&existing, "state")?.to_uppercase() != "CLOSED" { watchdog_base::git::issue_close(repo, issue)?; }
+    let current = parse(watchdog_base::git::issue_view(repo, issue, true)?)?;
+    if current.get("number").and_then(Value::as_i64) != Some(issue) || text(&current, "state")?.to_uppercase() != "CLOSED" {
+        return Err("Fechamento não confirmado; confira issue antes de repetir".into());
+    }
+    let labels = key(&current, "labels")?.as_array().ok_or("Invalid issue response")?.iter().map(|v| key(v, "name").cloned().map_err(Fail::Message)).collect::<R<Vec<_>>>()?;
+    let fields = [("number", issue.to_string()), ("title", watchdog_base::pyjson::quote(text(&current, "title")?, false)),
+        ("state", "closed".into()), ("labels", dumps(&json!(labels), watchdog_base::pyjson::COMPACT)),
+        ("url", text(&current, "url")?.into()), ("updated", today_local())];
+    let mut lines: Vec<String> = header.split('\n').map(String::from).collect();
+    for (name, value) in fields {
+        let prefix = format!("{name}:");
+        let mut found = false;
+        for line in &mut lines { if line.starts_with(&prefix) { *line = format!("{name}: {value}"); found = true; } }
+        if !found { lines.push(format!("{name}: {value}")); }
+    }
+    let mut result = format!("---\n{}\n---\n\n{}\n", lines.join("\n"), text(&current, "body")?);
+    let comments = key(&current, "comments")?.as_array().ok_or("Invalid issue response")?;
+    if !comments.is_empty() { result += "\n## Comentários\n"; }
+    for entry in comments {
+        result += &format!("\n### {} · {}\n\n{}\n", text(entry, "createdAt")?, text(key(entry, "author")?, "login")?, text(entry, "body")?);
+    }
+    write_atomic_at(&path, result.as_bytes()).map_err(|e| disk::os_error_message(&e, Some(&path)))?;
+    Ok(json!({"issue": issue, "state": "closed", "copy": py_path_str(&path), "comment": py_path_str(&evidence)}))
+}
+
 // -- porta -----------------------------------------------------------------------------------------------
 
 fn print(value: &Value) -> Answer {
@@ -649,6 +760,9 @@ fn print(value: &Value) -> Answer {
 pub fn run(context: &Context, kit: &Kit) -> Answer {
     let absolute = |repo: &str| resolve(&context.cwd.join(repo));
     let result = match kit {
+        Kit::Fechar { repo, issue, copia, comentario } => close_issue(&absolute(repo), *issue, copia, comentario),
+        Kit::Perguntar { repo, grupo, ticket, duvida } => question(context, &absolute(repo), grupo, ticket, duvida.as_deref()),
+        Kit::Desbloquear { repo, grupo, ticket } => unblock(context, &absolute(repo), grupo, ticket),
         Kit::Abrir(a) => open(context, &absolute(&a.repo), a),
         Kit::Listar { repo, grupo } => list(&absolute(repo), grupo.as_deref()),
         Kit::Checar { repo, grupo, ticket, etapa, resumo } => check(context, &absolute(repo), grupo, ticket, *etapa, resumo),

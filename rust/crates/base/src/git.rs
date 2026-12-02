@@ -61,3 +61,19 @@ pub fn notify_send(title: &str, body: &str) -> Result<(), String> {
         }),
     }
 }
+
+/// Read an issue's authoritative state or submit one evidence/close operation.
+/// The caller checks the result before replacing its local copy; mutations are never retried.
+pub fn issue_view(repo: &Path, issue: i64, complete: bool) -> Result<String, String> {
+    command(&["gh", "issue", "view", &issue.to_string(), "--json",
+        if complete { "number,title,body,labels,state,comments,url" } else { "number,state,comments" }], Some(repo), false)
+}
+
+pub fn issue_comment(repo: &Path, issue: i64, evidence: &Path) -> Result<(), String> {
+    command(&[OsStr::new("gh"), OsStr::new("issue"), OsStr::new("comment"), OsStr::new(&issue.to_string()),
+        OsStr::new("--body-file"), evidence.as_os_str()], Some(repo), false).map(|_| ())
+}
+
+pub fn issue_close(repo: &Path, issue: i64) -> Result<(), String> {
+    command(&["gh", "issue", "close", &issue.to_string()], Some(repo), false).map(|_| ())
+}
