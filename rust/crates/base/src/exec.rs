@@ -70,3 +70,9 @@ pub fn spawn_detached(program: &std::path::Path, args: &[std::ffi::OsString], lo
     }
     Ok(command.spawn()?.id())
 }
+
+/// Replace this launcher with its panel in the same terminal, preserving its PID.
+pub fn replace_with_panel(argv: &[String]) -> std::io::Error {
+    use std::os::unix::process::CommandExt;
+    Command::new(&argv[0]).args(&argv[1..]).exec()
+}

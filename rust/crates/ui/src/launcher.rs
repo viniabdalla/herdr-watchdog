@@ -139,6 +139,7 @@ fn open_selector(herdr: &Herdr, repo: &Path, target: Option<String>, pane: Optio
 struct Running {
     running: bool,
     foreground: bool,
+    own_launcher: bool,
 }
 
 fn panel_process(herdr: &Herdr, pane: &Value, role: &str, state: &Value, settings: &Settings) -> Result<Running, String> {
@@ -157,15 +158,17 @@ fn panel_process(herdr: &Herdr, pane: &Value, role: &str, state: &Value, setting
             if name == Some("yazi") {
                 if let Some(at) = argv.iter().position(|a| *a == "--client-id") {
                     if argv.get(at + 1).copied() == id && id.is_some() {
-                        return Ok(Running { running: true, foreground: true });
+                        return Ok(Running { running: true, foreground: true, own_launcher: false });
                     }
                 }
             }
         } else if (argv.get(1) == Some(&preview.as_str()) && argv.get(2) == Some(&role)) || (argv.get(1) == Some(&launcher.as_str()) && argv.get(2) == Some(&"panel") && argv.get(3) == Some(&role)) {
-            return Ok(Running { running: true, foreground: true });
+            return Ok(Running { running: true, foreground: true, own_launcher: false });
         }
     }
-    Ok(Running { running: false, foreground: !foreground.is_empty() })
+    // The process-info CLI child can share our foreground process group.
+    let own_launcher = foreground.iter().any(|p| p.get("pid").and_then(Value::as_u64) == Some(std::process::id() as u64));
+    Ok(Running { running: false, foreground: !foreground.is_empty(), own_launcher })
 }
 
 fn title(role: &str) -> String {
@@ -173,7 +176,22 @@ fn title(role: &str) -> String {
     chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
 }
 
-fn ensure_panels(herdr: &Herdr, state: &mut Value, save: &dyn Fn(&Value) -> Result<(), String>, roles: &[&str], settings: &Settings) -> Result<(), String> {
+fn panel_command(role: &str, state: &Value, settings: &Settings) -> Result<Vec<String>, String> {
+    let repo = field(state, "repo")?;
+    let client = field(state, "yazi_client_id")?;
+    if role == "files" {
+        return Ok(vec!["yazi".into(), "--client-id".into(), client, repo]);
+    }
+    let mut argv = vec![settings.python.clone(), settings.root.join("watchdog").display().to_string(), "panel".into(), role.to_string(),
+                        "--repo".into(), repo, "--yazi-client-id".into(), client];
+    if let Some(file) = state.get("binding_file").and_then(Value::as_str).filter(|f| !f.is_empty()) {
+        argv.extend(["--binding-file".into(), file.to_string()]);
+    }
+    Ok(argv)
+}
+
+fn ensure_panels(herdr: &Herdr, state: &mut Value, save: &dyn Fn(&Value) -> Result<(), String>, roles: &[&str], settings: &Settings, env: &Env) -> Result<Option<String>, String> {
+    let mut self_role = None;
     let mut anchor: Option<String> = None;
     let workspace = field(&state["binding"], "workspace")?;
     let repo = field(state, "repo")?;
@@ -191,6 +209,12 @@ fn ensure_panels(herdr: &Herdr, state: &mut Value, save: &dyn Fn(&Value) -> Resu
         if state["panes"].get(*role).is_some() {
             let pane = state["panes"][*role].clone();
             let mut seen = panel_process(herdr, &pane, role, state, settings)?;
+            if seen.own_launcher && env.raw("HERDR_PANE_ID") == pane.get("pane_id").and_then(Value::as_str) {
+                self_role = Some(role.to_string());
+                state["panes"][*role]["launch_state"] = json!("self");
+                save(state)?;
+                continue;
+            }
             // O prompt do shell pode ocupar o primeiro plano na partida: espere, nunca interrompa um pane ocupado.
             let deadline = Instant::now() + Duration::from_secs(1);
             while seen.foreground && !seen.running && Instant::now() < deadline {
@@ -227,19 +251,7 @@ fn ensure_panels(herdr: &Herdr, state: &mut Value, save: &dyn Fn(&Value) -> Resu
         }
         let pane_id = field(&state["panes"][*role], "pane_id")?;
         herdr.pane_rename(&pane_id, &format!("Watchdog {}", title(role))).map_err(failed)?;
-        let client = field(state, "yazi_client_id")?;
-        let argv: Vec<String> = if *role == "files" {
-            vec!["yazi".into(), "--client-id".into(), client, repo.clone()]
-        } else {
-            let mut argv = vec![settings.python.clone(), settings.root.join("watchdog").display().to_string(), "panel".into(), role.to_string(),
-                                "--repo".into(), repo.clone(), "--yazi-client-id".into(), client];
-            if matches!(*role, "tasks" | "progress" | "agents" | "artifacts") {
-                if let Some(file) = state.get("binding_file").and_then(Value::as_str).filter(|f| !f.is_empty()) {
-                    argv.extend(["--binding-file".into(), file.to_string()]);
-                }
-            }
-            argv
-        };
+        let argv = panel_command(role, state, settings)?;
         state["panes"][*role]["launch_state"] = json!("starting");
         save(state)?;
         herdr.pane_run(&pane_id, &shell_join(&argv)).map_err(failed)?;
@@ -257,7 +269,7 @@ fn ensure_panels(herdr: &Herdr, state: &mut Value, save: &dyn Fn(&Value) -> Resu
             std::thread::sleep(Duration::from_millis(100));
         }
     }
-    Ok(())
+    Ok(self_role)
 }
 
 /// O motor portatil nao e daqui (so existe no Python): o sinal para encaminhar sem ter escrito nada.
@@ -302,7 +314,7 @@ fn apply(herdr: &Herdr, binding: &Binding, repo: &Path, preset: i64, env: &Env, 
     let conversation = herdr.pane_get(&binding.pane).map_err(failed)?.get("pane").cloned().ok_or("'pane'")?;
     state["conversation"] = conversation;
     save(&state)?;
-    ensure_panels(herdr, &mut state, &save, &roles, settings)?;
+    let self_role = ensure_panels(herdr, &mut state, &save, &roles, settings, env)?;
     state["operation"] = json!("arranging");
     save(&state)?;
     let mut panes: Panes = state["panes"].as_object().cloned().unwrap_or_default();
@@ -322,11 +334,19 @@ fn apply(herdr: &Herdr, binding: &Binding, repo: &Path, preset: i64, env: &Env, 
         };
         layouts::arrange(herdr, &mut conversation, &mut panes, preset, &mut write)?
     };
+    if let Some(role) = &self_role {
+        state["panes"][role]["launch_state"] = json!("running");
+    }
     state["layout"] = json!(preset);
     state["operation"] = json!("ready");
     state["focus_tab"] = json!(tab);
     save(&state)?;
-    store.remember(preset)
+    store.remember(preset)?;
+    drop(_lock);
+    if let Some(role) = self_role {
+        return Err(watchdog_base::exec::replace_with_panel(&panel_command(&role, &state, settings)?).to_string());
+    }
+    Ok(())
 }
 
 fn print_presets(out: &mut dyn Write) {
@@ -422,6 +442,15 @@ pub fn run(argv: &[String], env: &Env, settings: &Settings, out: &mut dyn Write,
         if context.left_undone_state.join(format!("{key}.binding.json")).exists() && context.left_undone_state.join(format!("{key}.pane.json")).exists() {
             return Ok(Answer::NotMine);
         }
+        let preset = if preset.is_none() {
+            let store = Store::new(settings.state.clone());
+            let key = link::find_stem(store.root(), &repo, &binding.pane).unwrap_or_else(|| link::canonical_stem(&repo, &binding.pane));
+            let stored = store.load(&key, &binding.to_json(), &repo, true)?;
+            let caller = env.get("HERDR_PANE_ID");
+            if caller.is_some() && stored["panes"].as_object().is_some_and(|panes| panes.values().any(|p| p["pane_id"].as_str() == caller)) {
+                stored["layout"].as_i64()
+            } else { preset }
+        } else { preset };
         let preset = match preset {
             Some(n) => n,
             None if !env.tty => {
