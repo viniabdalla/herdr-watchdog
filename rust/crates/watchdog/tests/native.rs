@@ -105,3 +105,47 @@ fn kit_listar_and_checar_are_served_without_python() {
     assert!(calls.is_empty(), "o kit nao toca o Herdr para listar: {calls}");
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn remaining_kit_commands_are_served_without_python() {
+    // Spec #49 L66, L85-86 and #57 L21: all four commands must leave forwarding.
+    for args in [
+        vec!["kit", "fechar", "--repo", ".", "--issue", "57", "--copia", "missing.md", "--comentario", "evidence"],
+        vec!["kit", "perguntar", "--repo", ".", "--grupo", "g", "--tarefa", "T33", "--duvida", "question"],
+        vec!["kit", "responder", "--repo", ".", "--grupo", "g", "--ticket", "T33"],
+        vec!["kit", "desbloquear", "--repo", ".", "--grupo", "g", "--ticket", "T33"],
+    ] {
+        let (out, dir) = run(&args, &[]);
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        assert!(String::from_utf8_lossy(&out.stderr).starts_with("Watchdog kit:"));
+        std::fs::remove_dir_all(dir).ok();
+    }
+}
+
+#[test]
+fn invalid_close_confirmation_never_replays_mutations_or_changes_the_copy() {
+    // #57 L22: an unconfirmed close leaves the local copy unchanged.
+    // #49 L85-86: once native work has started, a fallback must not replay it.
+    let (_, dir) = run(&["kit", "listar", "--repo", "."], &[]);
+    let project = dir.join("project");
+    assert!(Command::new("git").args(["init", "--quiet"]).current_dir(&project).status().unwrap().success());
+    let original = "---\nnumber: 57\nstate: open\n---\nold\n";
+    std::fs::write(project.join("copy.md"), original).unwrap();
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let gh = bin.join("gh");
+    std::fs::write(&gh, "#!/bin/sh\nprintf '%s\\n' \"$2\" >> gh-calls\nif [ \"$2\" = view ]; then\n case \"$5\" in\n  number,state,comments) printf '%s' '{\"number\":57,\"state\":\"OPEN\",\"comments\":[]}' ;;\n  *) printf '{' ;;\n esac\nfi\n").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    let out = Command::new(env!("CARGO_BIN_EXE_watchdog"))
+        .args(["kit", "fechar", "--repo", ".", "--issue", "57", "--copia", "copy.md", "--comentario", "evidence"])
+        .env("WATCHDOG_PY_ENTRY", "/nonexistent/watchdog")
+        .env("PATH", path)
+        .current_dir(&project).output().unwrap();
+    assert_eq!(out.status.code(), Some(1), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(String::from_utf8_lossy(&out.stderr).starts_with("Watchdog kit:"));
+    assert_eq!(std::fs::read_to_string(project.join("gh-calls")).unwrap(), "view\ncomment\nclose\nview\n");
+    assert_eq!(std::fs::read_to_string(project.join("copy.md")).unwrap(), original);
+    std::fs::remove_dir_all(dir).ok();
+}

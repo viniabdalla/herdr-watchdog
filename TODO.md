@@ -193,16 +193,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     O run cb0a2492-8455-45ed-ba2b-1b3b39638fdb integrou o trabalho em ae529e2. O comando project-instructions oferece preview, apply com confirmação e check. Conforme docs/project-instructions.md, resta o agente confirmar na conversa a versão lida, como registra pedidos e sugestões e qual evidência exige para concluir.
   Aceite:
     identificar instruções ausentes ou desatualizadas, apresentar a atualização antes de aplicá-la e verificar sua leitura pelo agente; não criar outra lista nem alterar TODOs de outros projetos sem autorização.
-- [ ] T33 (#57) Serve `kit fechar`, `perguntar`, `responder` and `desbloquear` from Rust
-  ID: d3b22aea-c7a1-48e7-9c84-50b37643582a
-  Resumo:
-    Port the rest of the kit: closing an issue only with an evidence comment and then updating the local copy, leader questions and answers, and the unblock request, with the same notices that Progress reads.
-  Origem: pedido-humano
-  Referência: spec #49 and issue #57 (docs/issues/57-t33-kit-fechar-perguntar-em-rust.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T32 (#56).
-  Aceite:
-    The criteria of issue #57.
 - [ ] T51 (#76) Run the installed Watchdog from a checkout with the new behavior
   ID: 008ee57e-b79c-438f-a5cf-a87e2807ba25
   Resumo:
@@ -288,6 +278,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-01 T33 (#57) Serve `kit fechar`, `perguntar`, `responder` and `desbloquear` from Rust
+  ID: d3b22aea-c7a1-48e7-9c84-50b37643582a
+  Resumo:
+    Port the rest of the kit: closing an issue only with an evidence comment and then updating the local copy, leader questions and answers, and the unblock request, with the same notices that Progress reads.
+  Origem: pedido-humano
+  Referência: spec #49 and issue #57 (docs/issues/57-t33-kit-fechar-perguntar-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Codex gpt-6.1-sol executor via kit (wA:p1A), commit 8cc0954, integrated in this merge. kit fechar, perguntar, responder and desbloquear served from Rust. Leader checks in an isolated PID namespace: both suites 1033 tests, only the pre-existing test_mission_provider failure; parity with the Python launcher 192/192, pane-link 11/11, pane-follow 12/12; with the Rust binary pane-link and pane-follow OK, 15 ProjectInstructions/Religar parity failures and 3 cargo project_files failures that come from the /watchdog-setup merge 9c85b28 (absent at f394771), fixed separately. Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #57.
 - [x] 2026-12-01 T25 (#48) Progress mostra os executores do checkout de integração
   ID: c00475cc-d266-4fb6-b8cd-31c2dc3219b7
   Resumo:
