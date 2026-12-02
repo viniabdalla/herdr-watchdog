@@ -230,6 +230,11 @@ impl Monitor {
                     row("", ""),
                 ]);
             }
+            if snap.format_version == 1 {
+                if let Err(error) = watchdog_todo::history::observe(snap, &state) {
+                    rows.push(row(format!("PROJECT · {error}"), "blocked"));
+                }
+            }
         } else if let Err(e) = &snapshot {
             rows.push(row(format!("PROJECT · {e}"), "blocked"));
         }

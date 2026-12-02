@@ -181,3 +181,21 @@ class ProgressPanelParityTests(unittest.TestCase):
             os.write(terminal.master,b'q')
             self.assertEqual(terminal.process.wait(timeout=8),0)
             box.close()
+
+    def test_versioned_todo_observation_has_the_python_state_files(self):
+        # #49 L87,103: state files are a parity contract, including TODO observation history.
+        histories = []
+        for binary in dict.fromkeys((tp.REFERENCE,tp.SUBJECT)):
+            box = self.box()
+            (box.repo/'TODO.md').write_text(tp.STABLE_IDS)
+            original = (box.repo/'TODO.md').read_bytes()
+            terminal = self.panel(box,binary)
+            self.assertTrue(terminal.wait_for('identidade indisponível'))
+            history = list((box.root/'wstate/project-history').glob('*.json'))
+            self.assertEqual(len(history),1, binary)
+            histories.append(tp.RANDOM.sub('<ID>',box.norm(history[0].read_text())))
+            self.assertEqual((box.repo/'TODO.md').read_bytes(),original)
+            os.write(terminal.master,b'q')
+            self.assertEqual(terminal.process.wait(timeout=8),0)
+            box.close()
+        self.assertEqual(histories[0],histories[-1])
