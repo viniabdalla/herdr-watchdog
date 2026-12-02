@@ -4,7 +4,7 @@ status: ativo
 area: pessoal
 prioridade: alta
 resumo: Painéis Herdr para tarefas de projetos, progresso das sessões e arquivos criados pela IA
-atualizado: 2026-12-01
+atualizado: 2026-12-02
 motivo:
 ---
 
@@ -119,17 +119,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Tested on 2026-12-01: a second /goal with the first still open makes Codex 0.167.0 ask "Replace goal?" and wait; pane_delivery.composer_of returns empty with the question on screen. In Claude Code 2.1.319 the second /goal replaces the first without asking. Not tested through the Reenviar meta button.
   Origem: sugestao-agente
   Referência: .watchdog/run/2026-12-01/teste-goal-resultado.md and the first comment on issue #27
-  Execução:
-    Aguarda a triagem do Vini.
-  Aceite:
-    a definir na triagem
-
-- [ ] [Feature] /watchdog-setup gaps found on the-drawer
-  ID: 4e31f258-6406-4fe8-b150-ef3f7c1d3e9a
-  Resumo:
-    Run on the-drawer (commit af9fe6f, 2026-11-29): stale project-instructions preview after `setup apply`; too many questions (infer area, resumo, tests); `Limites:` and `Sempre porta única:` left as placeholders; `/run/media` path instead of `/mnt/nextcloud`; templates and checks force pt-BR (rule: agent text in English); duplicate PUBLISH section; managed TODO block lands inside `## Dispatch`.
-  Origem: sugestao-agente
-  Referência: ai-memory message 01a22593 from the-drawer; skills/watchdog-setup/SKILL.md; watchdog_app/project_setup.py
   Execução:
     Aguarda a triagem do Vini.
   Aceite:
@@ -327,6 +316,27 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-02 [Bug] watchdog-dev stopped at "pane ... not found" after a panel was closed by hand
+  ID: bf8c81ae-bf74-446b-bec7-d305938a02e3
+  Resumo:
+    Closing a Watchdog panel by hand made the launcher fail on the next run; now it opens that panel again.
+  Origem: pedido-humano
+  Referência: Vini's screenshots of tropic-labs (wG:p7) and the-drawer (w8:p11), 2026-12-02
+  Execução:
+    fix/closed-panel 3c785ac, integrated in 8bc8fa4: Python and Rust forget a panel pane Herdr no longer has and open it again; a replaced terminal is still refused. Stale entries were also removed by hand from the saved state files (backup in the leader's scratchpad).
+  Aceite:
+    Launcher parity test for a closed panel; both suites and rust/check.sh green (kit parity flake only, see T54).
+- [x] 2026-12-02 [Feature] /watchdog-setup gaps found on the-drawer
+  ID: 4e31f258-6406-4fe8-b150-ef3f7c1d3e9a
+  Resumo:
+    Run on the-drawer (commit af9fe6f, 2026-11-29): stale project-instructions preview after `setup apply`; too many questions (infer area, resumo, tests); `Limites:` and `Sempre porta única:` left as placeholders; `/run/media` path instead of `/mnt/nextcloud`; templates and checks force pt-BR (rule: agent text in English); duplicate PUBLISH section; managed TODO block lands inside `## Dispatch`.
+  Origem: sugestao-agente
+  Referência: ai-memory message 01a22593 from the-drawer; skills/watchdog-setup/SKILL.md; watchdog_app/project_setup.py
+  Execução:
+    Audited on 2026-12-02 (.watchdog/run/2026-12-02/setup-audit.md). Vini approved fixes 1-3: one-step setup (one preview, one apply), managed block only in AGENTS.md before ## Dispatch with CLAUDE.md as @AGENTS.md, the ## Watchdog statement, the local-copy rule and docs/issues/ (fix/setup-one-step 12f3ac5, integrated in 8fa2efb). The remaining gaps became spec #78 (T55-T58).
+  Aceite:
+    Fixes 1-3 of the audit; both suites and rust/check.sh green on the branch (kit parity flake only, see T54).
+
 - [x] 2026-12-01 T37 (#61) Serve the Progress panel from Rust
   ID: 6a1c682f-9ff7-4628-a2d0-ccc99b7300fa
   Resumo:
