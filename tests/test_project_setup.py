@@ -14,7 +14,8 @@ from watchdog_app.leader_kit import configuration  # noqa: E402
 from watchdog_app.todo import Snapshot  # noqa: E402
 
 DISPATCH = {'harness': 'claude', 'model': 'claude-opus-5-5', 'effort': 'high',
-            'permissions': 'full access', 'tests': 'python3 -m unittest'}
+            'permissions': 'full access', 'tests': 'python3 -m unittest',
+            'limits': 'Preserve running panels', 'always-ask': 'Push and deploy'}
 
 
 class ProjectSetupTests(unittest.TestCase):
@@ -32,6 +33,34 @@ class ProjectSetupTests(unittest.TestCase):
                                               today='2026-11-28', **extra)
         project_setup.apply(repo, items)
         return [name for name, _, _ in items]
+
+    def test_check_names_every_unfilled_template_field_in_json_and_human_output(self):
+        # Spec #78 L41-42, L60, L71: existing template markers cannot pass check.
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(project_setup.main(['apply', '--confirm', '--repo', str(self.repo)]), 0)
+        expected = ['Modelo dos executores', 'Esforço dos executores',
+                    'Permissões dos executores', 'Testes obrigatórios', 'Limites',
+                    'Sempre porta única', 'area', 'prioridade', 'resumo']
+        for extra in ([], ['--human']):
+            with redirect_stdout(io.StringIO()) as shown:
+                code = project_setup.main(['check', '--repo', str(self.repo), *extra])
+            self.assertEqual(code, 1)
+            for field in expected:
+                self.assertIn(field, shown.getvalue())
+            self.assertIn('placeholder', shown.getvalue())
+
+    def test_check_reports_checkout_and_date_markers_but_ignores_documentation_examples(self):
+        # Spec #78 L41-42, L60: scan field values, not worktree/ticket examples.
+        self.run_setup()
+        agents = self.repo/'AGENTS.md'
+        agents.write_text(agents.read_text().replace(str(self.repo), '<caminho absoluto>'))
+        todo = self.repo/'TODO.md'
+        todo.write_text(todo.read_text().replace('2026-11-28', '<AAAA-MM-DD>'))
+        with redirect_stdout(io.StringIO()) as shown:
+            code = project_setup.main(['check', '--repo', str(self.repo)])
+        self.assertEqual(code, 1)
+        self.assertIn('Checkout de integração', shown.getvalue())
+        self.assertIn('atualizado', shown.getvalue())
 
     def test_empty_folder_gets_every_file_and_a_valid_empty_todo(self):
         self.assertEqual(self.run_setup(), ['TODO.md', 'CLAUDE.md', 'AGENTS.md', '.gitignore',
@@ -88,9 +117,10 @@ class ProjectSetupTests(unittest.TestCase):
     def test_the_skill_order_is_one_preview_one_apply_then_every_check_passes(self):
         # setup-fix-brief.md F1: the skill ran `project-instructions apply` after `setup apply`
         # and its saved preview was always refused as stale on a new project.
+        # Spec #78 L44, L60, L71: both new answers fill their named Dispatch fields.
         args = ['--repo', str(self.repo), '--area', 'pessoal', '--prioridade', 'alta', '--resumo', 'Demo',
                 '--harness', 'codex', '--model', 'gpt', '--effort', 'médio', '--permissions', 'full access',
-                '--tests', 'make test']
+                '--tests', 'make test', '--limits', 'Preserve panels', '--always-ask', 'Push and deploy']
         with redirect_stdout(io.StringIO()) as shown:
             self.assertEqual(project_setup.main(['preview', '--human', *args]), 0)
         self.assertIn('docs/agents/todo.md (absent)', shown.getvalue())
@@ -98,6 +128,9 @@ class ProjectSetupTests(unittest.TestCase):
             self.assertEqual(project_setup.main(['apply', '--confirm', *args]), 0)
             self.assertEqual(project_setup.main(['check', '--repo', str(self.repo)]), 0)
         self.assertEqual(project_instructions.check(self.repo)['status'], 'current')
+        dispatch = (self.repo/'AGENTS.md').read_text()
+        self.assertIn('Limites: `Preserve panels`', dispatch)
+        self.assertIn('Sempre porta única: `Push and deploy`', dispatch)
 
     def test_agents_md_says_how_the_project_is_run_and_executors_never_get_the_todo_rules(self):
         # setup-fix-brief.md, item 2: the statement Vini approved; F2: Dispatch carries no TODO rules.
