@@ -7,6 +7,7 @@ unblock) are separate methods the panel calls on a human click.
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 import re
+import shlex
 import time
 
 from . import bindings, leader_kit, long_run
@@ -70,6 +71,23 @@ def plural(count, one, many):
     return f'{count} {one if count == 1 else many}'
 
 
+def registry_sources(repo):
+    """Panel and optional Dispatch checkout, resolved once each (spec #47)."""
+    sources = [Path(repo).resolve()]
+    try:
+        text = (sources[0] / 'AGENTS.md').read_text()
+        section = re.search(r'^## Dispatch\s*\n(.*?)(?=^## |\Z)', text, re.M | re.S)
+        match = re.search(r'^Checkout de integração:[ \t]*([^\n]*)', section[1], re.M) if section else None
+        value = match[1].strip().strip('`') if match else ''
+        if value:
+            checkout = (sources[0] / value).resolve()
+            if checkout not in sources and checkout.is_dir():
+                sources.append(checkout)
+    except (OSError, RuntimeError, ValueError):
+        pass  # Missing/unreadable settings leave the panel's existing source intact.
+    return sources
+
+
 class Agents:
     def __init__(self, repo, binding_file=None):
         self.repo = Path(repo)
@@ -91,11 +109,18 @@ class Agents:
         result = [RULE_ROW(1), ('AGENTES', 'ready', None)]
         group = long_run.record(self.repo) or {}
         result.extend(notice_rows(group, ended_banner=False))
-        try:
-            records = leader_kit.executors(self.repo)['executors']
-        except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
-            records = []
-            result.append(('Registro de agentes · ' + str(error), 'unavailable', None))
+        records, seen = [], set()
+        for source in registry_sources(self.repo):
+            try:
+                for record in leader_kit.executors(source)['executors']:
+                    identity = record.get('id')
+                    if identity is not None:
+                        if identity in seen:
+                            continue
+                        seen.add(identity)
+                    records.append(record)
+            except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
+                result.append((f'Registro de agentes · {source} · {error}', 'unavailable', None))
         try:
             snapshot = Snapshot.read(self.repo)
             tasks = [t for t in long_run.members(snapshot, group.get('members', [])) if t]
@@ -307,7 +332,8 @@ class Agents:
         return result
 
     def prompt(self, record, reason):
-        command = (f"{leader_kit.ROOT / 'watchdog'} kit desbloquear --repo {self.repo} "
+        project = shlex.quote(str(record.get('project') or self.repo))
+        command = (f"{leader_kit.ROOT / 'watchdog'} kit desbloquear --repo {project} "
                    f"--grupo {record.get('group')} --ticket {record['ticket']}")
         return (f"[Unblock · {record['ticket']}] O executor em {record.get('pane') or '—'} "
                 f"(aba {short_tab(record.get('tab'))}) está bloqueado: \"{reason}\". "

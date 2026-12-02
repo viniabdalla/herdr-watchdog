@@ -193,16 +193,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     O run cb0a2492-8455-45ed-ba2b-1b3b39638fdb integrou o trabalho em ae529e2. O comando project-instructions oferece preview, apply com confirmação e check. Conforme docs/project-instructions.md, resta o agente confirmar na conversa a versão lida, como registra pedidos e sugestões e qual evidência exige para concluir.
   Aceite:
     identificar instruções ausentes ou desatualizadas, apresentar a atualização antes de aplicá-la e verificar sua leitura pelo agente; não criar outra lista nem alterar TODOs de outros projetos sem autorização.
-- [ ] T25 (#48) Progress mostra os executores do checkout de integração
-  ID: c00475cc-d266-4fb6-b8cd-31c2dc3219b7
-  Resumo:
-    O Progress lê também o .watchdog/executors.json do "Checkout de integração:" do Dispatch; hoje o T24 (Haiku) não aparece em AGENTES.
-  Origem: pedido-humano
-  Referência: spec #47 e issue #48 (docs/issues/48-t25-progress-executores-da-integracao.md)
-  Execução:
-    Pronto para despacho pelo Tasks (treino do Watchdog).
-  Aceite:
-    Os critérios da issue #48.
 - [ ] T33 (#57) Serve `kit fechar`, `perguntar`, `responder` and `desbloquear` from Rust
   ID: d3b22aea-c7a1-48e7-9c84-50b37643582a
   Resumo:
@@ -298,6 +288,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-01 T25 (#48) Progress mostra os executores do checkout de integração
+  ID: c00475cc-d266-4fb6-b8cd-31c2dc3219b7
+  Resumo:
+    O Progress lê também o .watchdog/executors.json do "Checkout de integração:" do Dispatch; hoje o T24 (Haiku) não aparece em AGENTES.
+  Origem: pedido-humano
+  Referência: spec #47 e issue #48 (docs/issues/48-t25-progress-executores-da-integracao.md)
+  Execução:
+    Codex gpt-6.1-sol executor via kit (wA:p19), commit 0d9eb66, integrated in this merge. Progress reads the panel registry plus the Dispatch "Checkout de integração" registry, once per executor id, read-only; unblock prompt uses the record project. Leader checks in an isolated PID namespace: both suites 1030 tests, only the pre-existing test_mission_provider failure (Triagem). Issue still open: closing waits for Vini.
+  Aceite:
+    Os critérios da issue #48.
 - [x] 2026-12-01 [Feature] Skill /watchdog-setup prepara um repo novo para o Watchdog
   ID: 1ea93e87-0dbc-4569-9f5c-a12c5507bb2a
   Resumo:
