@@ -264,6 +264,12 @@ fn background_waiter(entrega: &Entrega, pending: &Path) -> Res<u32> {
 
 /// Entrega `text` ao `pane`. O destino e o pane: nenhuma sessao, terminal ou conta e conferida.
 pub fn send(entrega: &Entrega, pane: &str, text: &str, session: Option<&str>, options: &SendOptions) -> Result<Outcome, SendError> {
+    send_confirming(entrega, pane, text, session, options, None)
+}
+
+/// Send with the persisted compare-and-set callback used by group dispatch.
+/// It runs only after consumption, including when the background watcher resumes.
+pub fn send_confirming(entrega: &Entrega, pane: &str, text: &str, session: Option<&str>, options: &SendOptions, on_confirm: Option<Value>) -> Result<Outcome, SendError> {
     let api = entrega.herdr(session);
     let session = session.filter(|s| !s.is_empty());
     let pending = match entrega.locks.pending_path(pane, session) {
@@ -280,7 +286,7 @@ pub fn send(entrega: &Entrega, pane: &str, text: &str, session: Option<&str>, op
     job.insert("session".into(), session.map(s).unwrap_or(Value::Null));
     job.insert("text".into(), s(text));
     job.insert("phase".into(), s("waiting"));
-    job.insert("on_confirm".into(), Value::Null);
+    job.insert("on_confirm".into(), on_confirm.unwrap_or(Value::Null));
     job.insert("created_at".into(), number(now()));
     job.insert("last_progress_at".into(), number(now()));
     let attempt = (|| -> Step<()> {

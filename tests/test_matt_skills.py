@@ -6,6 +6,7 @@ from pathlib import Path
 import signal
 import struct
 import termios
+import time
 import unittest
 
 import test_group_dispatch
@@ -161,4 +162,195 @@ class MattSkillsTerminalTests(test_group_dispatch.GroupDispatchTests):
         (self.account/'skills/retro/SKILL.md').unlink()
         os.write(terminal.master, b'\r')
         self.wait(terminal, 'Skill indisponível')
+        self.assertEqual(self.commands(), [])
+
+
+class MarkedTasksInSkillsTests(MattSkillsTerminalTests):
+    """Spec #24 L1-4, ticket #28: the six skill buttons carry the marked tasks."""
+    # Only the new scenarios run here; the parent's scenarios already ran in their own class.
+    for _name in [n for n in dir(MattSkillsTerminalTests) if n.startswith('test_')]:
+        locals()[_name] = None
+    del _name
+
+    ALL = ('grill-with-docs', 'to-spec', 'to-tickets', 'retro', 'code-review', 'merge-danger')
+
+    def prepare(self, titles=('A', 'B', 'C')):
+        (self.repo/'TODO.md').write_text('## Next\n' + ''.join(f'- [ ] {x}\n' for x in titles))
+        for name in self.ALL:
+            self.install(self.account/'skills', name)
+        self.git('add', 'TODO.md')
+        self.git('commit', '-qm', 'todo')
+        from watchdog_app.todo import Snapshot
+        return Snapshot.read(self.repo)
+
+    def own_arguments(self, kind, name):
+        if name == 'code-review':
+            self.git('update-ref', 'refs/heads/integration', self.git('rev-parse', 'HEAD'))
+        return ''
+
+    def send_skill(self, terminal, number):
+        terminal.output = b''
+        os.write(terminal.master, number)
+        self.wait(terminal, 'Editar comando')
+        before = len(self.commands())
+        os.write(terminal.master, b'\r')
+        # The notice text repeats between sends and curses repaints only changes: wait on the delivery itself.
+        for _ in range(100):
+            if len(self.commands()) >= before + 2:
+                break
+            time.sleep(.1)
+        commands = self.commands()[before:]
+        self.assertEqual(len(commands), 2)
+        return commands[0][3]
+
+    def reset_delivery(self):
+        # A fresh leader pane for the next harness: no draft, queue or log from the previous one.
+        import shutil
+        for name in ('xdg', 'state'):
+            shutil.rmtree(self.repo/name, ignore_errors=True)
+        for name in ('composer.json', 'commands.jsonl'):
+            (self.repo/name).unlink(missing_ok=True)
+
+    def reference(self, snapshot, *indexes):
+        return 'Tarefas marcadas em %s: %s' % (snapshot.repo/'TODO.md', '; '.join(
+            '"%s" (ID %s)' % (snapshot.tasks[i].title, snapshot.tasks[i].id) for i in indexes))
+
+    def test_nothing_marked_sends_the_usual_command_without_reference(self):
+        # Ticket #28 criterion 1 (spec #24 L3): regression for every skill and both prefixes.
+        self.prepare()
+        for kind, prefix in (('claude', '/'), ('codex', '$')):
+            self.reset_delivery()
+            terminal = self.open(kind=kind)
+            os.write(terminal.master, b'j')
+            for number, name in enumerate(self.ALL, 1):
+                sent = self.send_skill(terminal, str(number).encode())
+                self.assertTrue(sent.startswith(prefix + name), sent)
+                self.assertNotIn('Tarefas marcadas', sent)
+            terminal.close()
+
+    def test_one_marked_task_with_cursor_on_another_carries_only_the_marked_one(self):
+        # Spec #24 L2 and "Uma marcada": A marked, cursor on B → only A, with TODO path, title and ID.
+        snapshot = self.prepare()
+        self.git('update-ref', 'refs/heads/integration', self.git('rev-parse', 'HEAD'))
+        for kind, prefix in (('claude', '/'), ('codex', '$')):
+            self.reset_delivery()
+            terminal = self.open(kind=kind)
+            os.write(terminal.master, b' j')
+            for number, name in enumerate(self.ALL, 1):
+                sent = self.send_skill(terminal, str(number).encode())
+                self.assertTrue(sent.startswith(prefix + name), sent)
+                self.assertTrue(sent.endswith(' ' + self.reference(snapshot, 0)), sent)
+                self.assertNotIn(snapshot.tasks[1].id, sent)
+                self.assertEqual(sent.count('\n'), 0)
+            terminal.close()
+
+    def test_several_marked_keep_panel_order_and_distinguish_equal_titles(self):
+        # Spec #24 "Várias marcadas": same titles stay apart by ID; unmarked stay out.
+        snapshot = self.prepare(('Igual', 'Igual', 'Outra'))
+        terminal = self.open(kind='claude')
+        os.write(terminal.master, b' j ')  # marks the first and the second; the third stays unmarked
+        sent = self.send_skill(terminal, b'1')
+        self.assertTrue(sent.endswith(' ' + self.reference(snapshot, 0, 1)), sent)
+        self.assertNotIn(snapshot.tasks[2].id, sent)
+        terminal.close()
+
+    def test_own_arguments_come_first_and_stay_with_marked_tasks(self):
+        # Spec #24 "Argumentos próprios": code-review range and to-tickets spec path survive the marks.
+        snapshot = self.prepare()
+        docs = self.repo/'docs/issues'
+        docs.mkdir(parents=True)
+        (docs/'1-spec-x.md').write_text('---\ntitle: "Spec: x"\n---\nBody\n')
+        terminal = self.open(kind='claude')
+        self.send_skill(terminal, b'3')  # nothing marked: just the spec path
+        os.write(terminal.master, b' ')
+        sent = self.send_skill(terminal, b'3')
+        self.assertEqual(sent, '/to-tickets docs/issues/1-spec-x.md ' + self.reference(snapshot, 0))
+        terminal.close()
+
+    def test_code_review_keeps_the_group_range_with_marked_tasks(self):
+        # Spec #24 "Argumentos próprios": the range comes first, the reference after it.
+        snapshot = self.prepare()
+        terminal = self.open(kind='claude')
+        self.dispatch(terminal, b' ')
+        self.git('update-ref', 'refs/heads/integration', self.git('rev-parse', 'HEAD'))
+        os.write(terminal.master, b' ')
+        sent = self.send_skill(terminal, b'5')
+        self.assertEqual(sent, '/code-review %s..integration %s' % (self.base, self.reference(snapshot, 0)))
+        terminal.close()
+
+    def test_edit_cancel_and_marks_survive(self):
+        # Spec #24 "Edição e cancelamento": Esc sends nothing; marks stay; Enter sends the edited text once.
+        snapshot = self.prepare()
+        terminal = self.open(kind='claude')
+        os.write(terminal.master, b' 1')
+        self.wait(terminal, 'Editar comando')
+        before = len(self.commands())
+        os.write(terminal.master, b'\x1b')
+        self.wait(terminal, 'Cancelled')
+        self.assertEqual(len(self.commands()), before)
+        os.write(terminal.master, b'1!\r')
+        self.wait(terminal, 'Skill enviada')
+        self.assertEqual(self.commands()[before][3], '/grill-with-docs ' + self.reference(snapshot, 0) + '!')
+        self.assertEqual(len(self.commands()), before + 2)
+        terminal.close()
+
+    def test_triage_item_under_cursor_adds_nothing(self):
+        # Ticket #28: Triage items are never part of the reference.
+        from watchdog_app.matt_skills import marked_reference
+        from watchdog_app.todo import Snapshot
+        (self.repo/'TODO.md').write_text('## Next\n- [ ] A\n\n## Triage\n- [ ] T\n')
+        snapshot = Snapshot.read(self.repo)
+        self.assertEqual(len(snapshot.triage), 1)
+        self.assertEqual(marked_reference(snapshot, {snapshot.triage[0].id}), '')
+        self.assertEqual(marked_reference(snapshot, set()), '')
+
+
+class SkillBusyComposerTests(unittest.TestCase):
+    def test_pending_delivery_closes_the_preview_and_blocks_a_second_copy(self):
+        # Ticket #28 "Leader's composer busy": same as Despachar (dispatch.py:173-174).
+        from unittest.mock import patch
+        from watchdog_app import matt_skills
+        from watchdog_app.pane_delivery import DeliveryPending
+        calls = []
+        def pending(pane, text, **kw):
+            calls.append(text)
+            raise DeliveryPending('Entrega guardada')
+        session = type('S', (), {'link': True, 'repo': '.', 'verify': lambda s: None,
+                                 'routing': lambda s: __import__('contextlib').nullcontext(),
+                                 'binding': type('B', (), {'pane': 'p', 'kind': 'claude', 'account': '/x'})()})()
+        offer = {'prompt': '/retro', 'pane': 'p', 'binding': session.binding, 'key': '1'}
+        with patch.object(matt_skills, 'send', pending), patch.object(matt_skills, 'installed',
+                                                                       lambda *a: [('1', '/retro')]):
+            with self.assertRaises(DeliveryPending) as raised:
+                matt_skills.deliver(session, offer)
+        self.assertIn('sem reenviar', str(raised.exception))
+        self.assertEqual(calls, ['/retro'])
+
+
+class SkillBusyComposerTerminalTests(MarkedTasksInSkillsTests):
+    for _name in [n for n in dir(MarkedTasksInSkillsTests) if n.startswith('test_')]:
+        locals()[_name] = None
+    del _name
+
+    def test_busy_composer_closes_the_preview_and_second_enter_saves_no_copy(self):
+        # Ticket #28 "Leader's composer busy": preview closes, notice says saved/do not resend.
+        from unittest.mock import patch
+        self.prepare()
+        script = test_group_dispatch.BOUND_SCRIPT.replace(
+            'from watchdog_app.tasks_ui import run',
+            "from watchdog_app import matt_skills, pane_delivery\n"
+            "matt_skills.send=lambda pane,text,**kw: pane_delivery.send(pane,text,timeout=1,background=False,**kw)\n"
+            "from watchdog_app.tasks_ui import run", 1)
+        self.assertIn('timeout=1', script)
+        (self.repo/'composer.json').write_text(json.dumps('rascunho do Vini'))
+        with patch.object(test_group_dispatch, 'BOUND_SCRIPT', script):
+            terminal = self.open(kind='claude')
+        os.write(terminal.master, b'4')
+        self.wait(terminal, 'Editar comando')
+        os.write(terminal.master, b'\r')
+        self.wait(terminal, 'sem reenviar')
+        os.write(terminal.master, b'\r')  # a second Enter lands on the task list: no preview, no second copy
+        time.sleep(1.5)
+        queued = [p for pattern in ('*.queued.*.json', '*.pending.json') for p in (self.repo/'xdg').rglob(pattern)]
+        self.assertEqual(len(queued), 1, queued)
         self.assertEqual(self.commands(), [])

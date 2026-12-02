@@ -1,0 +1,290 @@
+"""Tasks black-box PTY contract, spec #49 lines 50–52, 62, 78 and 91–95.
+
+The same scenario drives Python and WATCHDOG_BIN. Terminal control bytes differ
+between curses and ratatui; assert visible content, deliveries and persisted group.
+"""
+import fcntl
+import hashlib
+import json
+import os
+import pty
+import re
+import select
+import struct
+import subprocess
+import termios
+import time
+import unittest
+from pathlib import Path
+
+from test_parity import Sandbox, SUBJECT
+
+
+def terminal_text(raw):
+    """Small VT screen reader for curses/ratatui: positions, erasure, plain text.
+
+    Screen assertions must inspect cells, since a repaint can reuse letters
+    already present instead of emitting the full word again.
+    """
+    cells = [[' '] * 180 for _ in range(40)]
+    row = col = 0
+    tokens = re.findall(r'\x1b\[[0-?]*[ -/]*[@-~]|\x1b[()][A-Z0-9]|\x1b.|[^\x1b]', raw.decode(errors='replace'))
+    for token in tokens:
+        if token.startswith('\x1b['):
+            final, params = token[-1], token[2:-1]
+            if '?' in params or '>' in params:
+                continue
+            values = [int(v or '0') for v in params.split(';')] if params else [0]
+            n = values[0] or 1
+            if final in ('H', 'f'):
+                row, col = n-1, (values[1] or 1)-1 if len(values) > 1 else 0
+            elif final == 'd': row = n-1
+            elif final == 'G': col = n-1
+            elif final == 'A': row -= n
+            elif final == 'B': row += n
+            elif final == 'C': col += n
+            elif final == 'D': col -= n
+            elif final == 'J' and values[0] == 2: cells = [[' '] * 180 for _ in range(40)]
+            elif final == 'K':
+                for c in range(col if values[0] == 0 else 0, 180 if values[0] != 1 else col+1):
+                    cells[max(0, min(row, 39))][c] = ' '
+        elif token.startswith('\x1b'): continue
+        elif token == '\r': col = 0
+        elif token == '\n': row += 1
+        elif token == '\b': col -= 1
+        elif token.isprintable():
+            cells[max(0, min(row, 39))][max(0, min(col, 179))] = token
+            col += 1
+        row, col = max(0, min(row, 39)), max(0, min(col, 179))
+    return '\n'.join(''.join(line).rstrip() for line in cells)
+
+
+class Panel:
+    def __init__(self, box, binary=SUBJECT):
+        self.master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 180, 0, 0))
+        self.process = subprocess.Popen(
+            [binary, 'panel', 'tasks', '--repo', str(box.repo), '--binding-file', str(box.root / 'binding.json')],
+            stdin=slave, stdout=slave, stderr=subprocess.PIPE,
+            env=dict(box.env, TERM='xterm-256color'), cwd=box.repo)
+        os.close(slave)
+        self.output = b''
+        self.read(1.4)
+
+    def read(self, seconds=.7):
+        until = time.monotonic() + seconds
+        while time.monotonic() < until:
+            if select.select([self.master], [], [], .05)[0]:
+                try:
+                    self.output += os.read(self.master, 65536)
+                except OSError:
+                    break
+        return terminal_text(self.output)
+
+    def key(self, key, seconds=.7):
+        os.write(self.master, key.encode())
+        return self.read(seconds)
+
+    def wait_text(self, text, timeout=8):
+        until = time.monotonic() + timeout
+        screen = terminal_text(self.output)
+        while text not in screen and self.process.poll() is None and time.monotonic() < until:
+            screen = self.read(.1)
+        return screen
+
+    def close(self):
+        if self.process.poll() is None:
+            self.process.terminate()
+        self.process.communicate(timeout=5)
+        self.process.stderr.close()
+        os.close(self.master)
+
+
+class TasksPortParity(unittest.TestCase):
+    def box(self):
+        box = Sandbox('## Next\n- [ ] T1 (#2) First\n- [ ] T2 (#3) Second\n')
+        self.addCleanup(box.close)
+        subprocess.run(['git', 'init', '-q', str(box.repo)], check=True)
+        subprocess.run(['git', '-C', str(box.repo), '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                        'commit', '--allow-empty', '-qm', 'base'], check=True)
+        binding = dict(kind='codex', session='s-1', account='', pane='w1:p1', terminal='T1',
+                       workspace='w1', history='', pid=0, started='')
+        (box.root / 'binding.json').write_text(json.dumps(dict(repo=str(box.repo), binding=binding)))
+        return box
+
+    def panel(self, box):
+        p = Panel(box)
+        self.addCleanup(p.close)
+        return p
+
+    def group(self, box):
+        key = hashlib.sha256(str(box.repo).encode()).hexdigest()
+        path = box.root / 'wstate' / 'long-runs' / (key + '.json')
+        return json.loads(path.read_text()) if path.exists() else None
+
+    def texts(self, box):
+        return [call['args'][-1] for call in box.herdr.calls() if call['args'][:2] == ['pane', 'send-text']]
+
+    def test_selection_preview_and_cancel_are_native_and_side_effect_free(self):
+        # #49 lines 50–51: Space selection, exact text/pane; #62 criterion 5: cancel leaves group unchanged.
+        box = self.box()
+        if 'rust/target' in SUBJECT:
+            box.env['WATCHDOG_PYTHON'] = '/bin/false'  # proves Tasks isn't silently forwarded
+        p = self.panel(box)
+        self.assertIn('First', p.output.decode())
+        p.key(' ')
+        screen = p.key('p')
+        self.assertIn('Pane do l', screen)
+        self.assertIn('w1:p1', screen)
+        self.assertIn('/goal', screen)
+        p.key('\x1b')
+        self.assertIsNone(self.group(box))
+        self.assertEqual(self.texts(box), [])
+        p.key('\x11')
+        p.key('y')
+        self.assertEqual(p.process.wait(timeout=3), 0)
+        self.assertEqual(p.process.stderr.read(), b'')
+
+    def test_first_dispatch_then_addition_and_duplicate_keep_modes(self):
+        # #49 line 52: initial goal, later additions; docs/dispatch.md lines 16–20: existing modes persist.
+        box = self.box()
+        p = self.panel(box)
+        p.key(' ')
+        p.key('h')
+        p.key('\r', 2)
+        first = self.group(box)
+        self.assertIsNotNone(first)
+        self.assertEqual(first['members'], ['ticket:T1#2'])
+        self.assertEqual(first['modes'], {'ticket:T1#2': 'here'})
+        p.key('j')
+        p.key(' ')
+        p.key('p')
+        p.key('\r', 2)
+        second = self.group(box)
+        self.assertEqual(second['members'], ['ticket:T1#2', 'ticket:T2#3'])
+        self.assertEqual(second['modes'], {'ticket:T1#2': 'here', 'ticket:T2#3': 'dispatch'})
+        p.key('j')
+        p.key(' ')
+        p.key('h')
+        p.key('\r', 2)
+        self.assertEqual(self.group(box), second)
+        self.assertEqual((box.repo / 'TODO.md').read_text(), '## Next\n- [ ] T1 (#2) First\n- [ ] T2 (#3) Second\n')
+        texts = self.texts(box)
+        self.assertEqual(len(texts), 3)
+        group_path = box.root / 'wstate' / 'long-runs' / (hashlib.sha256(str(box.repo).encode()).hexdigest() + '.json')
+        standard = Path(__file__).resolve().parents[1] / 'docs/dispatch.md'
+        self.assertEqual(texts[0], '/goal Implementar nesta sessão somente as tarefas do grupo do Watchdog em ' + str(group_path) +
+            ', acompanhadas no TODO.md de ' + str(box.repo) + '. Leia o padrão do dispatch ' + str(standard) +
+            ' e a seção ## Dispatch do AGENTS.md do projeto. Implemente em worktree própria a partir da integração; '
+            'integre com as mesmas checagens e avise "Tn concluído". Leia o modo por identidade no campo modes do grupo a cada atualização; '
+            'siga os ponteiros de aceite e avise ao concluir ou bloquear o grupo.')
+        key_calls = [call['args'] for call in box.herdr.calls() if call['args'][:2] == ['pane', 'send-keys']]
+        self.assertEqual(key_calls, [['pane', 'send-keys', 'w1:p1', 'Enter']] * 3)
+        self.assertEqual(texts[1:], ['Grupo atualizado: +T2 (#3) Second', 'Grupo atualizado: nenhuma tarefa nova.'])
+
+    def test_verify_sends_to_linked_pane_without_native_session_identity(self):
+        # Spec #66 lines 40–43: refusal only for missing pane or neither Claude nor Codex.
+        box = self.box()
+        box.herdr.update_pane('w1:p1', session='', session_kind='unknown')
+        p = self.panel(box)
+        p.key(' ')
+        p.key('v')
+        p.key('\r', 2)
+        self.assertEqual(self.texts(box), ['Verifique se estas tarefas do TODO.md estão realmente prontas: T1 (#2) First. '
+            'Para cada uma, confira o Resumo/Aceite contra as evidências (commits, testes, issue no GitHub) '
+            'e responda: pronta (com evidência) ou não pronta (o que falta). Se confirmar, atualize o TODO.md e a issue.'])
+        self.assertIsNone(self.group(box))
+
+    def test_human_draft_waits_without_overwrite_then_consumes_once(self):
+        # Spec #66 lines 31–34, 51–52: draft protection and visible waiting.
+        box = self.box()
+        box.herdr.update_pane('w1:p1', draft='human draft')
+        p = self.panel(box)
+        p.key(' ')
+        p.key('p')
+        screen = p.key('\r', 1.5)
+        self.assertEqual(self.texts(box), [])
+        self.assertEqual(box.herdr.pane('w1:p1')['draft'], 'human draft')
+        self.assertNotIn('goal', self.group(box))
+        records = list((box.root / 'state').rglob('*.pending.json'))
+        self.assertEqual(len(records), 1)
+        callback = json.loads(records[0].read_text())['on_confirm']
+        self.assertEqual(callback['value']['goal']['kind'], 'codex')
+        self.assertIn('aguard', screen.lower())
+        box.herdr.update_pane('w1:p1', draft='')
+        p.read(2)
+        self.assertEqual(len(self.texts(box)), 1)
+        self.assertEqual(self.group(box)['goal']['kind'], 'codex')
+
+    def test_changed_todo_refuses_confirmation_without_sending_or_group(self):
+        # #49 line 78: fresh snapshot; #62 criterion 6: UI delegates TODO decisions.
+        box = self.box()
+        p = self.panel(box)
+        p.key(' ')
+        p.key('p')
+        (box.repo / 'TODO.md').write_text('## Next\n- [ ] Changed outside the panel\n')
+        screen = p.key('\r', 1)
+        self.assertIn('changed', screen.lower())
+        self.assertEqual(self.texts(box), [])
+        self.assertIsNone(self.group(box))
+
+    def test_missing_agent_refuses_preview_without_mutation(self):
+        # Spec #66 line 40 and story 21: only missing pane/no supported harness refuses.
+        box = self.box()
+        box.herdr.update_pane('w1:p1', agent='shell')
+        p = self.panel(box)
+        p.key(' ')
+        p.key('v')
+        screen = p.wait_text('Claude')
+        self.assertIn('Claude', screen)
+        self.assertIn('Codex', screen)
+        self.assertEqual(self.texts(box), [])
+        self.assertIsNone(self.group(box))
+
+    def test_held_delivery_discard_does_not_type_or_change_todo(self):
+        # Spec #66 lines 53, 58: show held delivery and discard without touching pane.
+        box = self.box()
+        # Build the same isolated lock pathname without consulting the real machine.
+        import sys
+        code = "from watchdog_app.pane_delivery import pending_path; print(pending_path('w1:p1'))"
+        path = Path(subprocess.check_output([sys.executable, '-c', code], env=box.env, cwd=Path(__file__).resolve().parents[1], text=True).strip())
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(dict(version=2, delivery_id='held-example', pane='w1:p1', session=None,
+                                       text='Saved delivery', phase='held', held_at=time.time()-200, created_at=time.time()-300)))
+        p = self.panel(box)
+        self.assertIn('parada', p.output.decode().lower())
+        p.key('x')
+        p.key('\r')
+        self.assertFalse(path.exists())
+        self.assertEqual(self.texts(box), [])
+        self.assertIsNone(self.group(box))
+
+    def test_verify_does_not_require_a_valid_group_or_git_repository(self):
+        # Spec #66 line 40: only the live pane gates Verify Leader, not group or Git state.
+        import shutil
+        box = self.box()
+        shutil.rmtree(box.repo / '.git')
+        key = hashlib.sha256(str(box.repo).encode()).hexdigest()
+        group_file = box.root / 'wstate' / 'long-runs' / (key + '.json')
+        group_file.parent.mkdir(parents=True)
+        group_file.write_text('not json')
+        p = self.panel(box)
+        p.key(' ')
+        p.key('v')
+        p.key('\r', 2)
+        self.assertEqual(len(self.texts(box)), 1)
+        self.assertTrue(self.texts(box)[0].startswith('Verifique se estas tarefas'))
+        self.assertEqual(group_file.read_text(), 'not json')
+
+    def test_enter_expands_human_summary_and_space_alone_marks_the_task(self):
+        # #49 line 50, story 4: preserve the existing Tasks list/Space interaction.
+        box = self.box()
+        p = self.panel(box)
+        p.key('\r')
+        screen = p.wait_text('Resumo ainda não informado.')
+        self.assertIn('Resumo ainda não informado.', screen)
+        self.assertNotIn('1 task(s) selected', screen)
+        screen = p.key(' ')
+        self.assertIn('1 task(s) selected', screen)
+        self.assertEqual(self.texts(box), [])
+        self.assertIsNone(self.group(box))

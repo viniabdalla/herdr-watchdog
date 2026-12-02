@@ -104,7 +104,9 @@ fn despacho_never_edits_the_todo_file() {
     for mutation in ["write_atomic", "replace_via_exchange", "fs::write", "remove_file"] {
         assert!(!progress.contains(mutation), "Progress only names TODO.md in the Unblock prompt: {mutation}");
     }
-    assert!(!text.contains("long_run::save") && !text.contains("long_run::reset"), "o grupo e do Tasks");
+    assert!(!text.contains("long_run::save") && !text.contains("long_run::reset"), "group identities and persistence belong to TODO");
+    let selection = code(&fs::read_to_string(crate_dir("despacho").join("src/selection.rs")).unwrap());
+    assert!(!selection.contains("join(\"TODO.md\")"), "selection delegates TODO paths to its drawer");
 }
 
 #[test]
@@ -154,4 +156,16 @@ fn progress_uses_drawer_fronts_without_generation_one_or_frozen_controls() {
     assert!(progress.contains("watchdog_entrega::send("));
     assert!(progress.contains("watchdog_identidade::progress::current("));
     assert!(progress.contains("WATCHDOG_FULL_CONTROLS"));
+}
+
+#[test]
+fn tasks_only_presents_the_lower_drawers_decisions() {
+    // #49 lines 78, 88, 90, 94–95; DRAWERS.md UI "Never does":
+    // no TODO edits, pane typing, generation-1 reads or saved identity proof.
+    let tasks = code(&fs::read_to_string(crate_dir("ui").join("src/tasks.rs")).unwrap());
+    for forbidden in ["std::fs", "serde_json", "long_run::", "Binding", "mission", "RunStore", "parse_binding", "write_atomic", "edit::", "migrate::", "paste(", "press(", "composer("] {
+        assert!(!tasks.contains(forbidden), "Tasks owns a lower-drawer decision: {forbidden}");
+    }
+    assert!(tasks.contains("context.preview(") && tasks.contains("context.deliver("));
+    assert!(tasks.contains("WATCHDOG_FULL_CONTROLS") && tasks.contains("Answer::NotMine"));
 }

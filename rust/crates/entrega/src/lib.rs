@@ -25,7 +25,7 @@ mod queue;
 pub mod recovery;
 pub mod serve;
 
-pub use delivery::{send, Outcome, SendError, SendOptions, CONFIRM_TIMEOUT};
+pub use delivery::{send, send_confirming, Outcome, SendError, SendOptions, CONFIRM_TIMEOUT};
 pub use queue::{queue_state_path, queued_paths, watch};
 
 use serde_json::Value;

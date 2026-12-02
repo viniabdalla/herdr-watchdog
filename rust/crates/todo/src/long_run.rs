@@ -82,7 +82,7 @@ pub fn members<'a>(snapshot: &'a Snapshot, group: &[String]) -> Vec<Option<&'a T
     group.iter().map(|k| by_key.get(k).filter(|v| v.len() == 1).map(|v| v[0])).collect()
 }
 
-fn write(repo: &Path, root: &StateRoot, value: &Value) -> Result<()> {
+pub fn store_record(repo: &Path, root: &StateRoot, value: &Value) -> Result<()> {
     root.write_atomic(relative_path(repo), pyjson::dumps(value, pyjson::STATE).as_bytes()).map_err(|e| Error::os(&e, None))
 }
 
@@ -93,7 +93,7 @@ pub fn save(snapshot: &Snapshot, selected: &[String], root: &StateRoot) -> Resul
     if members(snapshot, &group).iter().any(Option::is_none) {
         return Err(Error::new("A seleção contém uma tarefa ambígua no TODO.md"));
     }
-    write(&snapshot.repo, root, &json!(group))?;
+    store_record(&snapshot.repo, root, &json!(group))?;
     Ok(group)
 }
 
@@ -108,5 +108,5 @@ pub fn reset(repo: &Path, root: &StateRoot) -> Result<()> {
             map.shift_remove(field);
         }
     }
-    write(&repo, root, &state)
+    store_record(&repo, root, &state)
 }
