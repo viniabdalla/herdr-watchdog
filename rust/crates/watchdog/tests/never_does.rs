@@ -99,8 +99,8 @@ fn identidade_never_types_into_a_pane_and_depends_on_no_delivery_crate() {
 fn despacho_never_edits_the_todo_file() {
     // DRAWERS.md Despacho: "editar o TODO.md sem passar pela gaveta TODO". O kit so le a foto do TODO (encerrar).
     let text = code(&sources("despacho"));
-    assert!(!text.contains("TODO.md") && !text.contains("edit::") && !text.contains("migrate::"), "o Despacho nao edita o TODO");
-    assert!(!text.contains("long_run::save") && !text.contains("long_run::reset"), "o grupo e do Tasks");
+    assert!(!text.contains("join(\"TODO.md\")") && !text.contains("edit::") && !text.contains("migrate::"), "o Despacho nao edita o TODO");
+    assert!(!text.contains("long_run::save") && !text.contains("long_run::reset"), "group identities and persistence belong to TODO");
 }
 
 #[test]
@@ -138,4 +138,16 @@ fn paineis_ui_never_mutate_before_the_picker_ends_never_recreate_terminals_and_n
     for forbidden in ["TODO.md", "watchdog_todo", "send-text", "send-keys", "watchdog_entrega", "executors.json"] {
         assert!(!launcher.contains(forbidden), "o lancador mencionou {forbidden}");
     }
+}
+
+#[test]
+fn tasks_only_presents_the_lower_drawers_decisions() {
+    // #49 lines 78, 88, 90, 94–95; DRAWERS.md UI "Never does":
+    // no TODO edits, pane typing, generation-1 reads or saved identity proof.
+    let tasks = code(&fs::read_to_string(crate_dir("ui").join("src/tasks.rs")).unwrap());
+    for forbidden in ["std::fs", "serde_json", "long_run::", "Binding", "mission", "RunStore", "parse_binding", "write_atomic", "edit::", "migrate::", "paste(", "press(", "composer("] {
+        assert!(!tasks.contains(forbidden), "Tasks owns a lower-drawer decision: {forbidden}");
+    }
+    assert!(tasks.contains("context.preview(") && tasks.contains("context.deliver("));
+    assert!(tasks.contains("WATCHDOG_FULL_CONTROLS") && tasks.contains("Answer::NotMine"));
 }

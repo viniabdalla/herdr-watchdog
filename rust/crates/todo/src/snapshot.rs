@@ -264,6 +264,19 @@ impl Snapshot {
         decode_utf8(&self.raw).unwrap_or("")
     }
 
+    /// Human-declared summary, including the legacy indented Resumo field.
+    /// Never falls back to execution/acceptance text (Python task_summary).
+    pub fn human_summary(&self, task: &Task) -> String {
+        if !task.summary.is_empty() { return task.summary.clone(); }
+        for line in self.text().lines().skip(task.start + 1).take(task.end.saturating_sub(task.start + 1)) {
+            if let Some(summary) = line.trim().strip_prefix("Resumo:") {
+                let summary = summary.trim();
+                return if summary.is_empty() { "Resumo ainda não informado.".into() } else { summary.into() };
+            }
+        }
+        if task.done { "Conclusão registrada no histórico.".into() } else { "Resumo ainda não informado.".into() }
+    }
+
     pub fn retired_ids(&self) -> Vec<&String> {
         self.migrations.iter().filter(|r| r.kind == "identity").flat_map(|r| r.ids.iter().map(|(o, _)| o)).collect()
     }

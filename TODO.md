@@ -135,6 +135,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Aceite:
     a definir na triagem
 
+- [ ] [Bug] Two tests break when run in a PID namespace (small PIDs)
+  ID: 6780ab4c-873a-49b1-9dfa-d26ab5e99619
+  Resumo:
+    tests/test_parity.py:1358 replaces the fake agent PID everywhere with 999999 using word boundaries; in a PID namespace the agent gets PID 24 and "spec #24" in TODO.md is rewritten, so Religar parity fails. test_mission_provider.py:106 fails when python is PID 1. Both pass outside a namespace and with a shell as PID 1.
+  Origem: sugestao-agente
+  Execução:
+    Aguarda a triagem do Vini. Leaders and executors isolate suites with unshare to avoid shared /proc collisions, so these artifacts recur.
+  Aceite:
+    a definir na triagem
+
 ## Em andamento
 ## Próximo
 - [ ] [Verificação] Rodar /watchdog-setup num repo novo real
@@ -194,16 +204,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: T36 (#60), T32 (#56), T27 (#51), T50 (#75).
   Aceite:
     The criteria of issue #61.
-- [ ] T38 (#62) Serve Tasks list, selection, preview and dispatch from Rust
-  ID: 52d3cb1f-c258-4353-a399-bfca5b267e1d
-  Resumo:
-    Port the first two Tasks screens: the task list with Space selection, and the send preview with the exact text and the leader pane for Despachar (p), Implementar aqui (h) and Verify Leader (v). Sends and the link follow spec #66.
-  Origem: pedido-humano
-  Referência: spec #49, spec #66 and issue #62 (docs/issues/62-t38-tasks-lista-previa-despacho-em-rust.md); architecture in DRAWERS.md
-  Execução:
-    Bloqueado por: T36 (#60), T30 (#54), T27 (#51), T50 (#75).
-  Aceite:
-    The criteria of issue #62.
 - [ ] T39 (#63) Serve Tasks actions from Rust: curator suggestions, checkpoint, Matt skills, Trocar líder
   ID: b9b36be2-8ce7-4c44-a238-e3ac4e5d8b80
   Resumo:
@@ -258,6 +258,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-01 T38 (#62) Serve Tasks list, selection, preview and dispatch from Rust
+  ID: 52d3cb1f-c258-4353-a399-bfca5b267e1d
+  Resumo:
+    Port the first two Tasks screens: the task list with Space selection, and the send preview with the exact text and the leader pane for Despachar (p), Implementar aqui (h) and Verify Leader (v). Sends and the link follow spec #66.
+  Origem: pedido-humano
+  Referência: spec #49, spec #66 and issue #62 (docs/issues/62-t38-tasks-lista-previa-despacho-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Codex gpt-6.1-sol executor via kit (wA:p1B), commit 9a40aca, integrated in this merge. Tasks list, Space selection, p/h/v preview with exact text, cumulative group, delivery waits and held/discard served from Rust. Leader checks, isolated: cargo green; parity with the Python launcher 201/201 and with the Rust binary 200/201, the one failure being the PID-namespace artifact of test_parity.py:1358 (passes 3/3 outside); both suites 1051 tests, only the PID-1 artifact of test_mission_provider (Triagem). Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #62.
 - [x] 2026-12-01 T23 (#28) Carry the marked tasks to the six skill buttons of Tasks
   ID: da3dc660-82bc-4771-ac62-6e07bf5e5c6c
   Resumo:

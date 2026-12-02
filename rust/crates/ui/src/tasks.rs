@@ -1,0 +1,307 @@
+//! Tasks list and send preview. Only navigation, selection and presentation live
+//! here; TODO parses tasks, Despacho offers/commits, Identidade owns the link,
+//! and Entrega projects held deliveries. No task/group/identity policy here.
+use ratatui::{
+    crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
+    text::Line,
+    widgets::{Paragraph, Wrap},
+    Frame,
+};
+use std::{
+    collections::BTreeSet,
+    path::PathBuf,
+    sync::mpsc,
+    time::{Duration, Instant},
+};
+use watchdog_base::{disk, process::Process, route::Answer};
+use watchdog_despacho::selection::{Context, Offer};
+use watchdog_entrega::{
+    held::{panel_deliveries, HeldDelivery},
+    Entrega,
+};
+use watchdog_todo::{dispatch_preview, snapshot::Snapshot};
+
+pub fn handle(args: &[String], process: &Process) -> Answer {
+    if args.get(0).map(String::as_str) != Some("panel") || args.get(1).map(String::as_str) != Some("tasks") {
+        return Answer::NotMine;
+    }
+    if process.env.get("WATCHDOG_FULL_CONTROLS") == Some("1") {
+        return Answer::NotMine;
+    }
+    let mut repo = process.env.get("WATCHDOG_REPO").map(PathBuf::from).unwrap_or_else(|| process.env.cwd.clone());
+    let mut binding = process.env.get("WATCHDOG_BINDING_FILE").map(PathBuf::from);
+    let mut i = 2;
+    while i < args.len() {
+        let Some(value) = args.get(i + 1) else { return Answer::NotMine };
+        match args[i].as_str() {
+            "--repo" => repo = PathBuf::from(value),
+            "--binding-file" => binding = Some(PathBuf::from(value)),
+            "--session" | "--pane" | "--yazi-client-id" => {}
+            _ => return Answer::NotMine,
+        }
+        i += 2;
+    }
+    if !process.env.tty || process.root.is_none() {
+        return Answer::NotMine;
+    }
+    let context = Context {
+        process: process.clone(),
+        repo: disk::resolve(&repo),
+        binding_file: binding,
+    };
+    let mut ui = Tasks::new(context);
+    let mut terminal = ratatui::init();
+    let result = ui.run(&mut terminal);
+    ratatui::restore();
+    match result {
+        Ok(()) => Answer::Exit(0),
+        Err(e) => Answer::Done {
+            code: 1,
+            stdout: vec![],
+            stderr: format!("Watchdog: {e}\n").into_bytes(),
+        },
+    }
+}
+
+struct Tasks {
+    context: Context,
+    snapshot: Option<Snapshot>,
+    selected: BTreeSet<String>,
+    expanded: BTreeSet<String>,
+    cursor: usize,
+    preview: Option<Offer>,
+    scroll: u16,
+    notice: String,
+    held: Vec<HeldDelivery>,
+    discard: Option<HeldDelivery>,
+    quit: bool,
+    sending: Option<mpsc::Receiver<Result<String, String>>>,
+}
+
+impl Tasks {
+    fn new(context: Context) -> Self {
+        let mut ui = Self {
+            context,
+            snapshot: None,
+            selected: BTreeSet::new(),
+            expanded: BTreeSet::new(),
+            cursor: 0,
+            preview: None,
+            scroll: 0,
+            notice: String::new(),
+            held: vec![],
+            discard: None,
+            quit: false,
+            sending: None,
+        };
+        ui.refresh();
+        ui
+    }
+    fn refresh(&mut self) {
+        if self.preview.is_none() {
+            match Snapshot::read(&self.context.repo) {
+                Ok(snapshot) => {
+                    self.selected.retain(|id| snapshot.tasks.iter().any(|t| &t.id == id));
+                    self.cursor = self.cursor.min(snapshot.tasks.len().saturating_sub(1));
+                    self.snapshot = Some(snapshot);
+                }
+                Err(e) => self.notice = e.to_string(),
+            }
+        }
+        self.held = panel_deliveries(&Entrega::from_process(&self.context.process));
+        if let Some(receiver) = &self.sending {
+            match receiver.try_recv() {
+                Ok(result) => {
+                    if result.is_ok() {
+                        self.selected.clear();
+                        self.cursor = 0;
+                        self.scroll = 0;
+                    }
+                    self.notice = result.unwrap_or_else(|e| e);
+                    self.sending = None;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.notice = "Envio interrompido; confira o pane e a entrega salva".into();
+                    self.sending = None;
+                }
+                _ => {}
+            }
+        }
+    }
+    fn draw(&self, frame: &mut Frame) {
+        let area = frame.area();
+        let mut lines = vec![Line::from("Watchdog / Tasks"), Line::from(self.context.repo.display().to_string())];
+        for held in &self.held {
+            lines.push(Line::from(crate::picker::printable(&held.line)));
+        }
+        if !self.held.is_empty() {
+            lines.push(Line::from("x descarta a entrega mais antiga · não toca no pane"));
+        }
+        if self.quit {
+            lines.push(Line::from("Quit Tasks? y: confirm · n/Esc: cancel"));
+        } else if let Some(item) = &self.discard {
+            lines.push(Line::from(format!("Descartar entrega · {}", item.pane)));
+            lines.push(Line::from("Enter: confirmar · Esc: cancelar"));
+        } else if let Some(offer) = &self.preview {
+            lines.extend(crate::tasks_preview::rows(offer));
+        } else if let Some(snapshot) = &self.snapshot {
+            let height = area.height.saturating_sub(lines.len() as u16 + 5).max(1) as usize;
+            lines.extend(crate::tasks_list::rows(snapshot, &self.selected, &self.expanded, self.cursor, height));
+        }
+        if self.sending.is_some() {
+            lines.push(Line::from("Aguardando envio ao líder · compositor vazio"));
+        }
+        lines.push(Line::from(crate::picker::printable(&self.notice)));
+        frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }).scroll((self.scroll, 0)), area);
+    }
+    fn run(&mut self, terminal: &mut ratatui::DefaultTerminal) -> Result<(), String> {
+        let mut refreshed = Instant::now();
+        loop {
+            if refreshed.elapsed() >= Duration::from_millis(500) {
+                self.refresh();
+                refreshed = Instant::now();
+            }
+            terminal.draw(|f| self.draw(f)).map_err(|e| e.to_string())?;
+            if !event::poll(Duration::from_millis(100)).map_err(|e| e.to_string())? {
+                continue;
+            }
+            let Event::Key(key) = event::read().map_err(|e| e.to_string())? else {
+                continue;
+            };
+            if key.kind == KeyEventKind::Release {
+                continue;
+            }
+            if key.code == KeyCode::Char('q') && key.modifiers.contains(KeyModifiers::CONTROL) {
+                if self.sending.is_some() {
+                    self.notice = "Aguarde a entrega ser confirmada ou guardada antes de sair".into();
+                } else {
+                    self.quit = true;
+                }
+                continue;
+            }
+            if self.quit {
+                match key.code {
+                    KeyCode::Char('y') => return Ok(()),
+                    KeyCode::Esc | KeyCode::Char('n') => self.quit = false,
+                    _ => {}
+                }
+                continue;
+            }
+            if self.discard.is_some() {
+                match key.code {
+                    KeyCode::Esc => self.discard = None,
+                    KeyCode::Enter => {
+                        let item = self.discard.take().unwrap();
+                        self.notice =
+                            watchdog_entrega::recovery::discard(&Entrega::from_process(&self.context.process), &item.pane, &item.id, item.session.as_deref())
+                                .map(|_| format!("Entrega descartada · {}", item.pane))
+                                .unwrap_or_else(|e| e.message().to_string());
+                        self.refresh();
+                    }
+                    _ => {}
+                }
+                continue;
+            }
+            if self.preview.is_some() {
+                match key.code {
+                    KeyCode::Esc => {
+                        self.preview = None;
+                        self.scroll = 0;
+                    }
+                    KeyCode::Down | KeyCode::Char('j') => self.scroll = self.scroll.saturating_add(1),
+                    KeyCode::Up | KeyCode::Char('k') => self.scroll = self.scroll.saturating_sub(1),
+                    KeyCode::Char('i') => {
+                        let offer = self.preview.as_ref().unwrap();
+                        let mut ids = offer.ids.clone();
+                        for task in &offer.classification.classification {
+                            for id in &task.outside {
+                                if !ids.contains(id) {
+                                    ids.push(id.clone());
+                                }
+                            }
+                        }
+                        match self.context.preview(&offer.snapshot, &ids, &offer.mode) {
+                            Ok(o) => {
+                                self.preview = Some(o);
+                                self.scroll = 0;
+                            }
+                            Err(e) => self.notice = e,
+                        }
+                    }
+                    KeyCode::Enter | KeyCode::Char('y') | KeyCode::Char('!') if self.sending.is_none() => {
+                        let offer = self.preview.take().unwrap();
+                        let allow = key.code == KeyCode::Char('!');
+                        if !offer.verify && dispatch_preview::blocked(&offer.classification) && !allow {
+                            self.notice = "Nenhuma tarefa livre. Escolha incluir, cancelar ou mandar assim mesmo.".into();
+                            self.preview = Some(offer);
+                            continue;
+                        }
+                        let context = Context {
+                            process: self.context.process.clone(),
+                            repo: self.context.repo.clone(),
+                            binding_file: self.context.binding_file.clone(),
+                        };
+                        let (sender, receiver) = mpsc::channel();
+                        self.sending = Some(receiver);
+                        self.scroll = 0;
+                        std::thread::spawn(move || {
+                            let _ = sender.send(context.deliver(&offer, allow));
+                        });
+                    }
+                    _ => {}
+                }
+                continue;
+            }
+            let Some(snapshot) = self.snapshot.as_ref() else { continue };
+            match key.code {
+                KeyCode::Down | KeyCode::Char('j') => self.cursor = (self.cursor + 1).min(snapshot.tasks.len().saturating_sub(1)),
+                KeyCode::Up | KeyCode::Char('k') => self.cursor = self.cursor.saturating_sub(1),
+                KeyCode::Enter | KeyCode::Right | KeyCode::Left => {
+                    if let Some(task) = snapshot.tasks.get(self.cursor) {
+                        if !self.expanded.remove(&task.id) {
+                            self.expanded.insert(task.id.clone());
+                        }
+                    }
+                }
+                KeyCode::Char(' ') => {
+                    if let Some(task) = snapshot.tasks.get(self.cursor) {
+                        match snapshot.selected(&[task.id.clone()]) {
+                            Ok(_) => {
+                                if !self.selected.remove(&task.id) {
+                                    self.selected.insert(task.id.clone());
+                                }
+                            }
+                            Err(e) => self.notice = e.to_string(),
+                        }
+                    }
+                }
+                KeyCode::PageDown => self.scroll = self.scroll.saturating_add(10),
+                KeyCode::PageUp => self.scroll = self.scroll.saturating_sub(10),
+                KeyCode::Home => {
+                    self.cursor = 0;
+                    self.scroll = 0;
+                }
+                KeyCode::Char(c @ ('p' | 'h' | 'v')) if self.sending.is_none() => {
+                    let mode = match c {
+                        'h' => "here",
+                        'v' => "verify",
+                        _ => "dispatch",
+                    };
+                    match self.context.preview(snapshot, &self.selected.iter().cloned().collect::<Vec<_>>(), mode) {
+                        Ok(offer) => {
+                            self.preview = Some(offer);
+                            self.scroll = 0;
+                            self.notice.clear();
+                        }
+                        Err(e) => self.notice = e,
+                    }
+                }
+                KeyCode::Char('x') => {
+                    self.refresh();
+                    self.discard = self.held.first().cloned();
+                }
+                _ => {}
+            }
+        }
+    }
+}

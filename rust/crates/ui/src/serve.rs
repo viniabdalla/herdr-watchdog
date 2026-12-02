@@ -6,9 +6,10 @@ use std::io::Write;
 use watchdog_base::process::Process;
 use watchdog_base::route::{Answer, Serves};
 
-pub const SERVES: Serves = Serves { words: &["open", "layout", "pick"], bare: true };
+pub const SERVES: Serves = Serves { words: &["open", "layout", "pick", "panel"], bare: true };
 
 pub fn handle(args: &[String], process: &Process) -> Answer {
+    if args.first().map(String::as_str) == Some("panel") { return crate::tasks::handle(args, process); }
     // Sem a raiz do Watchdog as telas nao abrem: nao e daqui.
     let Some(root) = process.root.clone() else { return Answer::NotMine };
     let settings = launcher::Settings { root, python: process.python.clone(), state: process.state_root() };

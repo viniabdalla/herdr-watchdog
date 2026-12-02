@@ -873,7 +873,10 @@ dependencies = [
  "ratatui",
  "serde_json",
  "watchdog-base",
+ "watchdog-despacho",
+ "watchdog-entrega",
  "watchdog-identidade",
+ "watchdog-todo",
 ]
 
 [[package]]

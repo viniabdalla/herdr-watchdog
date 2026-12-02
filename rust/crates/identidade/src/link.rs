@@ -163,3 +163,17 @@ pub fn known_candidate(candidates: &[Binding], binding: &Binding) -> Option<Bind
         _ => None,
     }
 }
+
+
+/// Resolve a saved panel link against the pane now, without session/account proof.
+/// The saved schema is read here so callers never interpret identity state.
+pub fn linked_leader(file: &Path, repo: &Path, herdr: &Herdr) -> Result<Binding, IdentityError> {
+    let raw = disk::read_regular(file, disk::MAX_READ).map_err(|e| IdentityError::Runtime(e.to_string()))?;
+    let data: Value = serde_json::from_slice(&raw).map_err(|e| IdentityError::Runtime(e.to_string()))?;
+    if data["repo"].as_str().map(|r| disk::resolve(Path::new(r))) != Some(disk::resolve(repo)) {
+        return Err(IdentityError::Runtime("Binding belongs to another project".into()));
+    }
+    let binding = crate::panel::parse_binding(&data["binding"])?;
+    let agent = agent_in(herdr, &binding.pane).map_err(IdentityError::from)?;
+    Ok(live_binding(&binding, &agent))
+}
