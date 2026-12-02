@@ -12,6 +12,8 @@ import difflib
 import json
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
 
 from . import project_instructions
@@ -170,6 +172,26 @@ def apply(repo, items):
             path.write_text(after, encoding='utf-8')
 
 
+def warn_global_launcher(repo):
+    """Probe the installed launcher without changing the preparation result."""
+    launcher = shutil.which('watchdog')
+    if launcher is None:
+        return
+    candidates = (Path(__file__).resolve().parents[1]/'watchdog', Path(sys.argv[0]))
+    if any(candidate.exists() and Path(launcher).samefile(candidate) for candidate in candidates):
+        return
+    try:
+        result = subprocess.run([launcher, 'todo', 'validate', '--repo', str(repo)],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                timeout=10, check=False)
+        if result.returncode == 0:
+            return
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    print('Warning: '+launcher+" cannot read this project's TODO.md; watchdog-dev reads it.",
+          file=sys.stderr)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('preview', 'apply', 'check'))
@@ -195,6 +217,8 @@ def main(argv=None):
     except (OSError, RuntimeError) as error:
         print(json.dumps({'error': str(error)}, ensure_ascii=False), file=sys.stderr)
         return 2
+    if args.action == 'check':
+        warn_global_launcher(repo)
     if args.human:
         print(report['project']+': '+report['status'])
         for entry in report['placeholders']:
