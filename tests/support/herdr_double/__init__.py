@@ -53,6 +53,10 @@ class HerdrDouble:
                     p.update(fields)
         self._edit(f)
 
+    def remove_pane(self, pane_id):
+        # Vini closed the pane by hand: Herdr answers "not found" from now on.
+        self._edit(lambda s: s.__setitem__('panes', [p for p in s['panes'] if p['pane_id'] != pane_id]))
+
     def set_draft(self, pane_id, text):
         self.update_pane(pane_id, draft=text)
 

@@ -180,8 +180,15 @@ fn ensure_panels(herdr: &Herdr, state: &mut Value, save: &dyn Fn(&Value) -> Resu
     for role in roles {
         if state["panes"].get(*role).is_some() {
             // Um reinicio do Herdr mantem os ids de pane mas troca os de terminal.
-            let refreshed = layouts::panel(herdr, &state["panes"][*role], Path::new(&repo))?;
-            state["panes"][*role] = refreshed;
+            match layouts::live_panel(herdr, &state["panes"][*role], Path::new(&repo))? {
+                Some(refreshed) => state["panes"][*role] = refreshed,
+                // Fechado a mao: abre de novo logo abaixo.
+                None => {
+                    state["panes"].as_object_mut().ok_or("'panes'")?.remove(*role);
+                }
+            }
+        }
+        if state["panes"].get(*role).is_some() {
             let pane = state["panes"][*role].clone();
             let mut seen = panel_process(herdr, &pane, role, state, settings)?;
             // O prompt do shell pode ocupar o primeiro plano na partida: espere, nunca interrompa um pane ocupado.
@@ -284,8 +291,13 @@ fn apply(herdr: &Herdr, binding: &Binding, repo: &Path, preset: i64, env: &Env, 
         if (role == "artifacts" || role == "files") && !roles.contains(&role.as_str()) {
             continue;
         }
-        let refreshed = layouts::panel(herdr, &state["panes"][role.as_str()], repo)?;
-        state["panes"][role.as_str()] = refreshed;
+        match layouts::live_panel(herdr, &state["panes"][role.as_str()], repo)? {
+            Some(refreshed) => state["panes"][role.as_str()] = refreshed,
+            // Fechado a mao: `ensure_panels` abre de novo.
+            None => {
+                state["panes"].as_object_mut().ok_or("'panes'")?.remove(role.as_str());
+            }
+        }
     }
     let conversation = herdr.pane_get(&binding.pane).map_err(failed)?.get("pane").cloned().ok_or("'pane'")?;
     state["conversation"] = conversation;

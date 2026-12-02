@@ -1,5 +1,6 @@
 """Native Herdr commands. Mutations are never retried after an uncertain result."""
 import json
+import re
 import os
 from pathlib import Path
 import socket
@@ -40,6 +41,19 @@ class Herdr:
             raise RuntimeError('Pane terminal changed; refusing to rearrange it')
         return live
 
+    def live_panel(self, pane, repo):
+        """`panel`, or None when Herdr no longer has that pane (Vini closed it by hand).
+
+        A closed pane holds no one's work, so the caller opens the panel again.
+        """
+        try:
+            live = self.call('pane', 'get', pane['pane_id'])['pane']
+        except RuntimeError as error:
+            if re.search(r'unknown pane|not found|no such|not exist', str(error), re.I):
+                return None
+            raise
+        return self._restored(pane, live, repo)
+
     def panel(self, pane, repo):
         """A Watchdog panel record, refreshed when Herdr restored it after a restart.
 
@@ -47,7 +61,10 @@ class Herdr:
         the same tab, still inside this project folder, is the restored panel;
         anything else is treated as replaced and refused.
         """
-        live = self.call('pane', 'get', pane['pane_id'])['pane']
+        return self._restored(pane, self.call('pane', 'get', pane['pane_id'])['pane'], repo)
+
+    @staticmethod
+    def _restored(pane, live, repo):
         if live['terminal_id'] == pane['terminal_id']:
             return pane
         root = Path(repo).resolve()

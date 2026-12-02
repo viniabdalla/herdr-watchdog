@@ -29,6 +29,17 @@ impl HerdrError {
     pub fn uncertain(&self) -> bool {
         matches!(self, HerdrError::Timeout)
     }
+
+    /// Herdr ja nao tem o pane (o Vini o fechou a mao). Mesmas palavras que `pane_link` e `pane_delivery` no Python.
+    pub fn pane_gone(&self) -> bool {
+        match self {
+            HerdrError::Timeout => false,
+            HerdrError::Failed(message) => {
+                let low = message.to_lowercase();
+                ["unknown pane", "not found", "no such", "not exist"].iter().any(|k| low.contains(k))
+            }
+        }
+    }
 }
 
 impl std::fmt::Display for HerdrError {
@@ -418,4 +429,19 @@ impl Herdr {
     /// Human actions from Progress; callers validate state before closing.
     pub fn agent_focus(&self, pane: &str) -> Result<Value, HerdrError> { self.call(["agent", "focus", pane]) }
     pub fn pane_close(&self, pane: &str) -> Result<Value, HerdrError> { self.call(["pane", "close", pane]) }
+}
+
+#[cfg(test)]
+mod pane_gone_tests {
+    use super::HerdrError;
+
+    #[test]
+    fn a_closed_pane_is_gone_but_a_timeout_or_other_failure_is_not() {
+        // Vini, 2026-12-02: the real Herdr answer for a pane closed by hand.
+        let real = r#"{"error":{"code":"pane_not_found","message":"pane wG:p7 not found"},"id":"cli:pane:get"}"#;
+        assert!(HerdrError::Failed(real.into()).pane_gone());
+        assert!(HerdrError::Failed("unknown pane 'w1:p2'".into()).pane_gone());
+        assert!(!HerdrError::Timeout.pane_gone());
+        assert!(!HerdrError::Failed("permission denied".into()).pane_gone());
+    }
 }

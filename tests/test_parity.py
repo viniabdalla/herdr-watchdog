@@ -2310,6 +2310,28 @@ class LauncherParityTests(unittest.TestCase):
         self.assertIn('was replaced by another terminal', results[1]['stderr'])
         self.assertEqual([c for c in results[1]['herdr'] if c['args'][:2] in (['pane', 'move'], ['pane', 'split'], ['tab', 'create'], ['pane', 'run'])], [])
 
+    def test_a_panel_closed_by_hand_is_opened_again_instead_of_failing(self):
+        # Vini, 2026-12-02: closing the Progress pane made `watchdog-dev` stop at "pane wG:p7 not found".
+        # A pane that no longer exists holds no one's work; only a replaced terminal is refused (test above).
+        box = self.box()
+        results = []
+        for binary in (REFERENCE, SUBJECT):
+            self.reset(box)
+            box.run(binary, ['layout', '4', '--repo', '{repo}'])
+            wstate = next(f for f in (box.root / 'wstate').glob('*.json') if f.name != 'preferences.json')
+            closed = json.loads(wstate.read_text())['panes']['progress']['pane_id']
+            box.herdr.remove_pane(closed)
+            box.herdr.clear_calls()
+            seen = self.normal(box.observe(box.run(binary, ['layout', '4', '--repo', '{repo}'])))
+            self.assertEqual(seen['code'], 0, seen['stderr'])
+            state = json.loads(wstate.read_text())
+            self.assertNotEqual(state['panes']['progress']['pane_id'], closed)
+            self.assertEqual(state['panes']['progress']['launch_state'], 'running')
+            results.append(seen)
+        self.assertEqual(results[1], results[0])
+        created = [c for c in results[1]['herdr'] if c['args'][:2] in (['tab', 'create'], ['pane', 'split'])]
+        self.assertEqual(len(created), 1, 'only the closed panel gets a new terminal')
+
     def test_list_option_prints_the_presets(self):
         seen = self.both(self.box(), ['--list'])
         self.assertIn('4. Conversation + Tasks + Progress', seen['stdout'])
