@@ -1,4 +1,4 @@
-//! Argumentos de `watchdog kit abrir|listar|checar|encerrar` na forma canonica (porta de `main` de
+//! Argumentos de `watchdog kit …` na forma canonica (porta de `main` de
 //! `leader_kit.py`). Tudo o que o `argparse` trataria de outro jeito (erro de uso, ajuda, abreviacao,
 //! `--opcao=valor`, valor vazio ou que comeca com `-`, opcao repetida, escolha invalida) volta como `None`:
 //! o Python responde e nada foi feito.
@@ -7,6 +7,9 @@ use std::collections::HashMap;
 #[derive(Debug, PartialEq)]
 pub enum Kit {
     Abrir(Abrir),
+    Fechar { repo: String, issue: i64, copia: String, comentario: String },
+    Perguntar { repo: String, grupo: String, ticket: String, duvida: Option<String> },
+    Desbloquear { repo: String, grupo: String, ticket: String },
     Listar { repo: String, grupo: Option<String> },
     Checar { repo: String, grupo: String, ticket: String, etapa: i64, resumo: String },
     Encerrar { repo: String, grupo: String, concluida: Vec<String>, bloqueada: Vec<String> },
@@ -103,6 +106,21 @@ pub fn parse(args: &[String]) -> Option<Kit> {
                 modelo: take("modelo"),
                 repo: take("repo")?,
             }))
+        }
+        "fechar" => {
+            let mut f = collect(rest, &["repo", "issue", "copia", "comentario"], &[])?;
+            Some(Kit::Fechar { repo: f.single.remove("repo")?, issue: digits(&f.single.remove("issue")?)?, copia: f.single.remove("copia")?, comentario: f.single.remove("comentario")? })
+        }
+        "perguntar" | "responder" => {
+            let normalized: Vec<String> = rest.iter().map(|s| if s == "--tarefa" { "--ticket".into() } else { s.clone() }).collect();
+            let allowed = if action == "perguntar" { vec!["repo", "grupo", "ticket", "duvida"] } else { vec!["repo", "grupo", "ticket"] };
+            let mut f = collect(&normalized, &allowed, &[])?;
+            let duvida = if action == "perguntar" { Some(f.single.remove("duvida")?) } else { None };
+            Some(Kit::Perguntar { repo: f.single.remove("repo")?, grupo: f.single.remove("grupo")?, ticket: f.single.remove("ticket")?, duvida })
+        }
+        "desbloquear" => {
+            let mut f = collect(rest, &["repo", "grupo", "ticket"], &[])?;
+            Some(Kit::Desbloquear { repo: f.single.remove("repo")?, grupo: f.single.remove("grupo")?, ticket: f.single.remove("ticket")? })
         }
         "listar" => {
             let mut f = collect(rest, &["grupo", "repo"], &[])?;
