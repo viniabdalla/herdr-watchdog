@@ -83,7 +83,8 @@ fn preview_and_check_serve_in_rust_and_write_nothing() {
         assert_eq!(code, 0);
         let data: Value = serde_json::from_str(&out).unwrap();
         assert_eq!(data["agent_reading"], "manual-unobserved");
-        assert_eq!(data["files"].as_array().unwrap().len(), 3);
+        // AGENTS.md e docs/agents/todo.md; um CLAUDE.md ausente e criado pelo `watchdog setup` (F2, 2026-12-02).
+        assert_eq!(data["files"].as_array().unwrap().len(), 2);
     }
     assert_eq!(tree(&b.repo), vec!["TODO.md"]);
     assert!(!b.root.path().exists());

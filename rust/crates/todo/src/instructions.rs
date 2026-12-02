@@ -86,34 +86,121 @@ fn newline_for(raw: &[u8]) -> &'static str {
     }
 }
 
-fn proposed(raw: Option<&[u8]>) -> Result<String> {
+pub const HEADING: &str = "## Watchdog TODO rules";
+const DISPATCH: &str = "## Dispatch";
+const POINTER: &str = "### TODO\n\nTODO.md no formato do Watchdog (`watchdog_todo: 1`). See `docs/agents/todo.md`.";
+
+fn trim_newlines_end(text: &str) -> &str {
+    text.trim_end_matches(['\r', '\n'])
+}
+
+/// `tidy()`: tira as linhas em branco deixadas onde o bloco gerenciado saiu.
+fn tidy(text: &str, nl: &str) -> String {
+    if strip(text).is_empty() {
+        String::new()
+    } else {
+        format!("{}{nl}", trim_newlines_end(text))
+    }
+}
+
+/// `gap()`: junta dois pedacos com uma linha em branco, ignorando as que ja trazem.
+fn gap(left: &str, right: &str, nl: &str) -> String {
+    let left = trim_newlines_end(left);
+    let right = right.trim_start_matches(['\r', '\n']);
+    if left.is_empty() {
+        return right.to_string();
+    }
+    if right.is_empty() {
+        format!("{left}{nl}")
+    } else {
+        format!("{left}{nl}{nl}{right}")
+    }
+}
+
+fn dispatch_at(text: &str) -> Option<usize> {
+    headings(text).into_iter().find(|(title, _, _)| title == DISPATCH).map(|(_, _, offset)| offset)
+}
+
+/// `with_pointer()`: o ponteiro `### TODO` sob `## Agent skills`; `position` (lugar do bloco) acompanha a insercao.
+fn with_pointer(text: &str, position: Option<usize>) -> (String, Option<usize>) {
+    let found = headings(text);
+    let dispatch = found.iter().find(|(title, _, _)| title == DISPATCH).map(|(_, _, offset)| *offset);
+    let new = match dispatch {
+        Some(dispatch) if !found.iter().any(|(title, _, _)| title == "## Agent skills") => {
+            let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
+            let left = trim_newlines_end(&text[..dispatch]);
+            let section = format!("## Agent skills{nl}{nl}{}{nl}{nl}", POINTER.replace('\n', nl));
+            let lead = if left.is_empty() { String::new() } else { format!("{left}{nl}{nl}") };
+            format!("{lead}{section}{}", &text[dispatch..])
+        }
+        _ => in_section(text, "## Agent skills", POINTER, |section| headings(section).iter().any(|(h, _, _)| h == "### TODO")),
+    };
+    let mut position = position;
+    if let Some(at_block) = position {
+        if new.len() != text.len() {
+            let at = text.bytes().zip(new.bytes()).position(|(x, y)| x != y).unwrap_or(text.len());
+            if at <= at_block {
+                position = Some(at_block + new.len() - text.len());
+            }
+        }
+    }
+    (new, position)
+}
+
+/// `proposed()`: no AGENTS.md o bloco gerenciado, com titulo proprio, antes de `## Dispatch`
+/// (o kit cola o Dispatch no contrato de cada executor); no CLAUDE.md, que so importa o
+/// AGENTS.md, um bloco que sobrou e removido.
+fn proposed(raw: Option<&[u8]>, name: &str) -> Result<String> {
     let raw = raw.unwrap_or(b"");
     let text = decode_utf8(raw).map_err(Error)?;
     validate_context(text)?;
     let nl = newline_for(raw);
-    let block = format!("{BEGIN}{nl}{}{END}", BODY.replace('\n', nl));
+    let block = format!("{BEGIN}{nl}{HEADING}{nl}{nl}{}{END}", BODY.replace('\n', nl));
     let markers: Vec<&str> = splitlines(text).into_iter().filter(|l| l.contains("watchdog-todo:")).collect();
-    if markers.is_empty() {
+    let (rest, position) = if markers.is_empty() {
         if text.contains("Watchdog TODO instructions") {
             return Err(Error::new("Unmanaged conflicting instructions; reconcile manually"));
         }
-        let glue = if text.is_empty() || text.ends_with('\n') { "" } else { nl };
-        let result = format!("{text}{glue}{block}{nl}");
-        validate_context(&result)?;
-        return Ok(result);
-    }
-    if markers != [BEGIN, END] || text.matches(BEGIN).count() != 1 || text.matches(END).count() != 1 {
-        return Err(Error::new("Ambiguous managed markers; reconcile manually"));
-    }
-    let start = text.find(BEGIN).unwrap();
-    let end = text.find(END).unwrap() + END.len();
-    if end <= start {
-        return Err(Error::new("Reversed managed markers"));
-    }
-    if text[..start].contains("Watchdog TODO instructions") || text[end..].contains("Watchdog TODO instructions") {
-        return Err(Error::new("Unmanaged conflicting instructions outside managed block"));
-    }
-    let result = format!("{}{block}{}", &text[..start], &text[end..]);
+        if name == "CLAUDE.md" {
+            return Ok(text.to_string());
+        }
+        (text.to_string(), None)
+    } else {
+        if markers != [BEGIN, END] || text.matches(BEGIN).count() != 1 || text.matches(END).count() != 1 {
+            return Err(Error::new("Ambiguous managed markers; reconcile manually"));
+        }
+        let start = text.find(BEGIN).unwrap();
+        let end = text.find(END).unwrap() + END.len();
+        if end <= start {
+            return Err(Error::new("Reversed managed markers"));
+        }
+        if text[..start].contains("Watchdog TODO instructions") || text[end..].contains("Watchdog TODO instructions") {
+            return Err(Error::new("Unmanaged conflicting instructions outside managed block"));
+        }
+        if name == "CLAUDE.md" {
+            let result = tidy(&gap(&text[..start], &text[end..], nl), nl);
+            validate_context(&result)?;
+            return Ok(result);
+        }
+        let rest = format!("{}{}", &text[..start], &text[end..]);
+        match dispatch_at(&rest) {
+            Some(dispatch) if start > dispatch => (tidy(&gap(&text[..start], &text[end..], nl), nl), None),
+            _ => (rest, Some(start)),
+        }
+    };
+    let (rest, position) = with_pointer(&rest, position);
+    let result = match (position, dispatch_at(&rest)) {
+        (Some(position), _) => format!("{}{block}{}", &rest[..position], &rest[position..]),
+        (None, Some(dispatch)) => {
+            let left = &rest[..dispatch];
+            let lead = if strip(left).is_empty() { String::new() } else { format!("{}{nl}{nl}", trim_newlines_end(left)) };
+            format!("{lead}{block}{nl}{nl}{}", &rest[dispatch..])
+        }
+        (None, None) => {
+            let glue = if rest.is_empty() || rest.ends_with('\n') { "" } else { nl };
+            format!("{rest}{glue}{block}{nl}")
+        }
+    };
     validate_context(&result)?;
     Ok(result)
 }
@@ -213,10 +300,7 @@ fn strip_leading_comment(text: &str) -> &str {
 fn todo_proposed(name: &str, raw: Option<&[u8]>) -> Result<String> {
     let mut text = decode_utf8(raw.unwrap_or(b"")).map_err(Error)?.to_string();
     validate_context(&text)?;
-    if name == "AGENTS.md" {
-        let pointer = "### TODO\n\nTODO.md no formato do Watchdog (`watchdog_todo: 1`). See `docs/agents/todo.md`.";
-        text = in_section(&text, "## Agent skills", pointer, |section| headings(section).iter().any(|(h, _, _)| h == "### TODO"));
-    } else if name == TODO_RULE {
+    if name == TODO_RULE {
         // The template points at the Watchdog's own model; the project's copy carries it locally.
         let template = strip_leading_comment(TPL_RULE).replace(
             "modelo `docs/templates/todo.md`\n  do Watchdog",
@@ -269,7 +353,10 @@ pub fn preview(repo: &Path) -> Result<Preview> {
     }
     for name in names {
         let before = read_file(&safe_path(repo, name)?, LIMIT, true)?;
-        let mut after = if NAMES.contains(&name) { proposed(before.as_deref())? } else { String::new() };
+        if name == "CLAUDE.md" && before.is_none() {
+            continue; // `watchdog setup` cria, so com @AGENTS.md
+        }
+        let mut after = if NAMES.contains(&name) { proposed(before.as_deref(), name)? } else { String::new() };
         if name != "CLAUDE.md" {
             let source: Option<&[u8]> = if NAMES.contains(&name) { Some(after.as_bytes()) } else { before.as_deref() };
             after = todo_proposed(name, source)?;

@@ -1,8 +1,10 @@
-"""Prepare a project's local files for Watchdog: TODO.md, CLAUDE.md, ## Dispatch, .gitignore.
+"""Prepare a project's local files for Watchdog in one preview and one apply.
 
-Only creates missing files or appends missing parts; existing text is never
-rewritten. The managed TODO rules (AGENTS.md, docs/agents/todo.md, issue tracker)
-come from `watchdog project-instructions`. Stdlib only.
+Writes TODO.md, CLAUDE.md (only `@AGENTS.md`), AGENTS.md (## Watchdog, the managed
+TODO rules, ## Dispatch), .gitignore, docs/agents/todo.md, the issue tracker's
+local-copy rule and docs/issues/. Only creates missing files or adds missing parts.
+The managed TODO rules are the ones of `watchdog project-instructions`, computed on
+the text this setup is about to write, so one ok covers both. Stdlib only.
 """
 import argparse
 from datetime import date
@@ -11,6 +13,8 @@ import json
 from pathlib import Path
 import re
 import sys
+
+from . import project_instructions
 
 TEMPLATES = Path(__file__).resolve().parents[1]/'docs/templates'
 IGNORED = ('/.worktrees/', '/.watchdog/')
@@ -44,6 +48,20 @@ def dispatch_section(values):
     return section
 
 
+def model(name):
+    """A template without its leading `<!-- ... -->` note."""
+    return re.sub(r'^<!--.*?-->\s*', '', read(TEMPLATES/name), flags=re.S)
+
+
+def before_dispatch(text, section):
+    """Insert `section` right before ## Dispatch, or at the end when there is none."""
+    match = re.search(r'^## Dispatch\s*$', text, re.M)
+    if not match:
+        return append(text, section)
+    left = text[:match.start()].rstrip('\n')
+    return (left+'\n\n' if left else '')+section.rstrip('\n')+'\n\n'+text[match.start():]
+
+
 def append(text, block):
     if not text:
         return block
@@ -67,9 +85,13 @@ def proposals(repo, *, area=None, priority=None, summary=None, dispatch=None, to
         result.append(('CLAUDE.md', claude, append(claude, '@AGENTS.md\n')))
 
     agents = read(repo/'AGENTS.md')
-    if agents is None or not re.search(r'^## Dispatch\s*$', agents, re.M):
-        head = '' if agents is not None else '# '+repo.name+'\n\n'
-        result.append(('AGENTS.md', agents, append(agents or head, dispatch_section(dispatch))))
+    text = agents if agents is not None else '# '+repo.name+'\n'
+    if not re.search(r'^## Watchdog\s*$', text, re.M):
+        text = before_dispatch(text, model('watchdog-agents.md'))
+    if not re.search(r'^## Dispatch\s*$', text, re.M):
+        text = append(text, dispatch_section(dispatch))
+    if text != agents:
+        result.append(('AGENTS.md', agents, text))
 
     ignore = read(repo/'.gitignore')
     lines = (ignore or '').splitlines()
@@ -77,7 +99,30 @@ def proposals(repo, *, area=None, priority=None, summary=None, dispatch=None, to
                and p.lstrip('/') not in lines]
     if missing:
         result.append(('.gitignore', ignore, append(ignore, '\n'.join(missing)+'\n')))
-    return repo, result
+    return repo, instructions(repo, result)
+
+
+def instructions(repo, result):
+    """Add the managed instruction files, computed on the text the setup is about to write."""
+    planned = {name: after for name, _, after in result}
+    tracker = read(repo/project_instructions.TRACKER)
+    if tracker is not None and not re.search(r'^#+ .*docs/issues/', tracker, re.M):
+        planned[project_instructions.TRACKER] = append(tracker, model('issue-tracker-local-copy.md'))
+    names = ('CLAUDE.md', 'AGENTS.md', project_instructions.TODO_RULE,
+             *((project_instructions.TRACKER,) if tracker is not None else ()))
+    for name in names:
+        before = read(repo/name)
+        base = planned.get(name, before)
+        if base is None and name == 'CLAUDE.md':
+            continue
+        after = project_instructions.planned(name, base.encode() if base is not None else None).decode()
+        if after != before:
+            planned[name] = after
+    order = [name for name, _, _ in result]+[n for n in names if n not in [m for m, _, _ in result]]
+    items = [(name, read(repo/name), planned[name]) for name in order if name in planned]
+    if not (repo/'docs/issues').exists():
+        items.append(('docs/issues/README.md', None, read(TEMPLATES/'issues-readme.md')))
+    return items
 
 
 def describe(repo, items):
@@ -95,6 +140,7 @@ def apply(repo, items):
         if read(path) != before:
             raise RuntimeError(name+' mudou durante a preparação; rode preview de novo')
         if before is None:
+            path.parent.mkdir(parents=True, exist_ok=True)
             with path.open('x', encoding='utf-8') as stream:
                 stream.write(after)
         else:

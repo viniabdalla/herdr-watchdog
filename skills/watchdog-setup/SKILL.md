@@ -27,8 +27,7 @@ Termine este passo com cada linha abaixo marcada como *existe* ou *falta*:
 - Remotos: `git -C <repo> remote -v` mostra `origin` (GitHub) e `nas`.
 - GitHub: `gh repo view viniabdalla/<nome> --json visibility,url`.
 - NAS: `ssh nas test -d <central>`.
-- Arquivos: `watchdog setup check --repo <repo> --human` e
-  `watchdog project-instructions check --repo <repo> --human`.
+- Arquivos: `watchdog setup check --repo <repo> --human`.
 - Pré-requisitos, que não são escritos aqui: `GLOSSARY.md`, que vem do `/grill-with-docs`, e
   `docs/agents/issue-tracker.md`, que vem do `/setup-matt-pocock-skills`. Anote o que faltar.
 
@@ -43,19 +42,18 @@ Faça numa única pergunta, e só para os itens que faltam:
 
 ## 3. Mostrar o plano e pedir o ok
 
-Gere as duas prévias:
+Gere a prévia, que cobre todos os arquivos locais de uma vez (TODO, CLAUDE.md, AGENTS.md,
+`.gitignore`, a regra do TODO, a cópia local do tracker e `docs/issues/`):
 
 ```bash
 watchdog setup preview --repo <repo> --human --area … --prioridade … --resumo … [--harness … --model … --effort … --permissions … --tests …]
-watchdog project-instructions preview --repo <repo> > <tmp>/instructions-preview.json
-watchdog project-instructions preview --repo <repo> --human
 ```
 
 Mostre ao Vini, numa só mensagem:
 
 - as ações externas que faltam: `git init -b main`, o GitHub **privado** `viniabdalla/<nome>`
   e o repo central `<central>`;
-- os diffs das duas prévias;
+- o diff da prévia;
 - os pré-requisitos que faltam, vindos do passo 1;
 - o commit "Preparar o projeto para o Watchdog" com push para `nas` e `origin`.
 
@@ -69,25 +67,24 @@ Rode só os itens que faltam, nesta ordem:
 2. `ssh nas git init --bare --initial-branch=main <central>` e depois
    `git -C <repo> remote add nas nas:<central>`
 3. `gh repo create viniabdalla/<nome> --private --source <repo> --remote origin`, sem `--push`
-4. `watchdog setup apply --repo <repo> --confirm`, com os mesmos argumentos da prévia
-5. `watchdog project-instructions apply --repo <repo> --preview-file <tmp>/instructions-preview.json --confirm`.
-   Se ele recusar a prévia por estar velha, gere outra, mostre o diff novo e peça o ok de novo.
+4. `watchdog setup apply --repo <repo> --confirm`, com os mesmos argumentos da prévia.
+   Ele grava tudo o que a prévia mostrou. Se um arquivo mudou depois da prévia, ele recusa sem gravar:
+   gere a prévia de novo e peça o ok de novo.
 
 Se um item falhar, pare. Informe o que já foi criado e o erro.
 
 ## 5. Conferir, commitar e enviar
 
-O passo termina quando os três comandos abaixo passam e o push chega aos dois remotos:
+O passo termina quando os dois comandos abaixo passam e o push chega aos dois remotos:
 
 ```bash
 watchdog setup check --repo <repo> --human
-watchdog project-instructions check --repo <repo> --human
 watchdog todo validate --repo <repo>
 ```
 
 Faça o stage só dos arquivos que esta skill escreveu: `TODO.md`, `CLAUDE.md`, `AGENTS.md`,
-`.gitignore`, `docs/agents/todo.md` e `docs/agents/issue-tracker.md`. Faça o commit
-"Preparar o projeto para o Watchdog" e depois
+`.gitignore`, `docs/agents/todo.md`, `docs/agents/issue-tracker.md` e `docs/issues/README.md`.
+Faça o commit "Preparar o projeto para o Watchdog" e depois
 `git push -u origin main` e `git push nas main`.
 
 ## 6. Relatório

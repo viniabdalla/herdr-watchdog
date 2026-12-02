@@ -1,7 +1,7 @@
 # Project instructions
 
 `watchdog project-instructions preview|check|apply --repo PATH` targets only the
-explicitly selected existing project: AGENTS.md, CLAUDE.md,
+explicitly selected existing project: AGENTS.md, CLAUDE.md (when present),
 `docs/agents/todo.md` and, when present, `docs/agents/issue-tracker.md`. It uses
 TODO format version 1; it neither creates a second task list nor changes TODO.md.
 The project leader owns its content. A worker contract can further restrict edits.
@@ -16,6 +16,16 @@ watchdog project-instructions preview --repo "$project_dir" --human
 watchdog project-instructions apply --repo "$project_dir" --preview-file /tmp/instructions-preview.json --confirm
 watchdog project-instructions check --repo "$project_dir" --human
 ```
+
+`watchdog setup` installs the same managed text in its own single preview/apply,
+computed on the files it is about to create; use this command alone to refresh an
+already prepared project.
+
+The managed block lives only in AGENTS.md, under `## Watchdog TODO rules`, before
+`## Dispatch`: the kit pastes the Dispatch section into every executor contract, so a
+block found inside or after it is moved out. CLAUDE.md only imports AGENTS.md
+(`@AGENTS.md`); a managed block left there is removed and an absent CLAUDE.md is not
+created here. Moving or removing the block only touches the blank lines around it.
 
 Apply displays the supplied diff before writing and requires `--confirm`. It
 recomputes the whole preview under the project lock, so another project, modified

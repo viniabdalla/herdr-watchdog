@@ -617,7 +617,9 @@ class ProjectInstructionsParityTests(unittest.TestCase):
     def test_preview_of_a_bare_project_proposes_every_file_and_warns_about_the_tracker(self):
         seen = self.both(self.args('preview'))
         data = json.loads(seen['stdout'])
-        self.assertEqual([f['status'] for f in data['files']], ['absent'] * 3)
+        # An absent CLAUDE.md is created by `watchdog setup`, not here (F2, 2026-12-02).
+        self.assertEqual([f['path'] for f in data['files']], ['AGENTS.md', 'docs/agents/todo.md'])
+        self.assertEqual([f['status'] for f in data['files']], ['absent'] * 2)
         self.assertEqual(data['agent_reading'], 'manual-unobserved')
         self.assertEqual(list(seen['files']), ['repo/TODO.md'])
 
@@ -625,7 +627,8 @@ class ProjectInstructionsParityTests(unittest.TestCase):
         for action in ('preview', 'check'):
             seen = self.both(self.args(action), prepare=self.rich)
             self.assertEqual(seen['code'], 0)
-            self.assertEqual([f['status'] for f in json.loads(seen['stdout'])['files']][:2], ['outdated', 'outdated'])
+            # CLAUDE.md without a managed block is already what the setup wants (F2, 2026-12-02).
+            self.assertEqual([f['status'] for f in json.loads(seen['stdout'])['files']][:2], ['outdated', 'current'])
         seen = self.both(self.args('check', '--human'), prepare=self.rich)
         self.assertIn('AGENTS.md: outdated', seen['stdout'])
         self.assertIn('@@', seen['stdout'])
@@ -673,7 +676,8 @@ class ProjectInstructionsParityTests(unittest.TestCase):
         self.assertEqual(seen['code'], 0)
         self.assertEqual(json.loads(seen['stdout'])['status'], 'current')
         self.assertIn('watchdog-todo:begin', seen['files']['repo/AGENTS.md'])
-        self.assertIn('Watchdog TODO instructions', seen['files']['repo/CLAUDE.md'])
+        # setup-fix-brief.md F2 (2026-12-02): CLAUDE.md only imports AGENTS.md; the rules are not copied there.
+        self.assertNotIn('Watchdog TODO instructions', seen['files']['repo/CLAUDE.md'])
         self.assertIn('docs/agents/todo.md'.split('/')[-1], ''.join(seen['files']))
         self.assertIn('@@', seen['stderr'])
 

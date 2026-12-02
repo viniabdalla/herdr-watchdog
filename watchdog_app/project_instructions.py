@@ -87,27 +87,92 @@ def validate_context(text):
         raise RuntimeError('Unclosed Markdown fence; reconcile before instruction installation')
 
 
-def proposed(raw):
+HEADING='## Watchdog TODO rules'
+DISPATCH='## Dispatch'
+
+
+def tidy(text, nl):
+    """Remove the blank lines left at the joint where the managed block was taken out."""
+    return text.rstrip('\r\n')+nl if text.strip() else ''
+
+
+def gap(left, right, nl):
+    """Join two pieces of a file with one blank line, ignoring the blank lines they already carry."""
+    left=left.rstrip('\r\n');right=right.lstrip('\r\n')
+    if not left:return right
+    return left+nl+(nl+right if right else '')
+
+
+POINTER='### TODO\n\nTODO.md no formato do Watchdog (`watchdog_todo: 1`). See `docs/agents/todo.md`.'
+
+
+def with_pointer(text, position):
+    """Add the `### TODO` pointer under ## Agent skills; `position` (the block's place) follows the insertion."""
+    found=headings(text)
+    dispatch=next((offset for title,_,offset in found if title==DISPATCH),None)
+    if dispatch is not None and not any(title=='## Agent skills' for title,_,_ in found):
+        nl='\r\n' if '\r\n' in text else '\n'
+        left=text[:dispatch].rstrip('\r\n')
+        section='## Agent skills'+nl+nl+POINTER.replace('\n',nl)+nl+nl
+        new=(left+nl+nl if left else '')+section+text[dispatch:]
+    else:
+        new=in_section(text,'## Agent skills',POINTER,
+                       lambda section:any(h=='### TODO' for h,_,_ in headings(section)))
+    if position is not None and len(new)!=len(text):
+        at=next((i for i,(x,y) in enumerate(zip(text,new)) if x!=y),len(text))
+        if at<=position:position+=len(new)-len(text)
+    return new,position
+
+
+def proposed(raw, name='AGENTS.md'):
+    """AGENTS.md: the managed block, under its own heading, before ## Dispatch.
+
+    The kit pastes ## Dispatch into every executor contract, so the block never stays
+    inside it. CLAUDE.md only imports AGENTS.md: a block left there is removed.
+    """
     text=(raw or b'').decode('utf-8')
     validate_context(text)
     nl='\r\n' if b'\r\n' in (raw or b'') else '\n'
-    block=BEGIN+nl+BODY.replace('\n',nl)+END
+    block=BEGIN+nl+HEADING+nl+nl+BODY.replace('\n',nl)+END
     markers=[line for line in text.splitlines() if 'watchdog-todo:' in line]
     if not markers:
         if 'Watchdog TODO instructions' in text:
             raise RuntimeError('Unmanaged conflicting instructions; reconcile manually')
-        result=text+('' if not text or text.endswith('\n') else nl)+block+nl
-        validate_context(result)
-        return result.encode()
-    if markers != [BEGIN,END] or text.count(BEGIN)!=1 or text.count(END)!=1:
-        raise RuntimeError('Ambiguous managed markers; reconcile manually')
-    start=text.index(BEGIN);end=text.index(END)+len(END)
-    if end<=start:raise RuntimeError('Reversed managed markers')
-    if 'Watchdog TODO instructions' in text[:start]+text[end:]:
-        raise RuntimeError('Unmanaged conflicting instructions outside managed block')
-    result=text[:start]+block+text[end:]
+        if name=='CLAUDE.md':return text.encode()
+        rest,position=text,None
+    else:
+        if markers != [BEGIN,END] or text.count(BEGIN)!=1 or text.count(END)!=1:
+            raise RuntimeError('Ambiguous managed markers; reconcile manually')
+        start=text.index(BEGIN);end=text.index(END)+len(END)
+        if end<=start:raise RuntimeError('Reversed managed markers')
+        if 'Watchdog TODO instructions' in text[:start]+text[end:]:
+            raise RuntimeError('Unmanaged conflicting instructions outside managed block')
+        if name=='CLAUDE.md':
+            result=tidy(gap(text[:start],text[end:],nl),nl)
+            validate_context(result)
+            return result.encode()
+        rest,position=text[:start]+text[end:],start
+        dispatch=next((offset for title,_,offset in headings(rest) if title==DISPATCH),None)
+        if dispatch is not None and start>dispatch:
+            rest,position=tidy(gap(text[:start],text[end:],nl),nl),None
+    rest,position=with_pointer(rest,position)
+    dispatch=next((offset for title,_,offset in headings(rest) if title==DISPATCH),None)
+    if position is not None:
+        result=rest[:position]+block+rest[position:]
+    elif dispatch is not None:
+        left=rest[:dispatch]
+        result=(left.rstrip('\r\n')+nl+nl if left.strip() else '')+block+nl+nl+rest[dispatch:]
+    else:
+        result=rest+('' if not rest or rest.endswith('\n') else nl)+block+nl
     validate_context(result)
     return result.encode()
+
+
+def planned(name, raw):
+    """The managed text of one instruction file, computed from `raw` (None when absent)."""
+    after=proposed(raw,name) if name in NAMES else raw
+    if name!='CLAUDE.md':after=todo_proposed(name,after)
+    return after
 
 
 def safe_path(repo, name):
@@ -156,11 +221,7 @@ def in_section(text, heading, body, present):
 def todo_proposed(name, raw):
     text=(raw or b'').decode('utf-8')
     validate_context(text)
-    if name=='AGENTS.md':
-        pointer='### TODO\n\nTODO.md no formato do Watchdog (`watchdog_todo: 1`). See `docs/agents/todo.md`.'
-        text=in_section(text,'## Agent skills',pointer,
-                        lambda section:any(h=='### TODO' for h,_,_ in headings(section)))
-    elif name==TODO_RULE:
+    if name==TODO_RULE:
         template=read_regular(TEMPLATES/'agents-todo.md').decode()
         template=re.sub(r'^<!--.*?-->\s*','',template,flags=re.S)
         template=template.replace('modelo `docs/templates/todo.md`\n  do Watchdog',
@@ -189,8 +250,8 @@ def preview(repo):
         warnings.append('Falta docs/agents/issue-tracker.md: rode /setup-matt-pocock-skills; o arquivo não será criado.')
     for name in names:
         before=read_regular(safe_path(repo,name),missing=True)
-        after=proposed(before) if name in NAMES else before
-        if name!='CLAUDE.md':after=todo_proposed(name,after)
+        if name=='CLAUDE.md' and before is None:continue  # created by `watchdog setup`, as only @AGENTS.md
+        after=planned(name,before)
         files.append({'path':name,'before_hash':digest(before) if before is not None else None,
             'after':after.decode(),'after_hash':digest(after),
             'status':'absent' if before is None else 'current' if before==after else 'outdated',

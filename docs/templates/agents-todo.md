@@ -65,9 +65,9 @@ Repositório git, GitHub e NAS: o `/watchdog-setup` cria depois do ok do Vini; f
 | Fim do `/grill-with-docs` | `GLOSSARY.md` com os termos decididos na conversa (o contrato do executor exige o arquivo) |
 | `/to-spec` | `docs/issues/` com a cópia local da spec |
 | `/watchdog-setup` | `TODO.md` vazio com as instruções; o `/to-tickets` acrescenta um item por ticket |
-| `/to-spec` | Seção "Cópia local" em `docs/agents/issue-tracker.md`; sem esse arquivo, avise para rodar `/setup-matt-pocock-skills` |
-| `/watchdog-setup` | `AGENTS.md` com `## Dispatch` (modelo `docs/templates/dispatch-agents.md` do Watchdog) |
-| `/watchdog-setup` | `CLAUDE.md` com `@AGENTS.md` e `.gitignore` com `/.worktrees/` e `/.watchdog/` |
+| `/watchdog-setup` | Seção da cópia local em `docs/agents/issue-tracker.md` e a pasta `docs/issues/`; sem o arquivo do tracker, avise para rodar `/setup-matt-pocock-skills` |
+| `/watchdog-setup` | `AGENTS.md` com `## Watchdog`, as regras do TODO e `## Dispatch` (modelos em `docs/templates/` do Watchdog) |
+| `/watchdog-setup` | `CLAUDE.md` só com `@AGENTS.md` e `.gitignore` com `/.worktrees/` e `/.watchdog/` |
 
 ## Manutenção
 
