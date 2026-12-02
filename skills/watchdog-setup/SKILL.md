@@ -37,8 +37,11 @@ Faça numa única pergunta, e só para os itens que faltam:
 
 - Para criar o `TODO.md`: `area`, `prioridade` (alta, média ou baixa) e `resumo` (uma linha).
 - Para criar a seção `## Dispatch`: harness (`codex` ou `claude`), modelo, esforço, permissões
-  e testes obrigatórios dos executores. Os campos sem resposta ficam com o marcador do modelo
-  e entram no relatório final como pendentes. A branch de integração é `main` e o checkout é `<repo>`.
+  e testes obrigatórios dos executores.
+  Also ask which files, services and data executors must preserve (`Limites`, `--limits`),
+  and which operations require a human decision (`Sempre porta única`, `--always-ask`).
+  Unanswered fields retain their template markers; `setup check` names them and exits 1.
+  The integration branch defaults to `main` and its checkout to `<repo>`.
 
 ## 3. Mostrar o plano e pedir o ok
 
@@ -46,7 +49,7 @@ Gere a prévia, que cobre todos os arquivos locais de uma vez (TODO, CLAUDE.md, 
 `.gitignore`, a regra do TODO, a cópia local do tracker e `docs/issues/`):
 
 ```bash
-watchdog setup preview --repo <repo> --human --area … --prioridade … --resumo … [--harness … --model … --effort … --permissions … --tests …]
+watchdog setup preview --repo <repo> --human --area … --prioridade … --resumo … [--harness … --model … --effort … --permissions … --tests … --limits … --always-ask …]
 ```
 
 Mostre ao Vini, numa só mensagem:
