@@ -50,11 +50,25 @@ fn inside(root: &Path, value: Option<&Value>) -> bool {
     }
 }
 
+/// `Herdr.live_panel`: `panel`, ou `None` quando o Herdr ja nao tem o pane (fechado a mao).
+/// Um pane fechado nao guarda trabalho de ninguem: quem chama abre o painel de novo.
+pub fn live_panel(herdr: &Herdr, pane: &Value, repo: &Path) -> Result<Option<Value>, String> {
+    match herdr.pane_get(&field(pane, "pane_id")?) {
+        Err(error) if error.pane_gone() => Ok(None),
+        Err(error) => Err(failed(error)),
+        Ok(live) => restored(pane, &live, repo).map(Some),
+    }
+}
+
 /// `Herdr.panel`: o registro de um painel, atualizado quando o Herdr o restaurou depois de reiniciar
 /// (mesmo pane, mesma aba, ainda dentro do projeto); qualquer outra coisa e "trocado" e recusado.
 pub fn panel(herdr: &Herdr, pane: &Value, repo: &Path) -> Result<Value, String> {
     let live = herdr.pane_get(&field(pane, "pane_id")?).map_err(failed)?;
-    let live = live.get("pane").cloned().ok_or("'pane'")?;
+    restored(pane, &live, repo)
+}
+
+fn restored(pane: &Value, reply: &Value, repo: &Path) -> Result<Value, String> {
+    let live = reply.get("pane").cloned().ok_or("'pane'")?;
     if live.get("terminal_id") == pane.get("terminal_id") && live.get("terminal_id").is_some() {
         return Ok(pane.clone());
     }

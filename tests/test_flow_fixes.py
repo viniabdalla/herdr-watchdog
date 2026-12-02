@@ -137,5 +137,22 @@ class RestoredPanelTests(unittest.TestCase):
                 self.api(other).panel(stored, repo)
 
 
+    def test_a_closed_panel_is_reported_gone_and_other_errors_still_raise(self):
+        # Vini, 2026-12-02: the real Herdr answer for a closed pane.
+        from watchdog_app.herdr import Herdr
+        repo = test_actions.Path(__file__).resolve().parents[1]
+        stored = {'pane_id': 'wG:p7', 'terminal_id': 'term_old', 'tab_id': 'wG:t3'}
+        def gone(*a):
+            raise RuntimeError('{"error":{"code":"pane_not_found","message":"pane wG:p7 not found"},"id":"cli:pane:get"}')
+        def broken(*a):
+            raise RuntimeError('Herdr request timed out')
+        api = Herdr();api.call = gone
+        self.assertIsNone(api.live_panel(stored, repo))
+        with self.assertRaisesRegex(RuntimeError, 'not found'):
+            api.panel(stored, repo)
+        api.call = broken
+        with self.assertRaisesRegex(RuntimeError, 'timed out'):
+            api.live_panel(stored, repo)
+
 if __name__ == '__main__':
     unittest.main()

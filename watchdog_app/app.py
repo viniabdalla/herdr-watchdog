@@ -73,7 +73,13 @@ def ensure_panels(api, state, save, *, roles=('tasks', 'progress', 'artifacts', 
     for role in roles:
         if role in state['panes']:
             # A Herdr restart keeps pane ids but issues new terminal ids.
-            pane = state['panes'][role] = api.panel(state['panes'][role], state['repo'])
+            live = api.live_panel(state['panes'][role], state['repo'])
+            if live is None:
+                del state['panes'][role]  # closed by hand: open it again below
+            else:
+                state['panes'][role] = live
+        if role in state['panes']:
+            pane = state['panes'][role]
             running, foreground = panel_process(api, pane, role, state)
             # Shell prompt hooks can briefly be foreground during startup.
             # Wait for them to finish, but never interrupt or overwrite a busy pane.
@@ -156,13 +162,17 @@ def apply(binding, repo, preset):
         roles = ('tasks', 'progress') if preset == 4 else ('tasks', 'progress', 'artifacts')
         if shutil.which('yazi') and preset != 4:
             roles += ('files',)
-        for role, pane in state['panes'].items():
+        for role, pane in list(state['panes'].items()):
             if role in ('artifacts', 'files') and role not in roles:
                 continue
             if role == 'left_undone':
                 api.checked(pane)
             else:
-                state['panes'][role] = api.panel(pane, repo)
+                live = api.live_panel(pane, repo)
+                if live is None:
+                    del state['panes'][role]  # closed by hand: ensure_panels opens it again
+                else:
+                    state['panes'][role] = live
         conversation = api.call('pane', 'get', binding.pane)['pane']
         state['conversation'] = conversation
         save()
