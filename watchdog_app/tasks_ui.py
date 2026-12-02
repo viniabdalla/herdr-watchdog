@@ -9,6 +9,7 @@ import time
 
 from .actions import Session, Busy
 from .herdr import Herdr
+from .pane_delivery import DeliveryPending
 from .curate import ReviewJob, Awaiting, latest_reply, apply_review
 from .todo import Snapshot, SECTIONS, change
 from .clean_sessions import SETTLED, defaults as clean_defaults
@@ -919,7 +920,7 @@ class TasksUI:
             return True
         if self.mode == 'tasks' and key in tuple('123456789'):
             from .matt_skills import preview
-            self.pending = preview(self.session, key)
+            self.pending = preview(self.session, key, self.snapshot, self.selected)
             self.skill_cursor = len(self.pending['prompt'])
             self.mode, self.scroll = 'skill_preview', 0
             return True
@@ -1263,7 +1264,8 @@ class TasksUI:
                         return
                 except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
                     self.notice = str(error)
-                    if self.mode in ('confirm', 'audit'):
+                    # A saved delivery goes on in the background: close the preview so Enter cannot save a copy (#28).
+                    if self.mode in ('confirm', 'audit') or (self.mode == 'skill_preview' and isinstance(error, DeliveryPending)):
                         self.mode, self.pending = 'tasks', None
         finally:
             restore_tty()
