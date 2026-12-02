@@ -91,3 +91,35 @@ mod tests {
         assert!(!stalled(&job(json!({"phase": "sent", "created_at": old}))));
     }
 }
+
+/// Read-only panel projection. Never acquires a delivery lock: the watcher may
+/// hold it while waiting for a human draft. Only Entrega interprets job phases.
+#[derive(Clone)]
+pub struct HeldDelivery {
+    pub id: String,
+    pub pane: String,
+    pub session: Option<String>,
+    pub line: String,
+    pub since: f64,
+}
+
+pub fn panel_deliveries(entrega: &crate::Entrega) -> Vec<HeldDelivery> {
+    let mut result = vec![];
+    let Ok(entries) = std::fs::read_dir(entrega.locks.root()) else { return result };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !(name.ends_with(".pending.json") || (name.contains(".queued.") && name.ends_with(".json"))) { continue; }
+        let Ok(job) = load_job(&path) else { continue };
+        if !stalled(&job) { continue; }
+        let Some(since) = stalled_since(&job) else { continue };
+        let pane = job.get("pane").and_then(Value::as_str).unwrap_or("").to_string();
+        let phase = if job.get("phase").and_then(Value::as_str) == Some("held") { "parada" } else { "aguardando o compositor" };
+        let text = job.get("text").and_then(Value::as_str).unwrap_or("");
+        let line = format!("Entrega {phase} · {pane} · {} · {}", excerpt(text), release_text(&pane));
+        result.push(HeldDelivery { id: crate::recovery::delivery_id(&job, &path_str(&path)), pane,
+            session: job.get("session").and_then(Value::as_str).map(str::to_string), line, since });
+    }
+    result.sort_by(|a, b| a.since.total_cmp(&b.since).then(a.id.cmp(&b.id)));
+    result
+}

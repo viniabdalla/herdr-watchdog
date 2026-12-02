@@ -5,6 +5,9 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+watchdog-todo = { path = "../todo" }
+watchdog-despacho = { path = "../despacho" }
+watchdog-entrega = { path = "../entrega" }
 watchdog-identidade = { path = "../identidade" }
 watchdog-base = { path = "../base" }
 serde_json = { version = "1", features = ["preserve_order"] }
