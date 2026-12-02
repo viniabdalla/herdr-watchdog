@@ -413,3 +413,9 @@ pub fn request(socket: &Path, method: &str, params: Value) -> Result<Value, Herd
     let value: Value = serde_json::from_str(&answer).map_err(|e| HerdrError::Failed(e.to_string()))?;
     reply(value)
 }
+
+impl Herdr {
+    /// Human actions from Progress; callers validate state before closing.
+    pub fn agent_focus(&self, pane: &str) -> Result<Value, HerdrError> { self.call(["agent", "focus", pane]) }
+    pub fn pane_close(&self, pane: &str) -> Result<Value, HerdrError> { self.call(["pane", "close", pane]) }
+}

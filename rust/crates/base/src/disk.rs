@@ -500,3 +500,10 @@ mod tests {
         assert_ne!(uuid4(), id);
     }
 }
+
+/// Sorted directory inventory. Missing/unreadable folders have no entries.
+pub fn directory_entries(path: &Path) -> Vec<PathBuf> {
+    let mut entries: Vec<_> = fs::read_dir(path).into_iter().flatten().filter_map(Result::ok).map(|e| e.path()).collect();
+    entries.sort();
+    entries
+}

@@ -5,4 +5,5 @@
 pub mod launcher;
 pub mod layouts;
 pub mod picker;
+pub mod progress;
 pub mod serve;
