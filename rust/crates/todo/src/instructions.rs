@@ -217,15 +217,11 @@ fn todo_proposed(name: &str, raw: Option<&[u8]>) -> Result<String> {
         let pointer = "### TODO\n\nTODO.md no formato do Watchdog (`watchdog_todo: 1`). See `docs/agents/todo.md`.";
         text = in_section(&text, "## Agent skills", pointer, |section| headings(section).iter().any(|(h, _, _)| h == "### TODO"));
     } else if name == TODO_RULE {
-        // Caminho do checkout do proprio Watchdog que o modelo cita e a copia do projeto nao deve levar
-        // (escrito em duas partes: esta gaveta nunca conhece o Herdr, ver `never_does.rs`).
-        let checkout = concat!("/home/tropico/Projects/her", "dr-watchdog");
-        let template = strip_leading_comment(TPL_RULE)
-            .replace(
-                &format!("modelo `docs/templates/todo.md`\n  em `{checkout}`"),
-                "modelo na seção \"Modelo local do TODO.md\" deste arquivo",
-            )
-            .replace(&format!(" (`{checkout}`)"), "");
+        // The template points at the Watchdog's own model; the project's copy carries it locally.
+        let template = strip_leading_comment(TPL_RULE).replace(
+            "modelo `docs/templates/todo.md`\n  do Watchdog",
+            "modelo na seção \"Modelo local do TODO.md\" deste arquivo",
+        );
         if raw.is_none() {
             text = template;
         } else {
@@ -235,7 +231,7 @@ fn todo_proposed(name: &str, raw: Option<&[u8]>) -> Result<String> {
                 text = append_section(&text, heading, strip(&template[start + heading.len()..end]));
             }
         }
-        let block = format!("```markdown\n{}\n```", rstrip(TPL_TODO));
+        let block = format!("````markdown\n{}\n````", rstrip(TPL_TODO));
         text = append_section(&text, "## Modelo local do TODO.md", &block);
     } else if name == TRACKER {
         let trigger = strip(strip_leading_comment(TPL_TRACKER)).to_string();
