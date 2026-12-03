@@ -242,36 +242,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: T40 (#64).
   Aceite:
     The criteria of issue #65.
-- [ ] T54 (#80) Kit parity tests stable under load
-  ID: 28ef24eb-14ad-45ed-88db-8728e641b274
-  Resumo:
-    The kit parity tests stop failing when the machine is busy (Python and Rust poll the agent a different number of times).
-  Origem: pedido-humano
-  Referência: spec #78 and issue #80 (docs/issues/80-t54-kit-parity-under-load.md)
-  Execução:
-    Livre para começar.
-  Aceite:
-    The criteria of issue #80.
-- [ ] T56 (#82) One spelling for the project path in setup and project-instructions
-  ID: 5a908108-9fa1-418d-b2e7-1d67736b3647
-  Resumo:
-    Setup and project-instructions accept ~/nextcloud and /run/media and always write /mnt/nextcloud.
-  Origem: pedido-humano
-  Referência: spec #78 and issue #82 (docs/issues/82-t56-one-path-spelling.md)
-  Execução:
-    Livre para começar.
-  Aceite:
-    The criteria of issue #82.
-- [ ] T58 (#83) watchdog-dev refuses to write instructions from stale templates
-  ID: 11bf7ca4-2a13-4541-a179-ecd0d01051de
-  Resumo:
-    When templates changed and the binary was not rebuilt, watchdog-dev warns and refuses apply.
-  Origem: pedido-humano
-  Referência: spec #78 and issue #83 (docs/issues/83-t58-stale-templates-guard.md)
-  Execução:
-    Livre para começar.
-  Aceite:
-    The criteria of issue #83.
 ## Bloqueado
 - [ ] [Verificação] Dar aceite ao modo Para um agente
   ID: 56b84864-b28d-4a82-b341-84b8d3545e3e
@@ -296,6 +266,36 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-03 T54 (#80) Kit parity tests stable under load
+  ID: 28ef24eb-14ad-45ed-88db-8728e641b274
+  Resumo:
+    The kit parity tests stop failing when the machine is busy (Python and Rust poll the agent a different number of times).
+  Origem: pedido-humano
+  Referência: spec #78 and issue #80 (docs/issues/80-t54-kit-parity-under-load.md)
+  Execução:
+    Codex executor (kit group spec78), commit 699eced, integrated in b27c587. Kit parity collapses adjacent identical read-only agent get/read polls; every mutation, distinct read, delivery and file stays compared.
+  Aceite:
+    Criteria of issue met; executor: 10x6 kit parity runs per mode under CPU load OK; leader final run on drawers c4aecbf under the lock: default 1081 OK, full controls 1081 OK, rust/check.sh OK, release parity 175 OK. Issue closed.
+- [x] 2026-12-03 T56 (#82) One spelling for the project path in setup and project-instructions
+  ID: 5a908108-9fa1-418d-b2e7-1d67736b3647
+  Resumo:
+    Setup and project-instructions accept ~/nextcloud and /run/media and always write /mnt/nextcloud.
+  Origem: pedido-humano
+  Referência: spec #78 and issue #82 (docs/issues/82-t56-one-path-spelling.md)
+  Execução:
+    Codex executor (kit group spec78), commit 064f8d2, integrated in a557f43. Setup and project-instructions share one canonical project path: symlinks resolved, /mnt/nextcloud spelling only for the same device and inode; symlinked docs/agents still refused.
+  Aceite:
+    Criteria of issue met; executor: focused 50 Python + 21 Rust OK; default suite had only the known Tasks preview PTY flake; leader final run on drawers c4aecbf under the lock: default 1081 OK, full controls 1081 OK, rust/check.sh OK, release parity 175 OK. Issue closed.
+- [x] 2026-12-03 T58 (#83) watchdog-dev refuses to write instructions from stale templates
+  ID: 11bf7ca4-2a13-4541-a179-ecd0d01051de
+  Resumo:
+    When templates changed and the binary was not rebuilt, watchdog-dev warns and refuses apply.
+  Origem: pedido-humano
+  Referência: spec #78 and issue #83 (docs/issues/83-t58-stale-templates-guard.md)
+  Execução:
+    Codex executor (kit group spec78), commit c1a476d, integrated in c4aecbf. The binary embeds a build-time digest of docs/templates; with stale templates, apply refuses before writing, check and preview warn and run.
+  Aceite:
+    Criteria of issue met; executor: Rust guard tests OK; leader final run on drawers c4aecbf under the lock: default 1081 OK, full controls 1081 OK, rust/check.sh OK, release parity 175 OK. Issue closed.
 - [x] 2026-12-02 T57 (#84) setup check warns when the global watchdog cannot read the project's TODO.md
   ID: 571dc42e-29fd-4866-aa77-c278e03c5201
   Resumo:

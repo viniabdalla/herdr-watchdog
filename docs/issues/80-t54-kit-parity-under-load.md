@@ -1,11 +1,11 @@
 ---
 number: 80
 title: "T54: Kit parity tests stable under load"
-state: open
+state: closed
 labels: ["ready-for-agent"]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/80
 blocked_by: []
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 ## Parent
@@ -26,3 +26,10 @@ The kit parity tests give the same result when the machine is busy. Today `test_
 ## Blocked by
 
 None (can start immediately).
+
+
+## Comentários
+
+### 2026-12-03T03:51:23Z · viniabdalla
+
+T54 concluído: commit 699eced, integrated in b27c587. Kit parity ignores repeated identical read-only polls; mutations and order still compared. Executor: 10x6 runs per mode under CPU load OK. Leader final run on drawers c4aecbf under the lock: default 1081 OK, full controls 1081 OK, rust/check.sh OK, release parity 175 OK.

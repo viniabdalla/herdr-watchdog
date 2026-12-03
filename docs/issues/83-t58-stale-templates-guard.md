@@ -1,11 +1,11 @@
 ---
 number: 83
 title: "T58: watchdog-dev refuses to write instructions from stale templates"
-state: open
+state: closed
 labels: ["ready-for-agent"]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/83
 blocked_by: []
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 ## Parent
@@ -25,3 +25,10 @@ updated: 2026-12-02
 ## Blocked by
 
 None (can start immediately).
+
+
+## Comentários
+
+### 2026-12-03T03:51:33Z · viniabdalla
+
+T58 concluído: commit c1a476d, integrated in c4aecbf. Build-time template digest; stale apply refuses before writing, check and preview warn. Leader final run on drawers c4aecbf under the lock: default 1081 OK, full controls 1081 OK, rust/check.sh OK, release parity 175 OK.
