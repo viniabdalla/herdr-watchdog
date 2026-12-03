@@ -1820,9 +1820,32 @@ def kit_open(ticket='T40', group='g1', *extra):
             '--leva', 'Tema A', '--aceite', 'docs/issues/9.md', '--spec', 'docs/spec.md', '--repo', '{repo}', *extra]
 
 
+def kit_poll_trace(calls):
+    """Spec #78 L65: collapse adjacent identical read-only polling cycles.
+
+    A mutation is a hard boundary. Keep the full arguments and the order of
+    distinct reads; only the number of repeats of the same cycle is volatile.
+    """
+    trace = []
+    reads = []
+    for call in calls:
+        if call[:2] not in (['agent', 'get'], ['agent', 'read']):
+            trace.extend(reads)
+            reads = []
+            trace.append(call)
+            continue
+        reads.append(call)
+        for size in range(1, len(reads) // 2 + 1):
+            if reads[-size:] == reads[-2 * size:-size]:
+                del reads[-size:]
+                break
+    return trace + reads
+
+
 def observe_kit(box, *results):
     """Everything observable about a kit run, minus what differs between two runs of the same behavior:
-    ids, clocks and the paths of the sandbox. Files are the registry, the retained contracts and the group state."""
+    ids, clocks, sandbox paths and identical read-only polling repetitions (#78 L65).
+    Files are the registry, the retained contracts and the group state."""
     files = {}
     for sub in ('repo/.watchdog', 'wstate'):
         base = box.root / sub
@@ -1832,7 +1855,7 @@ def observe_kit(box, *results):
     registry = box.registry()
     ids = [r['id'] for r in registry['executors']] if registry else []
     seen = dict(results=[dict(stdout=box.norm(p.stdout), stderr=box.norm(p.stderr), code=p.returncode) for p in results],
-                files=files, herdr=[c['args'] for c in box.herdr.calls() if c['via'] == 'cli'],
+                files=files, herdr=kit_poll_trace([c['args'] for c in box.herdr.calls() if c['via'] == 'cli']),
                 git=box.log('git-calls.jsonl'), notify=box.log('notify-calls.jsonl'),
                 branches=box.git('branch', '--format=%(refname:short)').split(),
                 worktrees=sorted(p.name for p in (box.repo / '.worktrees').glob('*')) if (box.repo / '.worktrees').exists() else [],
@@ -1883,8 +1906,9 @@ class KitParityTests(unittest.TestCase):
         self.assertIn('watchdog/<ID8>/T40', seen['branches'])
         verbs = [' '.join(c[:2]) for c in seen['herdr']]
         # spec #66, story 36: the contract goes through the send door (one paste, one Enter), never `agent prompt`
-        self.assertEqual(verbs, ['tab create', 'agent start', 'pane get', 'agent get', 'agent get', 'agent read', 'agent read',
-                                 'pane send-text', 'pane send-keys', 'agent get', 'agent read', 'agent get', 'agent read', 'pane get'])
+        # #78 L65: identical read-only polls vary with scheduling; every mutation stays ordered.
+        self.assertEqual(verbs, ['tab create', 'agent start', 'pane get', 'agent get', 'agent read',
+                                 'pane send-text', 'pane send-keys', 'agent get', 'agent read', 'pane get'])
         create = seen['herdr'][0]
         self.assertEqual(create[create.index('--label') + 1], 'Tema A')
         self.assertEqual(seen['panes'][-1]['agent'], 'codex')
