@@ -12,6 +12,8 @@
 //!  3. senao, a raiz do repo onde o binario foi compilado.
 //! O interpretador e `WATCHDOG_PYTHON` ou `python3`.
 mod routes;
+mod template_digest;
+mod template_guard;
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -90,6 +92,9 @@ fn main() -> ExitCode {
         root: entry.as_deref().and_then(Path::parent).map(|dir| dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf())),
         python: panel_python(&vars),
     };
+    if template_guard::refuses(&args, process.root.as_deref()) {
+        return ExitCode::from(1);
+    }
     // Argumento que nao e UTF-8: o Python o le por substituicao; deixe com ele.
     let strings: Option<Vec<String>> = args.iter().map(|a| a.to_str().map(str::to_string)).collect();
     let answer = match strings {
