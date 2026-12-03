@@ -1,10 +1,12 @@
 """watchdog setup: creates only what is missing and never rewrites existing text."""
 from contextlib import redirect_stdout
 import io
+import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -33,6 +35,40 @@ class ProjectSetupTests(unittest.TestCase):
                                               today='2026-11-28', **extra)
         project_setup.apply(repo, items)
         return [name for name, _, _ in items]
+
+    def test_setup_through_symlink_writes_resolved_checkout(self):
+        # Spec #78 L62, L71: project aliases resolve before writing Dispatch.
+        alias = self.repo.parent/'alias'
+        alias.symlink_to(self.repo, target_is_directory=True)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(project_setup.main(['apply', '--confirm', '--repo', str(alias)]), 0)
+        self.assertIn('Checkout de integração: `'+str(self.repo)+'`',
+                      (self.repo/'AGENTS.md').read_text())
+
+    def test_setup_second_mount_uses_canonical_only_for_same_directory(self):
+        # Spec #78 L62, L71: compare device and inode, never rewrite by prefix alone.
+        from watchdog_app import project_paths
+        mount = self.repo.parent/'second-mount'
+        canonical = self.repo.parent/'canonical'
+        mount.mkdir()
+        canonical.mkdir()
+        for case in ('same', 'different', 'missing'):
+            with self.subTest(case=case):
+                source = mount/case
+                source.mkdir()
+                target = canonical/case
+                if case == 'same':
+                    target.symlink_to(source, target_is_directory=True)
+                elif case == 'different':
+                    target.mkdir()
+                expected = target if case == 'same' else source
+                with patch.object(project_paths, 'SECOND_MOUNT', mount), \
+                     patch.object(project_paths, 'CANONICAL_MOUNT', canonical), \
+                     redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(project_setup.main(['apply', '--confirm', '--repo', str(source)]), 0)
+                self.assertEqual(json.loads(out.getvalue())['project'], str(expected))
+                self.assertIn('Checkout de integração: `'+str(expected)+'`',
+                              (source/'AGENTS.md').read_text())
 
     def test_check_names_every_unfilled_template_field_in_json_and_human_output(self):
         # Spec #78 L41-42, L60, L71: existing template markers cannot pass check.

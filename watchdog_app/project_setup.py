@@ -17,6 +17,7 @@ import subprocess
 import sys
 
 from . import project_instructions
+from .project_paths import canonical_project
 
 TEMPLATES = Path(__file__).resolve().parents[1]/'docs/templates'
 IGNORED = ('/.worktrees/', '/.watchdog/')
@@ -72,7 +73,7 @@ def append(text, block):
 
 
 def proposals(repo, *, area=None, priority=None, summary=None, dispatch=None, today=None):
-    repo = Path(repo).resolve()
+    repo = canonical_project(repo)
     if not repo.is_dir():
         raise RuntimeError('Escolha uma pasta de projeto existente')
     dispatch = {'branch': 'main', 'checkout': str(repo), **(dispatch or {})}

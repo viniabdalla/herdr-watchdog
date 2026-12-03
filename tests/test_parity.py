@@ -771,7 +771,7 @@ class ProjectInstructionsParityTests(unittest.TestCase):
             (box.repo / 'AGENTS.md').write_bytes(b'ab\xff')
         self.assertEqual(self.both(self.args('preview'), prepare=bad_utf8)['code'], 1)
 
-    def test_symlinked_instruction_directory_and_project_path_are_refused(self):
+    def test_symlinked_instruction_directory_is_refused_but_project_alias_is_accepted(self):
         def dirlink(box):
             (box.repo / 'elsewhere').mkdir()
             (box.repo / 'docs').symlink_to(box.repo / 'elsewhere')
@@ -788,7 +788,16 @@ class ProjectInstructionsParityTests(unittest.TestCase):
         def projlink(box):
             (box.root / 'alias').symlink_to(box.repo)
         seen = self.both(['project-instructions', 'preview', '--repo', '{repo}/../alias'], prepare=projlink)
-        self.assertEqual(seen['code'], 1)
+        # Spec #78 L62: root aliases work; instruction-directory aliases stay refused.
+        self.assertEqual(seen['code'], 0)
+        self.assertEqual(json.loads(seen['stdout'])['project'], '<SANDBOX>/repo')
+        self.assertEqual(seen, self.both(self.args('preview')))
+        def agentslink(box):
+            (box.repo/'docs').mkdir()
+            (box.repo/'elsewhere').mkdir()
+            (box.repo/'docs/agents').symlink_to(box.repo/'elsewhere')
+        self.assertIn('Symlink instruction directory refused',
+                      self.both(self.args('preview'), prepare=agentslink)['stderr'])
         self.assertEqual(self.both(['project-instructions', 'preview', '--repo', '{repo}/nope'])['stderr'].strip(),
                          'Watchdog: Select an existing project')
 

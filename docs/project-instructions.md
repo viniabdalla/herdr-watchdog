@@ -6,6 +6,12 @@ explicitly selected existing project: AGENTS.md, CLAUDE.md (when present),
 TODO format version 1; it neither creates a second task list nor changes TODO.md.
 The project leader owns its content. A worker contract can further restrict edits.
 
+Setup and project-instructions resolve symlinks in the selected project path.
+For paths under `/run/media/tropico/KINGSTON240/nextcloud/`, they prefer
+`/mnt/nextcloud/` only when the corresponding directory has the same device and
+inode. Setup writes that spelling in `Checkout de integração`. Symlinked instruction
+files or directories inside the project remain refused by project-instructions.
+
 Preview is read-only and includes each file's status, SHA-256, complete proposed
 content and exact unified diff. `--human` renders the diff directly. Check reports
 absent/outdated/current per file. Preserve the JSON preview for confirmation:
@@ -32,7 +38,8 @@ recomputes the whole preview under the project lock, so another project, modifie
 proposal, changed user rules or stale source fails closed. User text outside the
 managed markers stays byte-for-byte intact, including CRLF and trailing content.
 A second installation is a no-op. Unsupported/fenced/ambiguous marker boundaries,
-unmanaged conflicting copies, symlinks and hard links require manual resolution.
+unmanaged conflicting copies, symlinked instruction files/directories and hard links
+require manual resolution.
 Concurrent saves are detected at atomic exchange; competing versions are retained
 in Watchdog state. Each file is installed independently. A later-file failure
 reports partial installation and requires a fresh preview rather than rolling back
