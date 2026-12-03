@@ -262,16 +262,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Livre para começar.
   Aceite:
     The criteria of issue #82.
-- [ ] T57 (#84) setup check warns when the global watchdog cannot read the project's TODO.md
-  ID: 571dc42e-29fd-4866-aa77-c278e03c5201
-  Resumo:
-    A warning, not a failure, naming watchdog-dev when the global watchdog rejects the TODO.
-  Origem: pedido-humano
-  Referência: spec #78 and issue #84 (docs/issues/84-t57-global-watchdog-warning.md)
-  Execução:
-    Bloqueado por: T55 (#81).
-  Aceite:
-    The criteria of issue #84.
 - [ ] T58 (#83) watchdog-dev refuses to write instructions from stale templates
   ID: 11bf7ca4-2a13-4541-a179-ecd0d01051de
   Resumo:
@@ -306,6 +296,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-02 T57 (#84) setup check warns when the global watchdog cannot read the project's TODO.md
+  ID: 571dc42e-29fd-4866-aa77-c278e03c5201
+  Resumo:
+    A warning, not a failure, naming watchdog-dev when the global watchdog rejects the TODO.
+  Origem: pedido-humano
+  Referência: spec #78 and issue #84 (docs/issues/84-t57-global-watchdog-warning.md)
+  Execução:
+    Codex executor (kit group spec78), commit c9048cc, integrated in 34a00ad. setup check probes the PATH watchdog with todo validate and warns on stderr; exit status and JSON unchanged.
+  Aceite:
+    Criteria of issue #84 met; executor suites 1076 tests per mode OK, rust/check.sh OK; leader focused setup tests (15) under the lock on 34a00ad OK; watchdog-dev setup check on drawers prints the warning for ~/.local/bin/watchdog. Issue closed.
 - [x] 2026-12-02 T55 (#81) Setup and kit name unfilled placeholder fields
   ID: 26cf0e0f-9da1-4677-b131-915b1beac494
   Resumo:
