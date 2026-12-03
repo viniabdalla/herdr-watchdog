@@ -19,3 +19,6 @@ watchdog-ui = { path = "../ui" }
 
 [dev-dependencies]
 serde_json = "1"
+
+[build-dependencies]
+watchdog-base = { path = "../base" }

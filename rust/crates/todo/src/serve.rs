@@ -7,6 +7,12 @@ use watchdog_base::route::{Answer, Serves};
 
 pub const SERVES: Serves = Serves { words: &["todo", "project-instructions", "project-plan"], bare: false };
 
+/// Instruction-template consumers, including setup forms not served natively.
+/// The entry can guard them without duplicating this drawer's command words.
+pub fn uses_instruction_templates(word: Option<&str>) -> bool {
+    matches!(word, Some("project-instructions" | "setup"))
+}
+
 /// `args` e a invocacao inteira, com a palavra do subcomando na frente.
 pub fn handle(args: &[String], process: &Process) -> Answer {
     let rest = args.get(1..).unwrap_or(&[]);
