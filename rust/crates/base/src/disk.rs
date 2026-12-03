@@ -507,3 +507,19 @@ pub fn directory_entries(path: &Path) -> Vec<PathBuf> {
     entries.sort();
     entries
 }
+
+/// Resolve project aliases and prefer the canonical mount only for the same directory.
+/// Spec #78 L62: both device and inode must match.
+pub fn canonical_project(path: &Path) -> PathBuf {
+    use std::os::unix::fs::MetadataExt;
+    let resolved = resolve(path);
+    if let Ok(relative) = resolved.strip_prefix("/run/media/tropico/KINGSTON240/nextcloud") {
+        let candidate = Path::new("/mnt/nextcloud").join(relative);
+        if let (Ok(source), Ok(target)) = (std::fs::metadata(&resolved), std::fs::metadata(&candidate)) {
+            if source.dev() == target.dev() && source.ino() == target.ino() {
+                return candidate;
+            }
+        }
+    }
+    resolved
+}

@@ -10,6 +10,7 @@ import re
 import sys
 import tempfile
 from .todo import locked, exchange, preserve
+from .project_paths import canonical_project
 import uuid
 
 BEGIN='<!-- watchdog-todo:begin -->'
@@ -47,11 +48,9 @@ def digest(raw):
 
 
 def project(repo):
-    path=Path(repo).absolute()
-    if any(p.is_symlink() for p in (path,*path.parents)):
-        raise RuntimeError('Symlink project path refused')
+    path=canonical_project(repo)
     if not path.is_dir():raise RuntimeError('Select an existing project')
-    return path.resolve()
+    return path
 
 
 def read_regular(path, limit=LIMIT, missing=False):

@@ -4,7 +4,7 @@
 //!
 //! Nunca faz: gravar sem a previa exata e a confirmacao explicita; sobrescrever
 //! um arquivo que mudou depois da previa (a troca atomica devolve a versao
-//! concorrente, que e guardada); seguir symlink de projeto ou de pasta de
+//! concorrente, que e guardada); seguir symlink de pasta de
 //! instrucoes; criar `docs/agents/issue-tracker.md`; afirmar que um agente leu
 //! as instrucoes (`agent_reading` fica `manual-unobserved`). A leitura limitada
 //! e a recusa de symlink/arquivo nao regular sao da Base (`disk::read_strict`).
@@ -43,17 +43,14 @@ pub fn read_file(path: &Path, limit: u64, missing_ok: bool) -> Result<Option<Vec
     disk::read_strict(path, limit, missing_ok).map_err(|r| Error(r.message(path)))
 }
 
-/// `project()`: caminho absoluto, sem symlink no caminho, que e uma pasta; devolve o resolvido.
+/// Resolve project aliases and use the shared canonical mount spelling.
 pub fn project(repo: &Path, cwd: &Path) -> Result<PathBuf> {
     let joined = if repo.is_absolute() { repo.to_path_buf() } else { cwd.join(repo) };
     let shown = PathBuf::from(disk::py_path_str(&joined));
-    if shown.ancestors().any(disk::is_symlink) {
-        return Err(Error::new("Symlink project path refused"));
-    }
     if !shown.is_dir() {
         return Err(Error::new("Select an existing project"));
     }
-    Ok(disk::resolve(&shown))
+    Ok(disk::canonical_project(&shown))
 }
 
 fn validate_context(text: &str) -> Result<()> {
