@@ -205,6 +205,7 @@ def cli(args):
         if (g, v) == ('pane', 'process-info'):
             p = pane_of(state, rest[rest.index('--pane') + 1])
             foreground = p.get('foreground') or [{'pid': pid} for pid in p.get('pids', [])]
+            foreground = [dict(proc, pid=os.getppid()) if proc.get('pid') == '<caller>' else proc for proc in foreground]
             return json.dumps({'result': {'process_info': {'shell_pid': 1, 'foreground_processes': foreground}}}), 0, ''
         if (g, v) == ('plugin', 'pane'):  # `plugin pane open ...`
             return json.dumps({'result': {'pane_id': 'w1:picker', 'entrypoint': 'picker', 'focused': True}}), 0, ''

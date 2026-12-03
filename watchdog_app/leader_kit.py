@@ -28,6 +28,12 @@ def configuration(repo):
     if not match:
         raise RuntimeError('AGENTS.md precisa da seção Dispatch')
     section = match[1]
+    for label in ('Branch de integração', 'Checkout de integração', 'Harness dos executores',
+                  'Modelo dos executores', 'Esforço dos executores', 'Permissões dos executores',
+                  'Testes obrigatórios', 'Limites', 'Sempre porta única'):
+        found = re.search(r'^'+label+r':\s*([^\n]+)', section, re.M)
+        if found and re.search(r'<[^<>\n]+>', found[1]):
+            raise RuntimeError('Dispatch field '+label+' still holds a placeholder')
     values = {}
     for key, label in (('integration', 'Branch de integração'),
                        ('model', 'Modelo dos executores'),

@@ -67,7 +67,24 @@ def panel_process(api, pane, role, state):
     return False, foreground
 
 
+def panel_command(role, state):
+    if role == 'files':
+        return ['yazi', '--client-id', state['yazi_client_id'], state['repo']]
+    argv = [sys.executable, str(ROOT / 'watchdog'), 'panel', role, '--repo',
+            state['repo'], '--yazi-client-id', state['yazi_client_id']]
+    if state.get('binding_file'):
+        argv += ['--binding-file', state['binding_file']]
+    return argv
+
+
+def own_launcher(pane, foreground):
+    # The process-info CLI child can share our foreground process group.
+    return (pane['pane_id'] == os.environ.get('HERDR_PANE_ID') and
+            any(p.get('pid') == os.getpid() for p in foreground))
+
+
 def ensure_panels(api, state, save, *, roles=('tasks', 'progress', 'artifacts', 'files'), split_target=None):
+    self_role = None
     staging = anchor = None
     workspace = state['binding']['workspace']
     for role in roles:
@@ -81,6 +98,11 @@ def ensure_panels(api, state, save, *, roles=('tasks', 'progress', 'artifacts', 
         if role in state['panes']:
             pane = state['panes'][role]
             running, foreground = panel_process(api, pane, role, state)
+            if own_launcher(pane, foreground):
+                self_role = role
+                pane['launch_state'] = 'self'
+                save()
+                continue
             # Shell prompt hooks can briefly be foreground during startup.
             # Wait for them to finish, but never interrupt or overwrite a busy pane.
             deadline = time.monotonic() + 1
@@ -112,13 +134,7 @@ def ensure_panels(api, state, save, *, roles=('tasks', 'progress', 'artifacts', 
             state['panes'][role] = pane
             save()
         api.call('pane', 'rename', pane['pane_id'], 'Watchdog ' + role.title())
-        if role == 'files':
-            argv = ['yazi', '--client-id', state['yazi_client_id'], state['repo']]
-        else:
-            argv = [sys.executable, str(ROOT / 'watchdog'), 'panel', role, '--repo',
-                    state['repo'], '--yazi-client-id', state['yazi_client_id']]
-            if role in ('tasks', 'progress', 'agents', 'artifacts') and state.get('binding_file'):
-                argv += ['--binding-file', state['binding_file']]
+        argv = panel_command(role, state)
         pane['launch_state'] = 'starting'
         save()
         api.call('pane', 'run', pane['pane_id'], shell_command(argv))
@@ -132,6 +148,8 @@ def ensure_panels(api, state, save, *, roles=('tasks', 'progress', 'artifacts', 
             if time.monotonic() >= deadline:
                 raise RuntimeError(role + ' launch was not confirmed; no command was retried')
             time.sleep(.1)
+
+    return self_role
 
 
 def reconcile_companion(binding, api, state):
@@ -176,7 +194,7 @@ def apply(binding, repo, preset):
         conversation = api.call('pane', 'get', binding.pane)['pane']
         state['conversation'] = conversation
         save()
-        ensure_panels(api, state, save, roles=roles)
+        self_role = ensure_panels(api, state, save, roles=roles)
         state['operation'] = 'arranging'
         save()
         panes = dict(state['panes'])
@@ -184,11 +202,16 @@ def apply(binding, repo, preset):
             if role not in roles:
                 panes.pop(role, None)
         tab = arrange(api, conversation, panes, preset, save)
+        if self_role:
+            state['panes'][self_role]['launch_state'] = 'running'
         state['layout'] = preset
         state['operation'] = 'ready'
         state['focus_tab'] = tab
         save()
         store.remember(preset)
+    if self_role:
+        argv = panel_command(self_role, state)
+        os.execvp(argv[0], argv)
     return state
 
 
@@ -340,6 +363,11 @@ def main(argv=None):
             bindings.verify(binding)
             print(json.dumps({'project': str(repo), 'binding': asdict(binding)}, indent=2))
             return 0
+        if preset is None:
+            store = Store()
+            stored = store.load(link_for(store, binding, repo), repo, link=True)
+            if any(p['pane_id'] == os.environ.get('HERDR_PANE_ID') for p in stored['panes'].values()):
+                preset = stored['layout']
         if preset is None:
             if not tty:
                 print(json.dumps(open_selector(Herdr(), repo, binding)))

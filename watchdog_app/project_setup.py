@@ -12,6 +12,8 @@ import difflib
 import json
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
 
 from . import project_instructions
@@ -22,7 +24,8 @@ IGNORED = ('/.worktrees/', '/.watchdog/')
 DISPATCH_FIELDS = (('branch', 'Branch de integração'), ('checkout', 'Checkout de integração'),
                    ('harness', 'Harness dos executores'), ('model', 'Modelo dos executores'),
                    ('effort', 'Esforço dos executores'), ('permissions', 'Permissões dos executores'),
-                   ('tests', 'Testes obrigatórios'))
+                   ('tests', 'Testes obrigatórios'), ('limits', 'Limites'),
+                   ('always-ask', 'Sempre porta única'))
 
 
 def read(path):
@@ -126,13 +129,35 @@ def instructions(repo, result):
     return items
 
 
+def placeholders(repo):
+    """Report template tokens in managed fields, excluding embedded examples."""
+    pending = []
+    agents = read(repo/'AGENTS.md') or ''
+    dispatch = re.search(r'^## Dispatch\s*\n(.*?)(?=^## |\Z)', agents, re.M | re.S)
+    todo = read(repo/'TODO.md') or ''
+    header = re.match(r'---\n(.*?)\n---', todo, re.S)
+    for name, text, template, labels in (
+            ('AGENTS.md', dispatch[1] if dispatch else '',
+             dispatch_section({}), [label for _, label in DISPATCH_FIELDS]),
+            ('TODO.md', header[1] if header else '', read(TEMPLATES/'todo.md').split('---')[1],
+             ['watchdog_todo', 'status', 'area', 'prioridade', 'resumo', 'atualizado', 'motivo'])):
+        for label in labels:
+            expected = re.search(r'^'+re.escape(label)+r':(.*)$', template, re.M)
+            found = re.search(r'^'+re.escape(label)+r':(.*)$', text, re.M)
+            if expected and found and any(token in found[1] for token in re.findall(r'<[^<>\n]+>', expected[1])):
+                pending.append({'path': name, 'field': label, 'status': 'placeholder'})
+    return pending
+
+
 def describe(repo, items):
     files = []
     for name, before, after in items:
         diff = ''.join(difflib.unified_diff((before or '').splitlines(True), after.splitlines(True),
                                             fromfile=name, tofile=name))
         files.append({'path': name, 'status': 'absent' if before is None else 'outdated', 'diff': diff})
-    return {'project': str(repo), 'status': 'current' if not files else 'outdated', 'files': files}
+    pending = placeholders(repo)
+    return {'project': str(repo), 'status': 'current' if not files and not pending else 'outdated',
+            'files': files, 'placeholders': pending}
 
 
 def apply(repo, items):
@@ -148,6 +173,26 @@ def apply(repo, items):
             path.write_text(after, encoding='utf-8')
 
 
+def warn_global_launcher(repo):
+    """Probe the installed launcher without changing the preparation result."""
+    launcher = shutil.which('watchdog')
+    if launcher is None:
+        return
+    candidates = (Path(__file__).resolve().parents[1]/'watchdog', Path(sys.argv[0]))
+    if any(candidate.exists() and Path(launcher).samefile(candidate) for candidate in candidates):
+        return
+    try:
+        result = subprocess.run([launcher, 'todo', 'validate', '--repo', str(repo)],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                timeout=10, check=False)
+        if result.returncode == 0:
+            return
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    print('Warning: '+launcher+" cannot read this project's TODO.md; watchdog-dev reads it.",
+          file=sys.stderr)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('preview', 'apply', 'check'))
@@ -158,7 +203,7 @@ def main(argv=None):
     parser.add_argument('--human', action='store_true')
     parser.add_argument('--confirm', action='store_true')
     for key, label in DISPATCH_FIELDS:
-        parser.add_argument('--'+key, help=label)
+        parser.add_argument('--'+key, dest=key, help=label)
     args = parser.parse_args(argv)
     dispatch = {key: getattr(args, key) for key, _ in DISPATCH_FIELDS if getattr(args, key)}
     try:
@@ -173,8 +218,12 @@ def main(argv=None):
     except (OSError, RuntimeError) as error:
         print(json.dumps({'error': str(error)}, ensure_ascii=False), file=sys.stderr)
         return 2
+    if args.action == 'check':
+        warn_global_launcher(repo)
     if args.human:
         print(report['project']+': '+report['status'])
+        for entry in report['placeholders']:
+            print(entry['path']+': '+entry['field']+' still holds a placeholder')
         for entry in report['files']:
             print('\n'+entry['path']+' ('+entry['status']+')\n'+entry['diff'])
     else:

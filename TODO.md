@@ -24,6 +24,16 @@ O brainstorm foi encerrado na spec anterior. Em 25/11, Vini retirou do escopo a 
 Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado depois do `/to-tickets`).
 
 ## Triagem
+- [ ] [Bug] Tests leak the caller's harness and collide across parallel suites
+  ID: fc9a6a01-1ba9-43ee-b070-4bf6856e3742
+  Resumo:
+    Full suites run in parallel by several executors break each other, and tests read the executor's own CODEX_THREAD_ID.
+  Origem: sugestao-agente
+  Referência: spec #78 run, 2026-12-02 (executor BLOQUEIO messages from T53, T55, T58)
+  Execução:
+    Fake agents share pane IDs (e.g. wT36:c1) while identity discovery scans every host process; CODEX_THREAD_ID from a Codex executor reaches launcher/status tests; the Tasks preview PTY test (tests/test_tasks_port_parity.py) fails now and then under load. Workaround in use: one flock for every test run and env -u CODEX_THREAD_ID.
+  Aceite:
+    a definir na triagem
 - [ ] [Bug #29] Prévia do despacho classifica errado dependências em texto solto
   ID: 1cdb7fd0-2848-4f93-a26d-9bfd2bd00a7a
   Resumo:
@@ -232,16 +242,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: T40 (#64).
   Aceite:
     The criteria of issue #65.
-- [ ] T53 (#79) watchdog-dev in a leftover panel shell becomes that panel
-  ID: 6faf2909-45c4-4893-b0a0-e8ad594c8d3f
-  Resumo:
-    Typing watchdog-dev in the shell left in a dead panel pane brings the panels back there; no new tab, no --repo.
-  Origem: pedido-humano
-  Referência: spec #78 and issue #79 (docs/issues/79-t53-leftover-panel-shell.md)
-  Execução:
-    Livre para começar.
-  Aceite:
-    The criteria of issue #79.
 - [ ] T54 (#80) Kit parity tests stable under load
   ID: 28ef24eb-14ad-45ed-88db-8728e641b274
   Resumo:
@@ -252,16 +252,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Livre para começar.
   Aceite:
     The criteria of issue #80.
-- [ ] T55 (#81) Setup and kit name unfilled placeholder fields
-  ID: 26cf0e0f-9da1-4677-b131-915b1beac494
-  Resumo:
-    `setup check` and `kit abrir` name each field still holding a <...> placeholder; new --limits and --always-ask.
-  Origem: pedido-humano
-  Referência: spec #78 and issue #81 (docs/issues/81-t55-placeholders-by-name.md)
-  Execução:
-    Livre para começar.
-  Aceite:
-    The criteria of issue #81.
 - [ ] T56 (#82) One spelling for the project path in setup and project-instructions
   ID: 5a908108-9fa1-418d-b2e7-1d67736b3647
   Resumo:
@@ -316,6 +306,26 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-02 T55 (#81) Setup and kit name unfilled placeholder fields
+  ID: 26cf0e0f-9da1-4677-b131-915b1beac494
+  Resumo:
+    `setup check` and `kit abrir` name each field still holding a <...> placeholder; new --limits and --always-ask.
+  Origem: pedido-humano
+  Referência: spec #78 and issue #81 (docs/issues/81-t55-placeholders-by-name.md)
+  Execução:
+    Codex executor (kit group spec78), commit f4db3af, integrated in 556f935. setup check and kit abrir name placeholder fields; new --limits and --always-ask.
+  Aceite:
+    Criteria of issue #81 met; executor suites 1070 tests per mode OK, rust/check.sh OK; leader parity under the lock on 556f935 OK. Issue closed.
+- [x] 2026-12-02 T53 (#79) watchdog-dev in a leftover panel shell becomes that panel
+  ID: 6faf2909-45c4-4893-b0a0-e8ad594c8d3f
+  Resumo:
+    Typing watchdog-dev in the shell left in a dead panel pane brings the panels back there; no new tab, no --repo.
+  Origem: pedido-humano
+  Referência: spec #78 and issue #79 (docs/issues/79-t53-leftover-panel-shell.md)
+  Execução:
+    Codex executor (kit group spec78), commit 6b9c74b, integrated in 038b795. Python and Rust recognise the launcher by its own foreground PID, restore the saved layout without arguments, arrange the other panels and exec the panel in the same pane.
+  Aceite:
+    Criteria of issue #79 met; executor suites 1069 tests per mode (only the known Tasks PTY intermittent), rust/check.sh PASS; leader parity under the lock on 556f935 OK. Issue closed.
 - [x] 2026-12-02 [Bug] watchdog-dev stopped at "pane ... not found" after a panel was closed by hand
   ID: bf8c81ae-bf74-446b-bec7-d305938a02e3
   Resumo:
