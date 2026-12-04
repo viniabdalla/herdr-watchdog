@@ -216,6 +216,11 @@ pub enum Placement<'a> {
 /// As operacoes do Herdr, com nome (spec #66, "Herdr com operacoes com nome"; DRAWERS.md, Base). Nenhuma
 /// lista de argumentos da CLI existe fora desta gaveta; uma mutacao com resultado incerto nunca se repete.
 impl Herdr {
+    /// Focus an editor or panel through Herdr's native method (no CLI equivalent).
+    pub fn pane_focus(&self, socket: &Path, pane: &str) -> Result<Value, HerdrError> {
+        request(socket, "pane.focus", json!({"pane_id": pane}))
+    }
+
     /// `agent get`: o resultado traz `agent`.
     pub fn agent_get(&self, pane: &str) -> Result<Value, HerdrError> {
         self.call(["agent", "get", pane])

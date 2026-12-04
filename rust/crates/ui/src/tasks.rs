@@ -391,6 +391,9 @@ impl Tasks {
                     }
                 }
                 KeyCode::Char('?') => self.actions_visible = !self.actions_visible,
+                KeyCode::Char('N') => {
+                    self.notice = crate::session_notes::open(&self.context).unwrap_or_else(|e| e);
+                }
                 KeyCode::Char('r') if self.sending.is_none() && self.curator.is_some() => {
                     self.action = self.curator.take();
                     self.scroll = 0;

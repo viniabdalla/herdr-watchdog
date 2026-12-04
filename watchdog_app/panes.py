@@ -3,6 +3,8 @@ import argparse
 import curses
 import os
 import shutil
+import shlex
+import re
 from pathlib import Path
 import sys
 
@@ -13,6 +15,44 @@ from .picker import setup, text, choose_conversation
 from .store import Store
 
 ROLES = ('agents', 'tasks', 'progress', 'artifacts', 'files')
+
+
+def open_notes(binding_file, repo, *, api=None):
+    """Open the watched worktree's notes, reusing an editor in this workspace."""
+    session = Session.for_panel(binding_file, Path(repo).resolve(), link=True)
+    api = api or Herdr()
+    notes = session.repo / 'docs/notes/session-notes.md'
+    with Store(session.file.parent).lock(pane_link.linked(session.binding, session.file.stem)):
+        panes = api.call('pane', 'list', '--workspace', session.binding.workspace)['panes']
+        for pane in panes:
+            info = api.call('pane', 'process-info', '--pane', pane['pane_id'])['process_info']
+            for process in info['foreground_processes']:
+                argv = process.get('argv') or []
+                if not argv or Path(argv[0]).name != 'nvim':
+                    continue
+                cwd = Path(process.get('cwd') or pane.get('foreground_cwd') or pane.get('cwd') or session.repo)
+                if any((cwd / arg).resolve() == notes for arg in argv[1:] if not arg.startswith('-')):
+                    api.request('pane.focus', {'pane_id': pane['pane_id']})
+                    return pane
+        if not notes.exists():
+            template = (Path(__file__).resolve().parents[1] / 'docs/templates/session-notes.md').read_text(encoding='utf-8')
+            template = re.sub(r'^<!--.*?-->\s*', '', template, flags=re.S)
+            notes.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                with notes.open('x', encoding='utf-8') as stream:
+                    stream.write(template)
+            except FileExistsError:
+                pass
+        anchor = next((p for p in panes if p['pane_id'] == os.environ.get('HERDR_PANE_ID')),
+                      next((p for p in panes if p['pane_id'] == session.binding.pane), None))
+        if anchor is None:
+            raise RuntimeError('Nenhum pane no workspace do projeto')
+        pane = api.call('pane', 'split', anchor['pane_id'], '--direction', 'down',
+                        '--cwd', str(session.repo), '--no-focus')['pane']
+        api.call('pane', 'rename', pane['pane_id'], 'Session Notes')
+        api.call('pane', 'run', pane['pane_id'], shlex.join(['nvim', str(notes)]))
+        api.request('pane.focus', {'pane_id': pane['pane_id']})
+        return pane
 
 
 def choose_panel(screen):
