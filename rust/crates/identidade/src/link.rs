@@ -200,3 +200,38 @@ pub fn panel_leader(file: &Path, repo: &Path, motor: &crate::engine::Engine) -> 
     let stored = crate::panel::parse_binding(&data["binding"])?;
     refresh_leader(&stored, repo, motor)
 }
+
+/// Workspace-local choices for the explicit leader picker (spec #66 story 20).
+pub fn choices(herdr: &Herdr, workspace: &str) -> Result<Vec<Value>, IdentityError> {
+    let reply = herdr.agent_list().map_err(|e| IdentityError::Runtime(e.to_string()))?;
+    Ok(reply["agents"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|a| a["workspace_id"].as_str() == Some(workspace) && HARNESSES.contains(&a["agent"].as_str().unwrap_or("")))
+        .collect())
+}
+
+/// Re-read the pane now, then atomically replace only the shared link fields.
+pub fn choose(file: &Path, repo: &Path, pane: &str, herdr: &Herdr, candidates: &[Binding]) -> Result<Binding, IdentityError> {
+    let binding = leader_binding(herdr, pane, candidates).map_err(IdentityError::from)?;
+    let _lock = disk::lock_exclusive(&file.with_extension("lock")).map_err(|e| IdentityError::Runtime(e.to_string()))?;
+    let raw = disk::read_regular(file, disk::MAX_READ).map_err(|e| IdentityError::Runtime(e.to_string()))?;
+    let mut data: Value = serde_json::from_slice(&raw).map_err(|e| IdentityError::Runtime(e.to_string()))?;
+    if data["repo"].as_str().map(|r| disk::resolve(Path::new(r))) != Some(disk::resolve(repo)) {
+        return Err(IdentityError::Runtime("Binding belongs to another project".into()));
+    }
+    data["binding"] = binding.to_json();
+    data["conversation"] = herdr.pane_get(pane).map_err(|e| IdentityError::Runtime(e.to_string()))?["pane"].clone();
+    crate::store::atomic(file, &data).map_err(IdentityError::Runtime)?;
+    Ok(binding)
+}
+
+/// Resolve transcript details anew, never carrying a previous session's source.
+pub fn complete_link(file: &Path, repo: &Path, herdr: &Herdr, context: &crate::Context) -> Result<Binding, IdentityError> {
+    let live = linked_leader(file, repo, herdr)?;
+    let engine = crate::engine::Engine::new(herdr, context);
+    let candidates = crate::discover(&engine, repo).map(|(items, _)| items).unwrap_or_default();
+    Ok(known_candidate(&candidates, &live).unwrap_or(live))
+}

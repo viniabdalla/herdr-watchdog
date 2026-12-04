@@ -15,3 +15,4 @@ mod tasks_preview;
 
 pub mod artifacts;
 pub mod plugin_panel;
+mod tasks_actions;

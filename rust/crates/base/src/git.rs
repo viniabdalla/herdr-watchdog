@@ -77,3 +77,21 @@ pub fn issue_comment(repo: &Path, issue: i64, evidence: &Path) -> Result<(), Str
 pub fn issue_close(repo: &Path, issue: i64) -> Result<(), String> {
     command(&["gh", "issue", "close", &issue.to_string()], Some(repo), false).map(|_| ())
 }
+
+/// Git output with byte boundaries intact (porcelain `-z`, paths with spaces).
+pub fn git_raw(repo: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+    let mut command = Command::new("git");
+    command.arg("-C").arg(repo).args(args);
+    for (key, _) in std::env::vars_os() {
+        if key.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(key);
+        }
+    }
+    match exec::run(&mut command, Duration::from_secs(30)) {
+        Ok(out) if out.code == Some(0) => Ok(out.stdout),
+        Ok(out) => Err(String::from_utf8_lossy(if out.stderr.is_empty() { &out.stdout } else { &out.stderr })
+            .trim()
+            .to_string()),
+        Err(_) => Err("Git failed or timed out; outcome is uncertain and was not retried".into()),
+    }
+}
