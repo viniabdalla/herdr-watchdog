@@ -214,7 +214,7 @@ fn json_only_python_parses_is_left_to_python() {
 }
 
 #[test]
-fn the_curador_has_no_dependency_on_the_ui_the_despacho_or_the_entrega_and_never_writes() {
+fn the_curador_has_no_dependency_on_ui_dispatch_delivery_and_never_edits_project_files() {
     // T35 aceite; DRAWERS.md Curador "Nunca faz": conhecer a tela ou o lancador, usar o Despacho, editar o TODO.md.
     let manifest = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")).unwrap();
     for forbidden in ["watchdog-ui", "watchdog-despacho", "watchdog-entrega"] {
@@ -234,8 +234,24 @@ fn the_curador_has_no_dependency_on_the_ui_the_despacho_or_the_entrega_and_never
     }
     let strip = |text: &str| -> String { text.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n") };
     let (code, logic) = (strip(&code), strip(&logic));
-    for forbidden in ["fs::write", "write_atomic", "remove_file", "OpenOptions", "TODO.md", "send-text", "launcher", "watchdog_ui", "watchdog_despacho"] {
+    for forbidden in [
+        "fs::write",
+        "remove_file",
+        "OpenOptions",
+        "TODO.md",
+        "send-text",
+        "launcher",
+        "watchdog_ui",
+        "watchdog_despacho",
+        "edit::change",
+        "replace_via_exchange",
+    ] {
         assert!(!code.contains(forbidden), "curador mentions {forbidden}");
     }
+    // #49 lines 58, 95 (story 12): review caches and temporary model schema are
+    // allowed; edits of project files are exclusively a confirmed TODO operation.
+    let review = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/review.rs")).unwrap();
+    assert!(review.contains("root.write_atomic(") && review.contains("reviews/{key}.json"));
+    assert!(review.contains("folder.0.join(\"schema.json\")"));
     assert!(!logic.contains("Herdr"), "a logica do curador mentions Herdr");
 }

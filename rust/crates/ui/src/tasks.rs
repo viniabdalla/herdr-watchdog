@@ -75,6 +75,12 @@ struct Tasks {
     held: Vec<HeldDelivery>,
     discard: Option<HeldDelivery>,
     quit: bool,
+    action: Option<crate::tasks_actions::Action>,
+    curator: Option<crate::tasks_actions::Action>,
+    curator_key: String,
+    actions_visible: bool,
+    curator_status: String,
+    next_review: Instant,
     sending: Option<mpsc::Receiver<Result<String, String>>>,
 }
 
@@ -92,12 +98,21 @@ impl Tasks {
             held: vec![],
             discard: None,
             quit: false,
+            action: None,
+            curator: None,
+            curator_key: String::new(),
+            actions_visible: false,
+            curator_status: String::new(),
+            next_review: Instant::now(),
             sending: None,
         };
         ui.refresh();
         ui
     }
     fn refresh(&mut self) {
+        if let Some(notice) = crate::tasks_actions::poll(&mut self.action) {
+            self.notice = notice;
+        }
         if self.preview.is_none() {
             match Snapshot::read(&self.context.repo) {
                 Ok(snapshot) => {
@@ -106,6 +121,29 @@ impl Tasks {
                     self.snapshot = Some(snapshot);
                 }
                 Err(e) => self.notice = e.to_string(),
+            }
+        }
+        if let Some(notice) = crate::tasks_actions::poll(&mut self.curator) {
+            self.curator_status = notice;
+        }
+        let status = crate::tasks_actions::status(&self.curator);
+        if !status.is_empty() {
+            self.curator_status = status;
+        }
+        if Instant::now() >= self.next_review && self.action.is_none() {
+            self.next_review = Instant::now() + Duration::from_secs(5);
+            if let Some(snapshot) = &self.snapshot {
+                match crate::tasks_actions::automatic(&self.context, snapshot, &mut self.curator_key) {
+                    Ok(Some(action)) => {
+                        self.curator = Some(action);
+                        self.curator_status = crate::tasks_actions::status(&self.curator);
+                    }
+                    Ok(None) => {}
+                    Err(e) => {
+                        self.curator = None;
+                        self.curator_status = e;
+                    }
+                }
             }
         }
         self.held = panel_deliveries(&Entrega::from_process(&self.context.process));
@@ -142,15 +180,28 @@ impl Tasks {
         } else if let Some(item) = &self.discard {
             lines.push(Line::from(format!("Descartar entrega · {}", item.pane)));
             lines.push(Line::from("Enter: confirmar · Esc: cancelar"));
+        } else if let Some(action) = &self.action {
+            lines.extend(crate::tasks_actions::rows(action));
         } else if let Some(offer) = &self.preview {
             lines.extend(crate::tasks_preview::rows(offer));
         } else if let Some(snapshot) = &self.snapshot {
             let height = area.height.saturating_sub(lines.len() as u16 + 5).max(1) as usize;
             lines.extend(crate::tasks_list::rows(snapshot, &self.selected, &self.expanded, self.cursor, height));
         }
+        if self.actions_visible && self.action.is_none() && self.preview.is_none() {
+            lines.extend(crate::tasks_actions::menu(&self.context));
+        }
+        if self.action.is_none() && self.preview.is_none() {
+            lines.push(Line::from(if self.actions_visible {
+                "[Ocultar ações] ?: ações"
+            } else {
+                "[Mostrar ações] ?: ações"
+            }));
+        }
         if self.sending.is_some() {
             lines.push(Line::from("Aguardando envio ao líder · compositor vazio"));
         }
+        lines.push(Line::from(crate::picker::printable(&self.curator_status)));
         lines.push(Line::from(crate::picker::printable(&self.notice)));
         frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }).scroll((self.scroll, 0)), area);
     }
@@ -172,7 +223,7 @@ impl Tasks {
                 continue;
             }
             if key.code == KeyCode::Char('q') && key.modifiers.contains(KeyModifiers::CONTROL) {
-                if self.sending.is_some() {
+                if self.sending.is_some() || crate::tasks_actions::delivering(&self.action) {
                     self.notice = "Aguarde a entrega ser confirmada ou guardada antes de sair".into();
                 } else {
                     self.quit = true;
@@ -199,6 +250,24 @@ impl Tasks {
                         self.refresh();
                     }
                     _ => {}
+                }
+                continue;
+            }
+            if self.action.is_some() {
+                let action = self.action.take().unwrap();
+                match crate::tasks_actions::key(action, key, &self.context) {
+                    Ok((next, notice)) => {
+                        self.action = next;
+                        if let Some(notice) = notice {
+                            if notice.starts_with("Líder ligado") {
+                                self.curator = None;
+                                self.curator_key.clear();
+                                self.next_review = Instant::now();
+                            }
+                            self.notice = notice;
+                        }
+                    }
+                    Err(e) => self.notice = e,
                 }
                 continue;
             }
@@ -290,6 +359,21 @@ impl Tasks {
                     match self.context.preview(snapshot, &self.selected.iter().cloned().collect::<Vec<_>>(), mode) {
                         Ok(offer) => {
                             self.preview = Some(offer);
+                            self.scroll = 0;
+                            self.notice.clear();
+                        }
+                        Err(e) => self.notice = e,
+                    }
+                }
+                KeyCode::Char('?') => self.actions_visible = !self.actions_visible,
+                KeyCode::Char('r') if self.sending.is_none() && self.curator.is_some() => {
+                    self.action = self.curator.take();
+                    self.scroll = 0;
+                }
+                KeyCode::Char(c @ ('1'..='6' | 'L' | 'r' | 'R')) if self.sending.is_none() => {
+                    match crate::tasks_actions::open(&self.context, snapshot, &self.selected.iter().cloned().collect::<Vec<_>>(), c) {
+                        Ok(action) => {
+                            self.action = Some(action);
                             self.scroll = 0;
                             self.notice.clear();
                         }

@@ -288,3 +288,189 @@ class TasksPortParity(unittest.TestCase):
         self.assertIn('1 task(s) selected', screen)
         self.assertEqual(self.texts(box), [])
         self.assertIsNone(self.group(box))
+
+class TasksActionsParity(unittest.TestCase):
+    box = TasksPortParity.box
+    panel = TasksPortParity.panel
+    group = TasksPortParity.group
+    texts = TasksPortParity.texts
+    # #63; #49 story 32: actions are a separate view, policy belongs below UI.
+    def test_skill_cancel_edit_send_preserves_selection_and_todo(self):
+        box = self.box()
+        skill = box.root / 'home/.agents/skills/retro/SKILL.md'
+        skill.parent.mkdir(parents=True)
+        skill.write_text('test skill')
+        p = self.panel(box)
+        before = (box.repo / 'TODO.md').read_bytes()
+        p.key(' ')
+        screen = p.key('4')
+        self.assertIn('$retro', screen)
+        self.assertIn('Tarefas marcadas em', screen)
+        self.assertIn('T1 (#2) First', screen)
+        p.key('\x1b')
+        self.assertEqual(self.texts(box), [])
+        p.key('4')
+        p.key('\x15')  # Ctrl-U edits the command rather than mutating TODO.
+        p.key('$retro custom')
+        p.key('\r', 2)
+        self.assertEqual(self.texts(box), ['$retro custom'])
+        self.assertEqual((box.repo / 'TODO.md').read_bytes(), before)
+        self.assertIsNone(self.group(box))
+
+    def test_swap_leader_lists_only_workspace_agents_and_persists_choice(self):
+        # Spec #66 story 20 (line 69): panes with agents, link is the chosen pane.
+        box = self.box()
+        box.herdr.add_pane('w1:p2', terminal_id='T2', agent='claude')
+        box.herdr.add_pane('w2:p3', terminal_id='T3', agent='codex', workspace_id='w2')
+        box.herdr.add_pane('w1:p4', terminal_id='T4', agent='shell')
+        p = self.panel(box)
+        screen = p.key('L')
+        self.assertIn('Trocar l', screen)
+        self.assertIn('w1:p2', screen)
+        self.assertNotIn('w2:p3', screen)
+        self.assertNotIn('w1:p4', screen)
+        p.key('j')
+        p.key('\r')
+        saved = json.loads((box.root / 'binding.json').read_text())
+        self.assertEqual(saved['binding']['pane'], 'w1:p2')
+        self.assertEqual(self.texts(box), [])
+
+class TasksCuratorParity(unittest.TestCase):
+    panel = TasksPortParity.panel
+    texts = TasksPortParity.texts
+    # #49 story 12, lines 58, 82: evidence only, explicit human confirmation.
+    def box(self):
+        box = TasksPortParity.box(self)
+        box.herdr.remove_pane('w1:p1')
+        agent = box.agent('codex', 'w1:p1', 's-1', terminal='T1', transcript_lines=[json.dumps({
+            'type': 'event_msg', 'payload': {'type': 'task_complete', 'turn_id': 'turn-1',
+                                         'last_agent_message': 'T1 (#2) First is complete.'}})])
+        data = json.loads((box.root / 'binding.json').read_text())
+        data['binding'] = dict(kind=agent.kind, session=agent.session, account=str(agent.account),
+            pane=agent.pane, terminal='T1', workspace='w1', history=str(agent.history),
+            pid=agent.pid, started=(Path('/proc') / str(agent.pid) / 'stat').read_text().rsplit(') ', 1)[1].split()[19])
+        (box.root / 'binding.json').write_text(json.dumps(data))
+        # The fake runtime normally has no Analyzer. Add a deterministic process double
+        # in this sandbox only; neither implementation can reach a real model/account.
+        import shutil
+        from test_parity import FAKE_LEFT_UNDONE
+        runtime = box.root / 'runtime'
+        shutil.copytree(FAKE_LEFT_UNDONE, runtime)
+        with (runtime / 'left_undone/runtime.py').open('a') as f:
+            f.write('''\nclass Analyzer:
+    def __init__(self, binding, **kwargs): self.binding = binding
+    def command(self, cwd, schema, answer):
+        return ['codex', 'exec', '--output-last-message', str(answer), '-'], dict(os.environ)
+''')
+        box.env['WATCHDOG_LEFT_UNDONE_ROOT'] = str(runtime)
+        bin_dir = box.root / 'model-bin'
+        bin_dir.mkdir(exist_ok=True)
+        model = bin_dir / 'codex'
+        model.write_text('''#!/usr/bin/env python3
+import sys,json,os
+from pathlib import Path
+payload=json.load(sys.stdin)
+Path(os.environ['MODEL_INPUT']).write_text(json.dumps(payload))
+if os.environ.get('MODEL_WAIT'):
+    import time
+    Path(os.environ['MODEL_INPUT'] + '.pid').write_text(str(os.getpid()))
+    time.sleep(60)
+Path(sys.argv[sys.argv.index('--output-last-message')+1]).write_text(Path(os.environ['MODEL_OUTPUT']).read_text())
+''')
+        model.chmod(0o755)
+        box.env['PATH'] = str(bin_dir) + os.pathsep + box.env['PATH']
+        box.env['MODEL_INPUT'] = str(box.root / 'model-input.json')
+        box.env['MODEL_OUTPUT'] = str(box.root / 'model-output.json')
+        ident = hashlib.sha256(b'1\0- [ ] T1 (#2) First\n').hexdigest()
+        (box.root / 'model-output.json').write_text(json.dumps(dict(done=[dict(id=ident, evidence='T1 (#2) First is complete.')], blocked=[], add=[])))
+        return box
+
+    def test_review_shows_quote_applies_only_after_confirmation(self):
+        box = self.box()
+        before = (box.repo / 'TODO.md').read_bytes()
+        p = self.panel(box)
+        p.key('r')
+        screen = p.wait_text('Quote:')
+        self.assertIn('T1 (#2) First is complete.', screen)
+        self.assertEqual((box.repo / 'TODO.md').read_bytes(), before)
+        p.key('a')
+        self.assertEqual((box.repo / 'TODO.md').read_bytes(), before)
+        p.key('y')
+        self.assertIn('[x]', (box.repo / 'TODO.md').read_text())
+        self.assertEqual(self.texts(box), [])
+
+    def test_review_stale_snapshot_refuses_and_tests_only_never_completes(self):
+        box = self.box()
+        p = self.panel(box)
+        p.key('r')
+        self.assertIn('Quote:', p.wait_text('Quote:'))
+        p.key('a')
+        changed = '## Next\n- [ ] Human change\n'
+        (box.repo / 'TODO.md').write_text(changed)
+        p.key('y')
+        self.assertEqual((box.repo / 'TODO.md').read_text(), changed)
+
+    def test_tests_passed_alone_is_withheld_and_review_is_automatic(self):
+        # #63 criterion 2 and #49 story 12: test success alone never marks work done.
+        box = self.box()
+        history = Path(json.loads((box.root / 'binding.json').read_text())['binding']['history'])
+        text = 'Tests passed.'
+        with history.open('a') as f:
+            f.write(json.dumps({'type': 'event_msg', 'payload': {'type': 'task_complete',
+                'turn_id': 'turn-2', 'last_agent_message': text}}) + '\n')
+        output = json.loads((box.root / 'model-output.json').read_text())
+        output['done'][0]['evidence'] = text
+        (box.root / 'model-output.json').write_text(json.dumps(output))
+        before = (box.repo / 'TODO.md').read_bytes()
+        p = self.panel(box)
+        self.assertIn('suggestions', p.wait_text('suggestions'))
+        p.key('r')
+        screen = p.wait_text('Withheld:')
+        self.assertIn('No task changes are supported', screen)
+        self.assertIn('Withheld:', screen)
+        self.assertEqual((box.repo / 'TODO.md').read_bytes(), before)
+
+
+    def test_quit_reaps_the_isolated_curator_process(self):
+        # docs/dispatch.md line 52: isolated resources; never leave a reviewer behind.
+        box = self.box()
+        box.env['MODEL_WAIT'] = '1'
+        p = self.panel(box)
+        pidfile = Path(box.env['MODEL_INPUT'] + '.pid')
+        deadline = time.monotonic() + 5
+        while not pidfile.exists() and time.monotonic() < deadline:
+            p.read(.1)
+        self.assertTrue(pidfile.exists())
+        pid = int(pidfile.read_text())
+        p.key('\x11')
+        p.key('y', .1)
+        self.assertEqual(p.process.wait(timeout=5), 0)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pid, 0)
+
+
+    def test_model_evidence_with_newline_is_withheld(self):
+        # #49 lines 58, 95; #63 criterion 1: evidence must remain an exact printable quote.
+        box = self.box()
+        path = box.root / 'model-output.json'
+        output = json.loads(path.read_text())
+        output['done'][0]['evidence'] += '\n'
+        path.write_text(json.dumps(output))
+        p = self.panel(box)
+        p.key('r')
+        screen = p.wait_text('Withheld:')
+        self.assertIn('Withheld:', screen)
+        self.assertIn('No task changes are supported', screen)
+        self.assertNotIn('[x]', (box.repo / 'TODO.md').read_text())
+
+
+class TasksActionsReference(TasksActionsParity):
+    def panel(self, box):
+        from test_parity import REFERENCE
+        p = Panel(box, REFERENCE)
+        self.addCleanup(p.close)
+        return p
+
+
+class TasksCuratorReference(TasksCuratorParity):
+    panel = TasksActionsReference.panel

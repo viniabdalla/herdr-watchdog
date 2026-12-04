@@ -12,3 +12,5 @@ watchdog-identidade = { path = "../identidade" }
 watchdog-base = { path = "../base" }
 serde_json = { version = "1", features = ["preserve_order"] }
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
+
+watchdog-curador = { path = "../curador" }

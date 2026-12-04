@@ -12,3 +12,5 @@ pub mod tasks;
 
 mod tasks_list;
 mod tasks_preview;
+
+mod tasks_actions;

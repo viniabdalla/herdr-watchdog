@@ -17,6 +17,7 @@ use watchdog_todo::{
     snapshot::{locked, Snapshot},
 };
 
+#[derive(Clone)]
 pub struct Context {
     pub process: Process,
     pub repo: PathBuf,
@@ -258,7 +259,7 @@ impl Context {
         Ok(format!("Despacho enviado · grupo com {} tarefa(s)", state["members"].as_array().unwrap().len()))
     }
 
-    fn send(&self, pane: &str, text: &str, callback: Option<Value>) -> Result<()> {
+    pub(crate) fn send(&self, pane: &str, text: &str, callback: Option<Value>) -> Result<()> {
         watchdog_entrega::send_confirming(
             &Entrega::from_process(&self.process),
             pane,

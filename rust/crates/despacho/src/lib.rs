@@ -22,3 +22,6 @@ pub mod religar_command;
 pub mod serve;
 
 pub mod selection;
+
+pub mod skills;
+pub mod checkpoint;
