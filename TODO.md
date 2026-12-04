@@ -206,6 +206,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     a definir na triagem
 
 ## Em andamento
+- [ ] T63 (#90) Update one test workspace first, then promote to the rest
+  ID: 0e89adf0-6644-459f-8cdd-ad53b5d0b4d6
+  Resumo:
+    Versions view, "update test" on one workspace in place, "promote" to the others after Vini's ok, excluded workspaces untouched.
+  Origem: pedido-humano
+  Referência: issue #90 (docs/issues/90-t63-staged-panel-rollout.md); accepted from Triagem by Vini on 2026-12-04
+  Execução:
+    2026-12-04: executor Codex in w2:pS, branch watchdog/03864701/T63, worktree .worktrees/T63 (leva "Triagem · T63").
+  Aceite:
+    The criteria of issue #90.
 ## Próximo
 - [ ] [Feature] Progress read-only tests are missing from the drawer card that T62 touched
   ID: d8e202b0-4668-48b0-b8c3-dca3997428a6
@@ -274,16 +284,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Human-gated after that (issue labelled ready-for-human): merging into main is a one-way door and Vini's decision. No agent merges into main or pushes.
   Aceite:
     The criteria of issue #76.
-- [ ] T63 (#90) Update one test workspace first, then promote to the rest
-  ID: 0e89adf0-6644-459f-8cdd-ad53b5d0b4d6
-  Resumo:
-    Versions view, "update test" on one workspace in place, "promote" to the others after Vini's ok, excluded workspaces untouched.
-  Origem: pedido-humano
-  Referência: issue #90 (docs/issues/90-t63-staged-panel-rollout.md); accepted from Triagem by Vini on 2026-12-04
-  Execução:
-    Pode começar já: T61 (#88) e T62 (#89) integrados em 2026-12-04.
-  Aceite:
-    The criteria of issue #90.
 ## Bloqueado
 - [ ] T41 (#65) Build or download the binary per platform in the plugin and installer
   ID: 7b48d3ba-a57b-4c8c-8aa4-06695e4de6d4
