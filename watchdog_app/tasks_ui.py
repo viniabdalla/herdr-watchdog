@@ -15,6 +15,7 @@ from .todo import Snapshot, SECTIONS, change
 from .clean_sessions import SETTLED, defaults as clean_defaults
 from .clean_sessions_ui import Controller, Setup, confirmation_rows
 from .checkpoint import pending, describe, conflicted, commit
+from .installation import LoadedRevision
 
 
 def safe(text):
@@ -130,6 +131,8 @@ def verification_prompt(tasks):
 class TasksUI:
     def __init__(self, screen, repo, binding_file):
         self.screen, self.repo = screen, Path(repo).resolve()
+        self.loaded_revision = LoadedRevision.capture()
+        self.revision_status = self.loaded_revision.status() if self.loaded_revision else None
         self.snapshot = None
         self.selected, self.proposal_selected = set(), set()
         self.expanded = set()
@@ -244,6 +247,7 @@ class TasksUI:
         return rows + [('  x descarta a entrega mais antiga · não toca no pane', None, None), ('', None, None)]
 
     def refresh(self):
+        self.revision_status = self.loaded_revision.status() if self.loaded_revision else None
         self.refresh_deliveries()
         if self.mode == 'relink_wait':
             try:
@@ -592,6 +596,12 @@ class TasksUI:
         h, w = screen.getmaxyx()
         self.targets, self.can_confirm = [], False
         put(screen, 0, 'WATCHDOG / TASKS', curses.A_BOLD)
+        if self.revision_status:
+            channel, behind = self.revision_status
+            badge = channel + (' ✓' if behind == 0 else ' ↓' + str(behind))
+            x = w - 1 - len(badge)
+            if x > len('WATCHDOG / TASKS'):
+                put(screen, 0, badge, self.palette.get('Done' if behind == 0 else 'In progress', 0), x=x)
         put(screen, 1, self.repo.name + ' · ' + self.session.label)
         if h < 10 or w < 24:
             if self.mode == 'quit_confirm':

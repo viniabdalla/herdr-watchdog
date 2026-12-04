@@ -331,7 +331,14 @@ class TasksActionsParity(unittest.TestCase):
         self.assertNotIn('w1:p4', screen)
         p.key('j')
         p.key('\r')
-        saved = json.loads((box.root / 'binding.json').read_text())
+        # #66 story 20: assert the persisted choice after the operation finishes,
+        # rather than assuming Herdr/identity calls finish within Panel.key's .7s.
+        deadline = time.monotonic() + 8
+        while True:
+            saved = json.loads((box.root / 'binding.json').read_text())
+            if saved['binding']['pane'] == 'w1:p2' or time.monotonic() >= deadline:
+                break
+            p.read(.1)
         self.assertEqual(saved['binding']['pane'], 'w1:p2')
         self.assertEqual(self.texts(box), [])
 

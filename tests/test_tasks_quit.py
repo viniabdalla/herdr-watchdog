@@ -37,6 +37,8 @@ class QuitModeTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.repo = Path(self.temp.name)
         self.ui = TasksUI.__new__(TasksUI)
+        self.ui.loaded_revision = None
+        self.ui.revision_status = None
         self.ui.screen = FakeScreen(30, 120)
         self.ui.repo = self.repo
         self.ui.session = SimpleNamespace(label='sessão', binding=None)
