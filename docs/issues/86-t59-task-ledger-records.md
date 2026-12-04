@@ -22,13 +22,22 @@ Registro de tarefas: `<command that reads one JSON record on stdin>`
 
 On this machine the value is the `activity_client.py record` command from `~/.ai-shared/regras-memoria.md` (record JSON: `task_id`, `agent`, `task`, `model`, `status`).
 
+The ledger has no field for project, branch or worktree (`activity_client.py` accepts exactly those five fields), so the `task` text carries them in a fixed prefix, which makes every record traceable to where the work ran:
+
+```
+<project> · <ticket> (#<issue>) · <worktree>: <one-line summary>
+```
+
+For example `herdr-watchdog · T39 (#63) · .worktrees/T39: Tasks actions served from Rust`. The leader uses the integration checkout as worktree and the leva or group in place of a single ticket when the event covers several, for example `herdr-watchdog · leva Spec49 · T39 T40 · drawers: dispatched`. `<project>` is the integration checkout's folder name; `<worktree>` is the path relative to it, or the integration branch name for the checkout itself. Real ledger fields for these may come later from the Hermes side; until then the prefix is the contract.
+
 ## Acceptance criteria
 
-- [ ] With the `Registro de tarefas` line present, `kit abrir` writes into the executor contract one mandatory step before the `pronto` notice: record the task in the ledger with that command, the ticket in the title (for example `T39 (#63): …`), its own model, status `concluido`, `parcial` or `falhou`, and a single UUID kept across retries; check the output has `"ok": true` and `"verified": true`. A `BLOQUEIO` that ends the task without delivery also records, as `parcial` or `falhou`.
+- [ ] With the `Registro de tarefas` line present, `kit abrir` writes into the executor contract one mandatory step before the `pronto` notice: record the task in the ledger with that command, the `task` text in the prefix format above (project, ticket and issue, worktree), its own model, status `concluido`, `parcial` or `falhou`, and a single UUID kept across retries; check the output has `"ok": true` and `"verified": true`. A `BLOQUEIO` that ends the task without delivery also records, as `parcial` or `falhou`.
 - [ ] The `pronto` summary says the ledger record was made (or why it failed), so the leader can check it.
 - [ ] Without the line, the contract is unchanged from today (byte parity with the current contract).
-- [ ] Review contracts (Standards and Spec) also get the step when the line is present, with the round ticket (`R1-Standards`, `R1-Spec`) in the title.
-- [ ] `docs/dispatch.md` tells the leader to record, with the same command: (a) each leva it opens (dispatch: group, tickets, leva); (b) each task it integrates (`Tn integrado: commit, testes`); (c) each task it implements itself in Implementar aqui; (d) each code-review round and each fix round it opens. One record per event, its own UUID, ticket in the title.
+- [ ] The contract fills project, ticket, issue and worktree of the prefix with the real values of that executor (no placeholder left; the kit's placeholder guard covers it).
+- [ ] Review contracts (Standards and Spec) also get the step when the line is present, with the round ticket (`R1-Standards`, `R1-Spec`) and the reviewer's worktree in the prefix.
+- [ ] `docs/dispatch.md` tells the leader to record, with the same command: (a) each leva it opens (dispatch: group, tickets, leva); (b) each task it integrates (`Tn integrado: commit, testes`); (c) each task it implements itself in Implementar aqui; (d) each code-review round and each fix round it opens. One record per event, its own UUID, `task` text in the prefix format above.
 - [ ] `docs/templates/dispatch-agents.md` and `/watchdog-setup` offer the `Registro de tarefas` line; `watchdog setup check` proposes it for projects that lack it, without writing on its own.
 - [ ] The kit in Python and in Rust read the line the same way; `tests/test_kit_placeholders_parity.py` (or a sibling) covers present and absent, and the parity suite stays green.
 - [ ] The executor tests of the Dispatch section pass.

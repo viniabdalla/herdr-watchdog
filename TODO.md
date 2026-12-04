@@ -276,7 +276,7 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
 - [ ] T59 (#86) Executors and the leader record every task in the task ledger
   ID: c6f724c5-d242-4ce2-9d31-c3359b881fd0
   Resumo:
-    Optional `Registro de tarefas` line in Dispatch; the kit adds a mandatory ledger step to executor and review contracts, and docs/dispatch.md makes the leader record each leva, integration, own implementation and review round.
+    Optional `Registro de tarefas` line in Dispatch; ledger `task` text starts with `<project> · <ticket> (#issue) · <worktree>:`; the kit adds a mandatory ledger step to executor and review contracts, and docs/dispatch.md makes the leader record each leva, integration, own implementation and review round.
   Origem: pedido-humano
   Referência: issue #86 (docs/issues/86-t59-task-ledger-records.md)
   Execução:
