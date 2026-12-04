@@ -214,14 +214,14 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Aceite:
     a definir na triagem
 
-- [ ] [Feature] Every Watchdog panel shows its worktree and the Watchdog version it runs
+- [ ] [Feature] Tasks title shows a channel badge: main or dev, and how many commits behind
   ID: eabbf549-d120-4648-8189-f578d8c87833
   Resumo:
-    Vini cannot tell which worktree a panel watches or which Watchdog code it runs; on 2026-12-04 the leader had to read /proc to find out (8 workspaces, mixed dev, main and legacy versions).
+    Vini cannot tell which Watchdog code a panel runs; on 2026-12-04 the leader had to read /proc to find out (8 workspaces, mixed dev, main and legacy versions). Design agreed with Vini on 2026-12-04.
   Origem: pedido-humano
-  Referência: Vini's request on 2026-12-04, after main became the installed Watchdog
+  Referência: Vini's request on 2026-12-04 (screenshot: empty space at the right of the "WATCHDOG / TASKS" title)
   Execução:
-    Suggestions to triage: one header line in Tasks, Progress and Artifacts with the watched worktree (path tail and branch) and the Watchdog channel and commit (for example `main 42f98e4` or `dev a1b2c3d`); mark it when the panel's code is older than its install (needs a restart).
+    Right end of the Tasks title line: `main ✓` (green, at the tip of its branch), `main ↓3` or `dev ↓12` (yellow, n commits behind the tip of the branch of the checkout it was installed from; reopen to update). Like Herdr's "behind" hint. No commit hash. `main` is the main checkout; `dev` is whichever worktree we are developing in. The worktree stays where it is today, on the second line (`<worktree> · <leader pane> · <agent> · <conversation id>`). Progress gets no badge of its own if it becomes tied to Tasks (see the Progress item); otherwise it shows the same badge.
   Aceite:
     a definir na triagem
 - [ ] [Feature] Progress follows Tasks, which is the orchestrator
