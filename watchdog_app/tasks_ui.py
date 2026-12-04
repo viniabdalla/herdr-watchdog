@@ -651,7 +651,7 @@ class TasksUI:
         if self.mode == 'tasks' and not self.actions_visible:
             buttons = []
         elif self.mode == 'tasks':
-            buttons += [('Trocar líder L', 'L'), ('Reenviar meta G', 'G')]
+            buttons += [('Session Notes N', 'N'), ('Trocar líder L', 'L'), ('Reenviar meta G', 'G')]
             from .matt_skills import installed
             buttons += [(command + ' ' + key, key) for key, command in installed(self.repo, self.session.binding)]
         packed, x, line = [], 0, 0
@@ -1153,6 +1153,10 @@ class TasksUI:
             self.pending = {'kind': 'verify', 'snapshot': self.snapshot, 'ids': set(self.selected),
                             'prompt': verification_prompt(self.snapshot.selected(self.selected))}
             self.mode, self.scroll = 'confirm', 0
+        elif key == 'N':
+            from .panes import open_notes
+            pane = open_notes(self.session.file, self.repo)
+            self.notice = 'Session Notes aberto · ' + pane['pane_id']
         elif key == 'A':
             from .audit_ui import AuditUI
             self.audit = AuditUI(self.session)
