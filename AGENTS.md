@@ -26,6 +26,7 @@ Checkout de integração: `/home/tropico/.herdr/worktrees/herdr-watchdog/drawers
 Modelo dos executores: `gpt-6.1-sol`
 Esforço dos executores: médio
 Permissões dos executores: full access
+Registro de tarefas: `~/.local/share/tropico-memory/venv/bin/python ~/Projects/hermes-build/memoria-local/activity_client.py record`
 
 Testes do executor: antes do último commit, num modo só:
 - os arquivos de teste que criou ou alterou e os da ficha da sua gaveta no `DRAWERS.md`;

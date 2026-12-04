@@ -1,11 +1,11 @@
 ---
 number: 63
 title: "T39: Serve Tasks actions from Rust: curator suggestions, checkpoint, Matt skills, Trocar líder"
-state: open
+state: closed
 labels: ["ready-for-agent"]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/63
 blocked_by: [62, 58, 75, 28]
-updated: 2026-12-01
+updated: 2026-12-04
 ---
 
 ## Parent
@@ -30,10 +30,15 @@ Port the third Tasks screen. Curator suggestions appear with their evidence and 
 
 ## Comentários
 
-**2026-11-30 — viniabdalla**
+### 2026-11-30T18:56:27Z · viniabdalla
 
 2026-11-30: rewired to spec #66. This ticket is now also blocked by T50 (#75) and ports the send and the link as spec #66 defines them (delivery by empty composer, link by pane, "Trocar líder" in place of Religar). The criteria that cited the old identity proof were rewritten.
 
-**2026-12-01 — viniabdalla**
+### 2026-12-01T21:57:28Z · viniabdalla
 
 2026-12-01: now also blocked by T23 (#28). T23 makes the skill buttons carry the marked tasks, in the Python Tasks. Doing it first means this port carries that behaviour through the parity suite, instead of the behaviour being written twice.
+
+
+### 2026-12-04T03:38:56Z · viniabdalla
+
+T39 concluído: commit 880ef42, integrated in ea1597d. Executor tests: cargo build OK, 179 Rust tests, 430 drawer tests (4 skips), 23 PTY tests. Checkpoint lives in Despacho only (one local commit, never pushes; test with an isolated bare remote); per leader ruling it adds no key to the normal Tasks screen, full controls still forward to Python. Gate on drawers ff0ff95 (leva T39 T40 T41 T59): cargo build and cargo test --workspace OK; 5 full-controls files OK (60 tests); Python suite on the Office PC 1123 tests, 1 failure (test_leader_link harness-change PTY render race, passes alone twice; collision item fc9a6a01). Earlier gate at ea1597d: 4 failures from a stale fixture in test_setup_global_warning, fixed in 792434a.

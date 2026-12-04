@@ -1,11 +1,11 @@
 ---
 number: 86
 title: "T59: Executors and the leader record every task in the task ledger"
-state: open
+state: closed
 labels: ["ready-for-agent"]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/86
 blocked_by: []
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 ## What to build
@@ -46,3 +46,10 @@ For example `herdr-watchdog · T39 (#63) · .worktrees/T39: Tasks actions served
 
 - Runs the ledger command itself from the kit; recording is the agent's step, never a side effect of opening an executor.
 - Hardcodes a path, user or machine in the Watchdog code or templates.
+
+
+## Comentários
+
+### 2026-12-04T03:39:06Z · viniabdalla
+
+T59 concluído: commit 8e771e9, integrated in ff0ff95. Executor tests: cargo build/test OK, 146 Python tests including KitParityTests against Rust. Optional Registro de tarefas line; ledger step in executor and reviewer contracts with the real prefix; leader events in docs/dispatch.md. Executor ledger record 0cf97b80 verified. Follow-up in Triagem: the prefix names the integration checkout instead of the project. Gate on drawers ff0ff95 (leva T39 T40 T41 T59): cargo build and cargo test --workspace OK; 5 full-controls files OK (60 tests); Python suite on the Office PC 1123 tests, 1 failure (test_leader_link harness-change PTY render race, passes alone twice; collision item fc9a6a01). Earlier gate at ea1597d: 4 failures from a stale fixture in test_setup_global_warning, fixed in 792434a.

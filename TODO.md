@@ -4,7 +4,7 @@ status: ativo
 area: pessoal
 prioridade: alta
 resumo: Painéis Herdr para tarefas de projetos, progresso das sessões e arquivos criados pela IA
-atualizado: 2026-12-03
+atualizado: 2026-12-04
 motivo:
 ---
 
@@ -193,6 +193,26 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Mark after a consumed or held (exit 2) delivery only; a refused one (exit 1) leaves the registry unchanged.
   Aceite:
     a definir na triagem
+- [ ] [Feature] Windows build: gate or port the Unix-only APIs in the Rust crates
+  ID: 6154bf1d-98d7-45d5-beef-494f29abecd0
+  Resumo:
+    Base, Identidade, TODO, Entrega and the binary use flock, UnixStream, CommandExt, MetadataExt and termios unconditionally, so `cargo check` for Windows fails; spec #49 story 17 requires Windows.
+  Origem: sugestao-agente
+  Referência: spec #49 story 17; T41 (#65) BLOQUEIO 2026-12-03, list in .watchdog/run/2026-12-03/T41-windows-blocker.md
+  Execução:
+    T41 delivers Linux, macOS and the Windows manifest; its Windows build criterion stays open until this is done. Needs Vini to decide: new ticket now, or later.
+  Aceite:
+    a definir na triagem
+- [ ] [Bug] Ledger prefix names the integration checkout, not the project
+  ID: ead2daca-e2a7-41e4-aa3d-8249e806a917
+  Resumo:
+    T59 defines PROJECT as the integration checkout's folder name, so records from this repo start with "drawers" instead of "herdr-watchdog".
+  Origem: sugestao-agente
+  Referência: issue #86; docs/dispatch.md "Task ledger"; record 0cf97b80 (2026-12-04)
+  Execução:
+    Use the main repository's name (git common dir's parent folder, or the origin remote name) in the kit's prefix, Python and Rust, and in docs/dispatch.md.
+  Aceite:
+    a definir na triagem
 
 ## Em andamento
 ## Próximo
@@ -243,26 +263,7 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Human-gated after that (issue labelled ready-for-human): merging into main is a one-way door and Vini's decision. No agent merges into main or pushes.
   Aceite:
     The criteria of issue #76.
-- [ ] T39 (#63) Serve Tasks actions from Rust: curator suggestions, checkpoint, Matt skills, Trocar líder
-  ID: b9b36be2-8ce7-4c44-a238-e3ac4e5d8b80
-  Resumo:
-    Port the third Tasks screen. "Trocar líder" takes the place of the Religar button (spec #66).
-  Origem: pedido-humano
-  Referência: spec #49, spec #66 and issue #63 (docs/issues/63-t39-tasks-acoes-em-rust.md); architecture in DRAWERS.md
-  Execução:
-    Executor running since 2026-12-03, group spec49-t39-t40 (leva "Spec49 · T39 T40"), base 9f3c9fd.
-  Aceite:
-    The criteria of issue #63.
-- [ ] T40 (#64) Serve the Artifacts panel and the native plugin panel from Rust
-  ID: db656234-3098-4158-bb1a-7a9ef21eb9aa
-  Resumo:
-    Port the Artifacts panel and the native plugin pane entry (store the leader's pane as the link before opening the screen, spec #66), and point `herdr-plugin.toml` actions and panels at the binary.
-  Origem: pedido-humano
-  Referência: spec #49, spec #66 and issue #64 (docs/issues/64-t40-artifacts-plugin-panel-em-rust.md); architecture in DRAWERS.md
-  Execução:
-    Executor running since 2026-12-03, group spec49-t39-t40 (leva "Spec49 · T39 T40"), base 9f3c9fd.
-  Aceite:
-    The criteria of issue #64.
+## Bloqueado
 - [ ] T41 (#65) Build or download the binary per platform in the plugin and installer
   ID: 7b48d3ba-a57b-4c8c-8aa4-06695e4de6d4
   Resumo:
@@ -270,20 +271,10 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Origem: pedido-humano
   Referência: spec #49 and issue #65 (docs/issues/65-t41-build-plugin-instalador.md); architecture in DRAWERS.md
   Execução:
-    Bloqueado por: T40 (#64).
+    Integrated in 51967b0 (commit b55fd4b): Linux build, macOS check and Windows manifest done; the Windows build fails on existing Unix-only APIs (.watchdog/run/2026-12-03/T41-windows-blocker.md).
+    Bloqueado por: decisão do Vini sobre o item da Triagem "Windows build: gate or port the Unix-only APIs".
   Aceite:
     The criteria of issue #65.
-- [ ] T59 (#86) Executors and the leader record every task in the task ledger
-  ID: c6f724c5-d242-4ce2-9d31-c3359b881fd0
-  Resumo:
-    Optional `Registro de tarefas` line in Dispatch; ledger `task` text starts with `<project> · <ticket> (#issue) · <worktree>:`; the kit adds a mandatory ledger step to executor and review contracts, and docs/dispatch.md makes the leader record each leva, integration, own implementation and review round.
-  Origem: pedido-humano
-  Referência: issue #86 (docs/issues/86-t59-task-ledger-records.md)
-  Execução:
-    Not blocked. Waits for Vini to open the group.
-  Aceite:
-    The criteria of issue #86.
-## Bloqueado
 - [ ] [Verificação] Dar aceite ao modo Para um agente
   ID: 56b84864-b28d-4a82-b341-84b8d3545e3e
   Resumo:
@@ -307,6 +298,36 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-04 T59 (#86) Executors and the leader record every task in the task ledger
+  ID: c6f724c5-d242-4ce2-9d31-c3359b881fd0
+  Resumo:
+    Optional `Registro de tarefas` line in Dispatch; ledger `task` text starts with `<project> · <ticket> (#issue) · <worktree>:`; the kit adds a mandatory ledger step to executor and review contracts, and docs/dispatch.md makes the leader record each leva, integration, own implementation and review round.
+  Origem: pedido-humano
+  Referência: issue #86 (docs/issues/86-t59-task-ledger-records.md)
+  Execução:
+    Executor commit 8e771e9, integrated in ff0ff95; this repo's AGENTS.md now has the Registro de tarefas line. Follow-up in Triagem: prefix names the checkout, not the project.
+  Aceite:
+    Issue #86 closed with evidence. Leva gate on ff0ff95: cargo build/test OK, 5 full-controls files OK, Python suite (Office PC) 1123 tests with 1 known PTY render flake.
+- [x] 2026-12-04 T40 (#64) Serve the Artifacts panel and the native plugin panel from Rust
+  ID: db656234-3098-4158-bb1a-7a9ef21eb9aa
+  Resumo:
+    Port the Artifacts panel and the native plugin pane entry (store the leader's pane as the link before opening the screen, spec #66), and point `herdr-plugin.toml` actions and panels at the binary.
+  Origem: pedido-humano
+  Referência: spec #49, spec #66 and issue #64 (docs/issues/64-t40-artifacts-plugin-panel-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Executor commit 9d62b44, integrated in a5994ed.
+  Aceite:
+    Issue #64 closed with evidence. Leva gate on ff0ff95: cargo build/test OK, 5 full-controls files OK, Python suite (Office PC) 1123 tests with 1 known PTY render flake.
+- [x] 2026-12-04 T39 (#63) Serve Tasks actions from Rust: curator suggestions, checkpoint, Matt skills, Trocar líder
+  ID: b9b36be2-8ce7-4c44-a238-e3ac4e5d8b80
+  Resumo:
+    Port the third Tasks screen. "Trocar líder" takes the place of the Religar button (spec #66).
+  Origem: pedido-humano
+  Referência: spec #49, spec #66 and issue #63 (docs/issues/63-t39-tasks-acoes-em-rust.md); architecture in DRAWERS.md
+  Execução:
+    Executor commit 880ef42, integrated in ea1597d (4 union conflicts with T40). Checkpoint in Despacho only, no new key on the normal screen (leader ruling).
+  Aceite:
+    Issue #63 closed with evidence. Leva gate on ff0ff95: cargo build/test OK, 5 full-controls files OK, Python suite (Office PC) 1123 tests with 1 known PTY render flake.
 - [x] 2026-12-03 [Feature] Test economy for every project: setup splits executor and integration tests
   ID: 43c527e1-631c-4ca5-bd88-0ac29c85a922
   Resumo:
