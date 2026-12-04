@@ -1,5 +1,6 @@
 """#89 L25–27: Tasks observes Progress lifecycle and its loaded revision."""
 import time
+import os
 import subprocess
 import sys
 import unittest
@@ -100,3 +101,27 @@ time.sleep(60)
         self.addCleanup(close)
         tasks = self.panel(box)
         self.assertIn('Progress em outra versão', tasks.wait_text('Progress em outra versão'))
+
+    def test_runtime_presence_keeps_watchdog_state_read_only_with_or_without_xdg(self):
+        # #49 L54–55 and leader ruling: liveness is runtime, not Watchdog state.
+        for xdg in (True, False):
+            with self.subTest(xdg=xdg):
+                box = self.box()
+                if xdg:
+                    directory = box.root / 'xdg-runtime/herdr-watchdog/panel-presence'
+                else:
+                    box.env.pop('XDG_RUNTIME_DIR', None)
+                    box.env['TMPDIR'] = str(box.root / 'tmp')
+                    directory = box.root / ('tmp/herdr-watchdog-' + str(os.getuid())) / 'panel-presence'
+                before = box.files()
+                progress = task_support.Panel(box, role='progress')
+                self.addCleanup(progress.close)
+                self.assertIsNone(progress.process.poll())
+                self.assertTrue((directory / (str(progress.process.pid) + '.json')).is_file())
+                self.assertEqual(before, box.files())
+                # Python records and the selected panel implementation share both paths.
+                self.progress(box)
+                tasks = self.panel(box)
+                screen = tasks.read(1)
+                self.assertNotIn('Progress fechado', screen)
+                self.assertNotIn('Progress em outra versão', screen)

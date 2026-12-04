@@ -1,7 +1,16 @@
 //! Loaded revisions of live Progress processes; interoperable with Python panels.
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 use crate::{disk, process::Process, revision::LoadedRevision};
+
+fn directory(process: &Process) -> PathBuf {
+    let root = match process.env.get("XDG_RUNTIME_DIR") {
+        Some(runtime) => PathBuf::from(runtime).join("herdr-watchdog"),
+        None => PathBuf::from(process.env.get("TMPDIR").unwrap_or("/tmp"))
+            .join(format!("herdr-watchdog-{}", unsafe { libc::getuid() })),
+    };
+    root.join("panel-presence")
+}
 
 fn started(pid: &str) -> Option<String> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
@@ -15,7 +24,7 @@ pub fn register(process: &Process, repo: &Path, binding: Option<&Path>, loaded: 
     let record = json!({"pid": pid, "started": started(&pid.to_string()),
         "repo": disk::resolve(repo), "binding": binding.map(disk::resolve).map(|p| p.display().to_string()).unwrap_or_default(),
         "revision": loaded.map(|l| &l.revision)});
-    let _ = process.state_root().write_atomic(format!("panel-presence/{pid}.json"), &serde_json::to_vec(&record).unwrap());
+    let _ = disk::write_atomic_at(&directory(process).join(format!("{pid}.json")), &serde_json::to_vec(&record).unwrap());
 }
 
 fn option<'a>(argv: &'a [String], name: &str) -> Option<&'a str> {
@@ -31,7 +40,7 @@ pub fn progress_hint(process: &Process, repo: &Path, binding: Option<&Path>, loa
     let binding = binding.map(disk::resolve).map(|p| p.display().to_string()).unwrap_or_default();
     let mut live = std::collections::HashMap::new();
     let mut revisions: Vec<Option<String>> = vec![];
-    for path in disk::directory_entries(&process.state_root().path().join("panel-presence")) {
+    for path in disk::directory_entries(&directory(process)) {
         let Some(record) = disk::read_regular(&path, disk::MAX_READ).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { continue };
         let Some(pid) = record["pid"].as_u64() else { continue };
         let Some(stamp) = record["started"].as_str() else { continue };

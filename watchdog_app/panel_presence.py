@@ -5,6 +5,13 @@ from pathlib import Path
 from . import store
 
 
+def _directory():
+    runtime = os.environ.get('XDG_RUNTIME_DIR')
+    root = (Path(runtime) / 'herdr-watchdog' if runtime else
+            Path(os.environ.get('TMPDIR') or '/tmp') / ('herdr-watchdog-' + str(os.getuid())))
+    return root / 'panel-presence'
+
+
 def _started(pid):
     try:
         fields = (Path('/proc') / str(pid) / 'stat').read_text().rsplit(') ', 1)[1].split()
@@ -19,7 +26,7 @@ def register(repo, binding_file, loaded):
                   binding=str(Path(binding_file).resolve()) if binding_file else '',
                   revision=loaded.revision if loaded else None)
     try:
-        store.atomic(store.state_root() / 'panel-presence' / (str(pid) + '.json'), record)
+        store.atomic(_directory() / (str(pid) + '.json'), record)
     except OSError:
         pass
 
@@ -28,7 +35,7 @@ def progress_hint(repo, binding_file, loaded):
     repo = str(Path(repo).resolve())
     binding = str(Path(binding_file).resolve()) if binding_file else ''
     live = {}
-    for path in (store.state_root() / 'panel-presence').glob('*.json'):
+    for path in _directory().glob('*.json'):
         try:
             record = json.loads(path.read_text())
             if record['started'] and _started(record['pid']) == record['started']:
