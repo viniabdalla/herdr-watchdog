@@ -313,6 +313,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Pode começar já.
   Aceite:
     The criteria of issue #92.
+- [ ] T66 (#93) Executors that started are not listed as Bloqueado after a held or failed opening
+  ID: 64b975e2-fc71-4c54-82be-a916ae0747f8
+  Resumo:
+    A contract held in a fresh Codex composer leaves the executor `failed`, so Progress lists working and finished executors under BLOQUEADOS. Covers #85, #35 and the recovery half of Triagem a813445a.
+  Origem: pedido-humano
+  Referência: issue #93 (docs/issues/93-t66-started-executors-not-blocked.md); Vini's screenshots of 2026-12-04 (w2 Progress)
+  Execução:
+    Pode começar já. The six stale records were fixed by hand on 2026-12-04 (backup in the leader's scratchpad).
+  Aceite:
+    The criteria of issue #93.
 ## Bloqueado
 - [ ] T41 (#65) Build or download the binary per platform in the plugin and installer
   ID: 7b48d3ba-a57b-4c8c-8aa4-06695e4de6d4
