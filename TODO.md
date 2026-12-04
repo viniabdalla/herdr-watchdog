@@ -273,6 +273,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: T40 (#64).
   Aceite:
     The criteria of issue #65.
+- [ ] T59 (#86) Executors and the leader record every task in the task ledger
+  ID: c6f724c5-d242-4ce2-9d31-c3359b881fd0
+  Resumo:
+    Optional `Registro de tarefas` line in Dispatch; the kit adds a mandatory ledger step to executor and review contracts, and docs/dispatch.md makes the leader record each leva, integration, own implementation and review round.
+  Origem: pedido-humano
+  Referência: issue #86 (docs/issues/86-t59-task-ledger-records.md)
+  Execução:
+    Not blocked. Waits for Vini to open the group.
+  Aceite:
+    The criteria of issue #86.
 ## Bloqueado
 - [ ] [Verificação] Dar aceite ao modo Para um agente
   ID: 56b84864-b28d-4a82-b341-84b8d3545e3e

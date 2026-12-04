@@ -1,0 +1,39 @@
+---
+number: 86
+title: "T59: Executors and the leader record every task in the task ledger"
+state: open
+labels: ["ready-for-agent"]
+url: https://github.com/viniabdalla/herdr-watchdog/issues/86
+blocked_by: []
+updated: 2026-12-03
+---
+
+## What to build
+
+Every finished task lands in the machine's task ledger: each executor records its own task, and the leader records each dispatch it made plus each task it integrated or implemented itself.
+
+Today the ledger works only through each agent's global rule (`~/.codex/AGENTS.md`, `~/.claude/CLAUDE.md`). The executor contract and `docs/dispatch.md` do not mention it. Result, 2026-12-03: group spec78 (T53–T58) left about 3 ledger records for 6 tickets, several without the ticket in the title, and the leader recorded nothing for its own dispatch until Vini asked.
+
+The ledger command is machine-specific, so the Watchdog does not hardcode it. The project names it in the `## Dispatch` section of `AGENTS.md`, in a new optional line:
+
+```
+Registro de tarefas: `<command that reads one JSON record on stdin>`
+```
+
+On this machine the value is the `activity_client.py record` command from `~/.ai-shared/regras-memoria.md` (record JSON: `task_id`, `agent`, `task`, `model`, `status`).
+
+## Acceptance criteria
+
+- [ ] With the `Registro de tarefas` line present, `kit abrir` writes into the executor contract one mandatory step before the `pronto` notice: record the task in the ledger with that command, the ticket in the title (for example `T39 (#63): …`), its own model, status `concluido`, `parcial` or `falhou`, and a single UUID kept across retries; check the output has `"ok": true` and `"verified": true`. A `BLOQUEIO` that ends the task without delivery also records, as `parcial` or `falhou`.
+- [ ] The `pronto` summary says the ledger record was made (or why it failed), so the leader can check it.
+- [ ] Without the line, the contract is unchanged from today (byte parity with the current contract).
+- [ ] Review contracts (Standards and Spec) also get the step when the line is present, with the round ticket (`R1-Standards`, `R1-Spec`) in the title.
+- [ ] `docs/dispatch.md` tells the leader to record, with the same command: (a) each leva it opens (dispatch: group, tickets, leva); (b) each task it integrates (`Tn integrado: commit, testes`); (c) each task it implements itself in Implementar aqui; (d) each code-review round and each fix round it opens. One record per event, its own UUID, ticket in the title.
+- [ ] `docs/templates/dispatch-agents.md` and `/watchdog-setup` offer the `Registro de tarefas` line; `watchdog setup check` proposes it for projects that lack it, without writing on its own.
+- [ ] The kit in Python and in Rust read the line the same way; `tests/test_kit_placeholders_parity.py` (or a sibling) covers present and absent, and the parity suite stays green.
+- [ ] The executor tests of the Dispatch section pass.
+
+## Never does
+
+- Runs the ledger command itself from the kit; recording is the agent's step, never a side effect of opening an executor.
+- Hardcodes a path, user or machine in the Watchdog code or templates.
