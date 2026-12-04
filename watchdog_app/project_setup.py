@@ -1,8 +1,8 @@
 """Prepare a project's local files for Watchdog in one preview and one apply.
 
-Writes TODO.md, CLAUDE.md (only `@AGENTS.md`), AGENTS.md (## Watchdog, the managed
-TODO rules, ## Dispatch), .gitignore, docs/agents/todo.md, the issue tracker's
-local-copy rule and docs/issues/. Only creates missing files or adds missing parts.
+Writes TODO.md, CLAUDE.md (only `@AGENTS.md`), AGENTS.md (## Watchdog, ## Session Notes,
+the managed TODO rules, ## Dispatch), .gitignore, docs/agents/todo.md, the issue tracker's
+local-copy rule, docs/issues/ and docs/notes/session-notes.md. Only creates missing files or adds missing parts.
 The managed TODO rules are the ones of `watchdog project-instructions`, computed on
 the text this setup is about to write, so one ok covers both. Stdlib only.
 """
@@ -21,6 +21,7 @@ from .project_paths import canonical_project
 
 TEMPLATES = Path(__file__).resolve().parents[1]/'docs/templates'
 IGNORED = ('/.worktrees/', '/.watchdog/')
+NOTES = 'docs/notes/session-notes.md'
 DISPATCH_FIELDS = (('branch', 'Branch de integração'), ('checkout', 'Checkout de integração'),
                    ('harness', 'Harness dos executores'), ('model', 'Modelo dos executores'),
                    ('effort', 'Esforço dos executores'), ('permissions', 'Permissões dos executores'),
@@ -114,6 +115,8 @@ def proposals(repo, *, area=None, priority=None, summary=None, dispatch=None, to
     text = agents if agents is not None else '# '+repo.name+'\n'
     if not re.search(r'^## Watchdog\s*$', text, re.M):
         text = before_dispatch(text, model('watchdog-agents.md'))
+    if not re.search(r'^## Session Notes\s*$', text, re.M):
+        text = before_dispatch(text, model('session-notes-agents.md'))
     if not re.search(r'^## Dispatch\s*$', text, re.M):
         text = append(text, dispatch_section(dispatch))
     else:
@@ -155,6 +158,8 @@ def instructions(repo, result):
     items = [(name, read(repo/name), planned[name]) for name in order if name in planned]
     if not (repo/'docs/issues').exists():
         items.append(('docs/issues/README.md', None, read(TEMPLATES/'issues-readme.md')))
+    if not (repo/NOTES).exists():
+        items.append((NOTES, None, model('session-notes.md')))
     return items
 
 

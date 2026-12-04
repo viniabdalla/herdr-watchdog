@@ -55,7 +55,8 @@ Faça numa única pergunta, e só para os itens que faltam:
 ## 3. Mostrar o plano e pedir o ok
 
 Gere a prévia, que cobre todos os arquivos locais de uma vez (TODO, CLAUDE.md, AGENTS.md,
-`.gitignore`, a regra do TODO, a cópia local do tracker e `docs/issues/`):
+`.gitignore`, a regra do TODO, a cópia local do tracker, `docs/issues/` e as Session Notes:
+`docs/notes/session-notes.md` mais a seção `## Session Notes` do AGENTS.md, que aponta o líder para elas):
 
 ```bash
 watchdog setup preview --repo <repo> --human --area … --prioridade … --resumo … [--harness … --model … --effort … --permissions … --executor-tests … --integration-tests … --limits … --always-ask … --task-ledger …]
@@ -95,7 +96,8 @@ watchdog todo validate --repo <repo>
 ```
 
 Faça o stage só dos arquivos que esta skill escreveu: `TODO.md`, `CLAUDE.md`, `AGENTS.md`,
-`.gitignore`, `docs/agents/todo.md`, `docs/agents/issue-tracker.md` e `docs/issues/README.md`.
+`.gitignore`, `docs/agents/todo.md`, `docs/agents/issue-tracker.md`, `docs/issues/README.md`
+e `docs/notes/session-notes.md`.
 Faça o commit "Preparar o projeto para o Watchdog" e depois
 `git push -u origin main` e `git push nas main`.
 
@@ -103,7 +105,8 @@ Faça o commit "Preparar o projeto para o Watchdog" e depois
 
 Diga ao Vini:
 
-- o que foi criado e o que já existia;
+- o que foi criado e o que já existia, incluindo `docs/notes/session-notes.md`, as Session Notes
+  que o líder lê no começo de cada sessão;
 - os campos do `## Dispatch` que ficaram com marcador;
 - os pré-requisitos que faltam;
 - as URLs do GitHub e do NAS.

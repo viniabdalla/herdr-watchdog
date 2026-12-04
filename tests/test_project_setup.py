@@ -120,7 +120,8 @@ class ProjectSetupTests(unittest.TestCase):
 
     def test_empty_folder_gets_every_file_and_a_valid_empty_todo(self):
         self.assertEqual(self.run_setup(), ['TODO.md', 'CLAUDE.md', 'AGENTS.md', '.gitignore',
-                                            'docs/agents/todo.md', 'docs/issues/README.md'])
+                                            'docs/agents/todo.md', 'docs/issues/README.md',
+                                            'docs/notes/session-notes.md'])
         todo = (self.repo/'TODO.md').read_text()
         self.assertIn('Como escrever neste arquivo', todo)
         self.assertIn('atualizado: 2026-11-28', todo)
@@ -132,6 +133,34 @@ class ProjectSetupTests(unittest.TestCase):
         config = configuration(self.repo)
         self.assertEqual((config['integration'], config['harness'], config['effort']),
                          ('main', 'claude', 'high'))
+
+    # T60 (#87): Session Notes, watchdog_app/project_setup.py proposals() and instructions()
+    def test_session_notes_file_and_agents_section_land_before_dispatch(self):
+        self.run_setup()
+        agents = (self.repo/'AGENTS.md').read_text()
+        self.assertLess(agents.index('## Watchdog'), agents.index('## Session Notes'))
+        self.assertLess(agents.index('## Session Notes'), agents.index('## Dispatch'))
+        self.assertIn('`docs/notes/session-notes.md`', agents)
+        self.assertIn('Executors do not edit it.', agents)
+        notes = (self.repo/'docs/notes/session-notes.md').read_text()
+        self.assertTrue(notes.startswith('# Session Notes'))
+        self.assertNotIn('<!--', notes)
+
+    def test_existing_session_notes_file_and_section_are_left_untouched(self):
+        (self.repo/'docs/notes').mkdir(parents=True)
+        (self.repo/'docs/notes/session-notes.md').write_text('minhas notas\n')
+        (self.repo/'AGENTS.md').write_text('# Projeto\n\n## Session Notes\n\nTexto próprio.\n\n## Dispatch\n\nBranch de integração: `dev`\n')
+        names = self.run_setup()
+        self.assertNotIn('docs/notes/session-notes.md', names)
+        self.assertEqual((self.repo/'docs/notes/session-notes.md').read_text(), 'minhas notas\n')
+        agents = (self.repo/'AGENTS.md').read_text()
+        self.assertEqual(agents.count('## Session Notes'), 1)
+        self.assertIn('## Session Notes\n\nTexto próprio.\n', agents)
+
+    def test_skill_lists_the_session_notes_file(self):
+        skill = (ROOT/'skills/watchdog-setup/SKILL.md').read_text()
+        self.assertGreaterEqual(skill.count('docs/notes/session-notes.md'), 2)
+
 
     def test_second_run_changes_nothing(self):
         self.run_setup()
@@ -178,7 +207,8 @@ class ProjectSetupTests(unittest.TestCase):
         (self.repo/'AGENTS.md').write_text('# Projeto\n\n## Dispatch\n\nBranch de integração: `dev`\n')
         (self.repo/'.gitignore').write_text('node_modules\n.watchdog\n')
         self.assertEqual(self.run_setup(), ['CLAUDE.md', 'AGENTS.md', '.gitignore',
-                                            'docs/agents/todo.md', 'docs/issues/README.md'])
+                                            'docs/agents/todo.md', 'docs/issues/README.md',
+                                            'docs/notes/session-notes.md'])
         self.assertEqual((self.repo/'TODO.md').read_text(), 'meu todo\n')
         self.assertEqual((self.repo/'CLAUDE.md').read_text(), '# Regras\nsem nova linha\n\n@AGENTS.md\n')
         agents = (self.repo/'AGENTS.md').read_text()
