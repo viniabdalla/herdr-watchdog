@@ -2825,3 +2825,52 @@ class RecoveryParityTests(unittest.TestCase):
             self.assertEqual(seen['code'], 2, args)
             self.assertIn('invalid choice', seen['stderr'])
             self.assertEqual(seen['calls'], [])
+
+
+class PluginPanelParityTests(unittest.TestCase):
+    """T40, spec #49 L57/L63 and #66 pane link: identical state and Herdr startup.
+
+    As in the Tasks PTY contract, compare rendered content rather than curses vs
+    ratatui terminal control sequences. Noninteractive forms compare every byte.
+    """
+    def test_plugin_artifacts_persists_the_same_link_before_opening_the_screen(self):
+        from test_artifacts_yazi import Terminal
+        box = Sandbox()
+        self.addCleanup(box.close)
+        box.herdr.state['panes'] = []
+        box.herdr._write()
+        box.agent('codex', 'w1:p1', 't40-parity', transcript_lines=ArtifactsParityTests.patch(
+            'ok', '*** Add File: parity-evidence.txt'))
+        (box.repo / 'parity-evidence.txt').write_text('same bytes\n')
+        box.herdr.add_pane('w1:panel', terminal_id='panel-terminal')
+        env = dict(box.env, TERM='xterm-256color', HERDR_PANE_ID='w1:panel',
+                   HERDR_PLUGIN_CONTEXT_JSON=json.dumps(dict(focused_pane_id='w1:p1')))
+        seen = []
+        for binary in (REFERENCE, SUBJECT):
+            shutil.rmtree(box.root / 'wstate', ignore_errors=True)
+            box.herdr.clear_calls()
+            terminal = Terminal([binary, 'plugin-panel', 'artifacts', '--repo', str(box.repo)], env)
+            try:
+                self.assertTrue(terminal.wait_for('parity-evidence.txt'), terminal.output.decode(errors='replace'))
+                file, = (box.root / 'wstate').glob('pane-*.json')
+                state = json.loads(file.read_text())
+                state['yazi_client_id'] = '<TIME_NS>'
+                calls = box.herdr.calls()
+                os.write(terminal.master, b'q')
+                code = terminal.process.wait(timeout=5)
+                seen.append(dict(state=state, file=file.name, calls=calls, code=code))
+            finally:
+                terminal.close()
+        self.assertEqual(seen[1], seen[0])
+
+    def test_unserved_argument_forms_keep_stdout_stderr_exit_state_and_calls(self):
+        # #49 L78: coexistence keeps argparse behavior; no pane mutation for usage.
+        for args in (['plugin-panel', '--help'], ['plugin-panel', 'unknown'], ['panel', 'artifacts', '--help']):
+            box = Sandbox()
+            self.addCleanup(box.close)
+            seen = []
+            for binary in (REFERENCE, SUBJECT):
+                box.herdr.clear_calls()
+                seen.append(box.observe(box.run(binary, args)))
+            self.assertEqual(seen[1], seen[0])
+            self.doCleanups()

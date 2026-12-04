@@ -9,3 +9,4 @@
 pub mod artifacts;
 pub mod artifacts_command;
 pub mod serve;
+pub mod panel;

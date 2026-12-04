@@ -6,13 +6,17 @@ use std::io::Write;
 use watchdog_base::process::Process;
 use watchdog_base::route::{Answer, Serves};
 
-pub const SERVES: Serves = Serves { words: &["open", "layout", "pick", "panel"], bare: true };
+pub const SERVES: Serves = Serves { words: &["open", "layout", "pick", "panel", "plugin-panel"], bare: true };
 
 pub fn handle(args: &[String], process: &Process) -> Answer {
+    if args.first().map(String::as_str) == Some("plugin-panel") {
+        return crate::plugin_panel::run(args, process);
+    }
     if args.first().map(String::as_str) == Some("panel") {
         return match args.get(1).map(String::as_str) {
             Some("tasks") => crate::tasks::handle(args, process),
             Some("progress") => crate::progress::run(args, process),
+            Some("artifacts") => crate::artifacts::run(args, process),
             _ => Answer::NotMine,
         };
     }

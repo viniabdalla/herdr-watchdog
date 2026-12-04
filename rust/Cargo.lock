@@ -872,7 +872,9 @@ version = "0.1.0"
 dependencies = [
  "ratatui",
  "serde_json",
+ "unicode-width",
  "watchdog-base",
+ "watchdog-curador",
  "watchdog-despacho",
  "watchdog-entrega",
  "watchdog-identidade",
