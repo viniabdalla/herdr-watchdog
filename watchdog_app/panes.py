@@ -17,6 +17,16 @@ from .store import Store
 ROLES = ('agents', 'tasks', 'progress', 'artifacts', 'files')
 
 
+def open_versions(repo, *, api=None):
+    api = api or Herdr(os.environ.get('WATCHDOG_SESSION'))
+    anchor = os.environ.get('HERDR_PANE_ID')
+    if not anchor: raise RuntimeError('No Tasks pane')
+    pane = api.call('pane', 'split', anchor, '--direction', 'down', '--cwd', str(repo))['pane']
+    from .installation import ROOT
+    api.call('pane', 'run', pane['pane_id'], shlex.join([sys.executable, str(ROOT/'watchdog'), 'versions', 'manage']))
+    return pane
+
+
 def open_notes(binding_file, repo, *, api=None):
     """Open the watched worktree's notes, reusing an editor in this workspace."""
     session = Session.for_panel(binding_file, Path(repo).resolve(), link=True)

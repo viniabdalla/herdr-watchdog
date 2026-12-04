@@ -20,9 +20,10 @@ def _started(pid):
         return None
 
 
-def register(repo, binding_file, loaded):
+def register(repo, binding_file, loaded, role='progress'):
     pid = os.getpid()
-    record = dict(pid=pid, started=_started(pid), repo=str(Path(repo).resolve()),
+    record = dict(role=role, root=str(loaded.root) if loaded else None,
+                  branch=loaded.branch if loaded else None, pid=pid, started=_started(pid), repo=str(Path(repo).resolve()),
                   binding=str(Path(binding_file).resolve()) if binding_file else '',
                   revision=loaded.revision if loaded else None)
     try:
@@ -43,7 +44,7 @@ def progress_hint(repo, binding_file, loaded):
         except (OSError, ValueError, KeyError, TypeError):
             continue
     revisions = [r.get('revision') for r in live.values()
-                 if r.get('repo') == repo and r.get('binding') == binding]
+                 if r.get('role', 'progress') == 'progress' and r.get('repo') == repo and r.get('binding') == binding]
     # Panels started before this protocol have no revision record. A live old
     # command still counts as open, but cannot claim the current loaded hash.
     for entry in Path('/proc').glob('[0-9]*'):

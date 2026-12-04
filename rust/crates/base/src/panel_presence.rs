@@ -20,10 +20,14 @@ fn started(pid: &str) -> Option<String> {
 }
 
 pub fn register(process: &Process, repo: &Path, binding: Option<&Path>, loaded: Option<&LoadedRevision>) {
+    register_role(process, repo, binding, loaded, "progress");
+}
+
+pub fn register_role(process: &Process, repo: &Path, binding: Option<&Path>, loaded: Option<&LoadedRevision>, role: &str) {
     let pid = std::process::id();
     let record = json!({"pid": pid, "started": started(&pid.to_string()),
         "repo": disk::resolve(repo), "binding": binding.map(disk::resolve).map(|p| p.display().to_string()).unwrap_or_default(),
-        "revision": loaded.map(|l| &l.revision)});
+        "role": role, "root": loaded.map(|l| &l.root), "branch": loaded.map(|l| &l.branch), "revision": loaded.map(|l| &l.revision)});
     let _ = disk::write_atomic_at(&directory(process).join(format!("{pid}.json")), &serde_json::to_vec(&record).unwrap());
 }
 
@@ -45,7 +49,7 @@ pub fn progress_hint(process: &Process, repo: &Path, binding: Option<&Path>, loa
         let Some(pid) = record["pid"].as_u64() else { continue };
         let Some(stamp) = record["started"].as_str() else { continue };
         if started(&pid.to_string()).as_deref() != Some(stamp) { continue; }
-        if record["repo"].as_str() == Some(repo.as_str()) && record["binding"].as_str() == Some(binding.as_str()) {
+        if record["role"].as_str().unwrap_or("progress") == "progress" && record["repo"].as_str() == Some(repo.as_str()) && record["binding"].as_str() == Some(binding.as_str()) {
             revisions.push(record["revision"].as_str().map(str::to_owned));
         }
         live.insert(pid, ());

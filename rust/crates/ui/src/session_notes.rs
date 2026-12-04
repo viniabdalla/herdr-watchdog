@@ -131,3 +131,20 @@ pub fn open(context: &Context) -> Result<String, String> {
     api.pane_focus(&socket, &id).map_err(|e| e.to_string())?;
     Ok(format!("Session Notes aberto · {id}"))
 }
+
+/// Open rollout controls outside the Tasks pane so it can be restarted safely.
+pub fn versions(context: &Context) -> Result<String, String> {
+    let process = &context.process;
+    let api = Herdr::new(process.herdr_bin(), process.env.get("WATCHDOG_SESSION").map(str::to_string));
+    let anchor = process.env.get("HERDR_PANE_ID").ok_or("No Tasks pane")?;
+    let pane = api.pane_split_down(anchor, &context.repo.display().to_string()).map_err(|e| e.to_string())?;
+    let id = field(&pane["pane"], "pane_id")?;
+    let root = process.root.as_ref().ok_or("No Watchdog root")?;
+    api.pane_run(&id, &shell_join(&[process.python.clone(), root.join("watchdog").display().to_string(), "versions".into(), "manage".into()])).map_err(|e| e.to_string())?;
+    let socket = match process.env.get("WATCHDOG_SESSION") {
+        Some(session) => process.env.home().join(".config/herdr/sessions").join(session).join("herdr.sock"),
+        None => process.env.get("HERDR_SOCKET_PATH").map(PathBuf::from).unwrap_or_else(|| process.env.home().join(".config/herdr/herdr.sock")),
+    };
+    api.pane_focus(&socket, &id).map_err(|e| e.to_string())?;
+    Ok(format!("Versões aberto · {id}"))
+}

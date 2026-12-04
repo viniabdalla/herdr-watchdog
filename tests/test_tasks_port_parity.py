@@ -495,6 +495,21 @@ class SessionNotesTasksTests(unittest.TestCase):
     panel = TasksPortParity.panel
     # #91 lines 13–17, 21–23: the Tasks action opens/creates notes in this
     # workspace and focuses the existing editor on the second press.
+    def test_versions_key_opens_separate_rollout_controls(self):
+        # #90 L15,23: reachable from Tasks; original Tasks pane stays intact.
+        import shlex
+        box = self.box()
+        box.herdr.start_socket()
+        panel = self.panel(box)
+        self.assertIn('Versões V', panel.key('?'))
+        panel.key('V')
+        self.assertIn('Versões aberto', panel.wait_text('Versões aberto'))
+        runs = [c['args'] for c in box.herdr.calls() if c.get('args', [])[:2] == ['pane', 'run']]
+        self.assertEqual(len(runs), 1)
+        self.assertEqual(shlex.split(runs[0][3])[-2:], ['versions', 'manage'])
+        self.assertNotEqual(runs[0][2], 'w1:tasks')
+        self.assertFalse(any(c.get('args', [])[:2] == ['pane', 'close'] for c in box.herdr.calls()))
+
     def test_notes_key_creates_template_and_reuses_editor(self):
         import shlex
         box = self.box()
