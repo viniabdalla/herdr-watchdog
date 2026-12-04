@@ -171,6 +171,23 @@ falha até antes da leva: é o ambiente de lá, não código.
 - 🟡 T66 (#93) worker Codex em w2:pN
 - 🟡 depois: T62 + T64, e por fim T63
 
+## 🟢 Leva T61 T65 T66 integrada (dev 160c978)
+- 🟢 T61 (#88) selo main ✓ / main ↓N / dev
+- 🟢 T65 (#92) tab-cleanup e /watchdog-cleanup
+  na dev; chega à main instalada no merge
+- 🟢 T66 (#93) fim dos falsos BLOQUEADOS;
+  fechou também #85 e #35
+- 🟢 testes da integração: Rust OK,
+  1150 testes Python OK, 5 suítes full OK
+- 🟢 T66 visto ao vivo: T62 e T64 abriram e
+  ficaram `ready` sem mexer no registro
+- 🟡 T62 (#89) worker Codex em w2:pQ
+- 🟡 T64 (#91) worker Codex em w2:pR
+- 🟡 depois: T63 (#90), quando o T62 entrar
+- 🟡 achado: DRAWERS.md cita
+  tests/test_notice_recovery.py, que não
+  existe (item em Próximo)
+
 ## 🔴 Falta você
 - 🔴 terminar de testar os painéis trocados
 - 🔴 ok para merge da dev na main e push,
