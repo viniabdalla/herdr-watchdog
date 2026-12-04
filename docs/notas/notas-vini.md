@@ -1,0 +1,127 @@
+# Notas da madrugada · 03→04/12
+
+Legenda: 🟢 feito · 🟡 rodando · 🔴 precisa de você
+
+## 🟢 23:07 · Leva T39 + T40 (Spec49)
+Dois executores Codex no ar. Os contratos travaram no
+compositor; destravei com um *Enter* em cada e seguiram.
+
+## 🟢 23:30 · T59 (#86) · ticket do ledger
+Ticket novo: executor e líder gravam cada tarefa no
+histórico, com `projeto · ticket · worktree` no texto.
+
+## 🟢 23:40 · T40 e T39 integrados no drawers
+Painel Artifacts, plugin e ações do Tasks agora em Rust.
+Issues #63 e #64 fechadas com evidência.
+
+## 🟢 00:10 · Primeira bateria: 4 falhas eram minhas
+Um teste ficou velho com o commit de ontem (setup).
+Corrigi; a outra falha é a colisão já na Triagem.
+
+## 🟢 00:15 · PC do Office na bateria
+Suíte Python lá, Rust aqui: 16 min em vez de ~20.
+Cópia por git bundle, sem push.
+
+## 🟢 00:17 · T41 (#65) integrado, issue segue aberta
+Linux e macOS OK. Windows: 51 erros de APIs só de Unix;
+lista em .watchdog/run/2026-12-03/T41-windows-blocker.md
+
+## 🟢 00:30 · T59 integrado; ledger ligado aqui
+AGENTS.md já tem a linha "Registro de tarefas".
+Issue #86 fechada. Tudo em commit local a7b2aba.
+
+## 🟢 00:58 · Bateria completa limpa aqui
+1123 testes Python OK, zero falhas. No Office um teste
+falha até antes da leva: é o ambiente de lá, não código.
+
+## 🔴 Pra você amanhã de manhã
+- Windows: abrir ticket para portar as APIs Unix
+  (item na Triagem) ou adiar? #65 espera isso.
+- Triagem cresceu: 3 bugs de entrega, prefixo do
+  ledger ("drawers" no lugar do projeto), Windows.
+- Nada saiu da máquina: push para nas/GitHub e o
+  merge drawers→main continuam com você.
+- Painéis velhos dos executores ainda abertos
+  (wA:p1Q, p1R, p1S, p1T): /watchdog-cleanup.
+
+## 🧭 O que eu faria em seguida
+1. Bug do contrato travado no compositor (Triagem):
+   aconteceu em 4 de 4 aberturas hoje. É o maior atrito.
+2. Colisão das suítes (fc9a6a01): gerou 2 falsos
+   alarmes na bateria. Corrigir antes da próxima leva.
+3. Prefixo do ledger com o nome do projeto: pequeno.
+4. Merge drawers→main: tira o watchdog-dev dos
+   outros projetos.
+
+## 🧭 08:49 · Próxima sessão (handoff salvo)
+1. Merge drawers→main local; você testa na main.
+2. Com seu ok: push main e drawers para nas e GitHub.
+3. Worktree nova a partir da main para os bugs,
+   começando pelo contrato travado no compositor.
+
+## 🟢 Manhã 04/12 · main virou o Watchdog principal
+
+### Repositório (local, sem push)
+- 🟢 main avançou até drawers: as duas em 42f98e4
+- 🟢 issues #36 e #37 copiadas do legado
+  para docs/issues/
+- 🟢 trabalho que só existia no legado salvo
+  em 6 branches archive/*
+
+### Instalação (agora da main, em 01-projects)
+- 🟢 launcher ~/.local/bin/watchdog → main
+- 🟢 plugin do herdr → main
+- 🟢 skill religar (~/.codex/skills) → main
+- 🟢 .watchdog-runtime e binário Rust criados na main
+- 🟢 watchdog-dev usa o Python da main
+- 🟢 backup do que era antigo no scratchpad
+  (legacy-install-backup)
+
+### Painéis trocados para a main (15)
+- 🟢 w1 git-todo: tasks, progress
+- 🟢 w3 tropicdesk: tasks, progress
+- 🟢 w7 gitea: tasks, progress
+- 🟢 w8 the-drawer: tasks, progress
+- 🟢 wG tropic-labs: tasks, progress
+- 🟢 wR herdr-master: tasks, progress
+- 🟢 wY workflow-tracker: tasks, progress, artifacts
+
+### Painéis que ficaram na dev (🟡 = mantido de propósito)
+- 🟡 wA drawers: tasks, progress
+  (só o Python passou a ser o da main)
+
+### Outros
+- 🟢 shell w2:pB saiu da pasta legada
+- 🟢 nada roda mais do clone legado
+
+## 🟢 Triagem atualizada (já na main, 98e8c9a)
+
+### Selo no título do Tasks
+- 🟢 `main ✓` verde: igual à ponta da branch
+- 🟢 `main ↓3` / `dev ↓12` amarelo: commits atrás
+- 🟢 sem hash; worktree segue na 2ª linha
+
+### Sugestões para o Tasks e o Progress
+- 🟢 Tasks abre, atualiza e fecha os painéis,
+  na mesma versão dele
+- 🟢 Progress continua lendo TODO e agentes
+  direto (fica atual mesmo com prévia aberta)
+- 🟢 executores avisam o líder direto,
+  mesmo com o Tasks fechado
+- 🟢 Mission Control futuro: mesmo projeto e
+  pane do líder, mesmas leituras do Watchdog
+- 🟢 1º passo: Tasks mostra "Progress fechado"
+  ou "Progress em outra versão"
+- 🟢 depois: atualizar reabre o Progress
+  na versão do Tasks
+
+### Atualizar um de teste, depois os outros
+- 🟢 item na Triagem, sem mudança
+
+## 🔴 Falta você
+- 🔴 terminar de testar os painéis trocados
+- 🔴 ok para apagar ~/Projects/herdr-watchdog
+  e as worktrees que dependem dele
+- 🔴 ok para push da main e da worktree dev
+  (nas e GitHub)
+- 🔴 triar os 3 itens novos da Triagem

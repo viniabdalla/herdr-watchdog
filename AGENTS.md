@@ -16,6 +16,13 @@ Single-context: GLOSSARY.md na raiz e docs/adr/. See `docs/agents/domain.md`.
 
 TODO.md no formato do Watchdog, com tipos, quem cria em cada etapa e arquivos obrigatórios. See `docs/agents/todo.md`.
 
+## Vini's notes
+
+`docs/notas/notas-vini.md` is Vini's living notes file: decisions, what is pending on him ("🔴 Falta você")
+and what the leader did. Read it at the start of a session, even when it is not open in a pane.
+The leader may append to it and update its own sections; never delete what Vini or another agent wrote.
+Executors do not edit it.
+
 ## Dispatch
 
 Ao receber uma meta ou atualização do grupo, leia o [padrão do dispatch](docs/dispatch.md)

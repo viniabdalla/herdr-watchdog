@@ -246,6 +246,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Suggestions to triage: (1) a "versions" view (command or Tasks screen) listing each Herdr workspace with Watchdog panels: worktree, panels, channel, commit; (2) "update test": restart the panels of one chosen workspace on the candidate version, in place, keeping each pane and binding file; (3) "promote": after Vini's ok, the same for every other workspace, showing the list before acting; never touch the workspace Vini excludes (today the dev worktree). Rollback = same restart on the previous version.
   Aceite:
     a definir na triagem
+- [ ] [Feature] A Tasks button opens the project's notes (docs/notas/)
+  ID: 72514407-4657-4ce9-94c5-f327ea21d0cd
+  Resumo:
+    Vini keeps living notes per project in `docs/notas/` (versioned, pushed with the repo). He wants one Tasks button that opens them, even when no pane has them open.
+  Origem: pedido-humano
+  Referência: Vini's request on 2026-12-04; first file docs/notas/notas-vini.md; AGENTS.md section "Vini's notes" points the leader at it
+  Execução:
+    Suggestions to triage: a key/button in Tasks (next to the other actions) that opens `docs/notas/notas-vini.md` of the watched worktree in nvim, in a pane of the same workspace (reuse it if already open, like the layout panes); create the file from a short template when missing; the /watchdog-setup skill adds the AGENTS.md pointer in other projects.
+  Aceite:
+    a definir na triagem
 ## Em andamento
 ## Próximo
 - [ ] [Verificação] Rodar /watchdog-setup num repo novo real
