@@ -1,7 +1,7 @@
 ---
 number: 91
 title: "T64: A Tasks key opens the project's Session Notes"
-state: open
+state: closed
 labels: ["ready-for-agent"]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/91
 blocked_by: []
@@ -26,3 +26,10 @@ One Tasks key/button opens the project's Session Notes, `docs/notes/session-note
 ## Blocked by
 
 None - can start immediately
+
+
+## Comentários
+
+### 2026-12-04T17:40:47Z · viniabdalla
+
+T64 integrated in drawers (merge 1c1a64c, branch commit cf35d95). A Tasks key opens docs/notes/session-notes.md of the watched worktree in nvim in a pane of the same workspace, focuses that pane when pressed again, creates the file from the setup template when missing; Python and Rust. Tests cite #91 L15–23. Integration gate run with T62+T64 (.watchdog/run/2026-12-04-leva-T62-T64/): cargo build/test OK, five FULL_CONTROLS suites OK, Python suite 1160 tests with 3 failures all from T62 (Progress presence file); test_progress_panel_parity.py rerun on T64 alone: 8 OK. T62 was sent back.

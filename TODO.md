@@ -213,20 +213,20 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Origem: pedido-humano
   Referência: issue #89 (docs/issues/89-t62-tasks-progress-version-hint.md); accepted from Triagem by Vini on 2026-12-04
   Execução:
-    2026-12-04: executor Codex in w2:pQ, branch watchdog/a9080c9b/T62, worktree .worktrees/T62 (leva "Triagem · T62 T64").
+    2026-12-04: executor Codex in w2:pQ, branch watchdog/a9080c9b/T62. Sent back after the integration gate: Progress writes wstate/panel-presence, breaking the read-only tests in test_progress_panel_parity.py (#49 L54-55). Ruling: presence goes to a runtime dir, tests unedited.
   Aceite:
     The criteria of issue #89.
-- [ ] T64 (#91) A Tasks key opens the project's Session Notes
-  ID: 72514407-4657-4ce9-94c5-f327ea21d0cd
-  Resumo:
-    Opens docs/notes/session-notes.md of the watched worktree in nvim in a pane of the same workspace; reuses the pane; creates the file from the template.
-  Origem: pedido-humano
-  Referência: issue #91 (docs/issues/91-t64-tasks-opens-session-notes.md); accepted from Triagem by Vini on 2026-12-04
-  Execução:
-    2026-12-04: executor Codex in w2:pR, branch watchdog/735364cf/T64, worktree .worktrees/T64 (leva "Triagem · T62 T64").
-  Aceite:
-    The criteria of issue #91.
 ## Próximo
+- [ ] [Feature] Progress read-only tests are missing from the drawer card that T62 touched
+  ID: d8e202b0-4668-48b0-b8c3-dca3997428a6
+  Resumo:
+    T62 changed Progress but its executor tests did not include tests/test_progress_panel_parity.py, so the read-only break only showed in the leader gate.
+  Origem: sugestao-agente
+  Referência: leva T62 T64 gate, 2026-12-04 (.watchdog/run/2026-12-04-leva-T62-T64/py-suite.log)
+  Execução:
+    Add test_progress_panel_parity.py to the DRAWERS.md card of the drawer that owns the Progress panel (Painéis UI).
+  Aceite:
+    An executor that changes the Progress panel runs the read-only parity tests in its executor tests.
 - [ ] [Feature] DRAWERS.md lists a test file that does not exist
   ID: 76cbea4c-bef3-4109-854a-2a6187642488
   Resumo:
@@ -329,6 +329,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-04 T64 (#91) A Tasks key opens the project's Session Notes
+  ID: 72514407-4657-4ce9-94c5-f327ea21d0cd
+  Resumo:
+    Opens docs/notes/session-notes.md of the watched worktree in nvim in a pane of the same workspace; reuses the pane; creates the file from the template.
+  Origem: pedido-humano
+  Referência: issue #91 (docs/issues/91-t64-tasks-opens-session-notes.md); accepted from Triagem by Vini on 2026-12-04
+  Execução:
+    Integrated (branch commit cf35d95, merge 1c1a64c); issue closed. Gate with T62 failed only on T62; test_progress_panel_parity on T64 alone OK (logs .watchdog/run/2026-12-04-leva-T62-T64/).
+  Aceite:
+    The criteria of issue #91.
 - [x] 2026-12-04 T66 (#93) Executors that started are not listed as Bloqueado after a held or failed opening
   ID: 64b975e2-fc71-4c54-82be-a916ae0747f8
   Resumo:
