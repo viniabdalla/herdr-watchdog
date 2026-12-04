@@ -206,16 +206,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     a definir na triagem
 
 ## Em andamento
-- [ ] T62 (#89) Tasks says when its Progress is closed or on another version
-  ID: 959fe226-ef18-4971-af20-8417f7711c9e
-  Resumo:
-    First step of "Tasks owns the panels' lifecycle and version": "Progress fechado" / "Progress em outra versão". Progress keeps reading the drawers; executors keep reporting to the leader.
-  Origem: pedido-humano
-  Referência: issue #89 (docs/issues/89-t62-tasks-progress-version-hint.md); accepted from Triagem by Vini on 2026-12-04
-  Execução:
-    2026-12-04: executor Codex in w2:pQ, branch watchdog/a9080c9b/T62. Sent back after the integration gate: Progress writes wstate/panel-presence, breaking the read-only tests in test_progress_panel_parity.py (#49 L54-55). Ruling: presence goes to a runtime dir, tests unedited.
-  Aceite:
-    The criteria of issue #89.
 ## Próximo
 - [ ] [Feature] Progress read-only tests are missing from the drawer card that T62 touched
   ID: d8e202b0-4668-48b0-b8c3-dca3997428a6
@@ -291,7 +281,7 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Origem: pedido-humano
   Referência: issue #90 (docs/issues/90-t63-staged-panel-rollout.md); accepted from Triagem by Vini on 2026-12-04
   Execução:
-    Bloqueado por: T61 (#88), T62 (#89).
+    Pode começar já: T61 (#88) e T62 (#89) integrados em 2026-12-04.
   Aceite:
     The criteria of issue #90.
 ## Bloqueado
@@ -329,6 +319,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-04 T62 (#89) Tasks says when its Progress is closed or on another version
+  ID: 959fe226-ef18-4971-af20-8417f7711c9e
+  Resumo:
+    First step of "Tasks owns the panels' lifecycle and version": "Progress fechado" / "Progress em outra versão". Progress keeps reading the drawers; executors keep reporting to the leader.
+  Origem: pedido-humano
+  Referência: issue #89 (docs/issues/89-t62-tasks-progress-version-hint.md); accepted from Triagem by Vini on 2026-12-04
+  Execução:
+    Integrated (merge b12b9a9) after one send-back: presence moved from the state root to XDG_RUNTIME_DIR so the Progress read-only tests pass unedited; issue closed. Gate: cargo OK, Python suite OK, five FULL_CONTROLS suites OK (.watchdog/run/2026-12-04-leva-T62-rework/).
+  Aceite:
+    The criteria of issue #89.
 - [x] 2026-12-04 T64 (#91) A Tasks key opens the project's Session Notes
   ID: 72514407-4657-4ce9-94c5-f327ea21d0cd
   Resumo:
