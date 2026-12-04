@@ -1,7 +1,7 @@
 ---
 number: 87
 title: "T60: watchdog setup adds Session Notes (docs/notes/session-notes.md and the AGENTS.md pointer)"
-state: open
+state: closed
 labels: ["ready-for-agent"]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/87
 blocked_by: []

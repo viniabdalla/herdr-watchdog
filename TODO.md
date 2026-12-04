@@ -256,17 +256,17 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Suggestions to triage: a key/button in Tasks (next to the other actions) that opens `docs/notes/session-notes.md` of the watched worktree in nvim, in a pane of the same workspace (reuse it if already open, like the layout panes); create the file from a short template when missing; setup support is its own ticket (T60).
   Aceite:
     a definir na triagem
-## Em andamento
-- [ ] T60 (#87) watchdog setup adds Session Notes (docs/notes/session-notes.md and the AGENTS.md pointer)
-  ID: dbd3af0f-a8c8-45e2-9c1f-9fb3f9ef0a6c
+- [ ] [Feature] Merge the tab-cleanup panel (feat/tab-cleanup) into main
+  ID: 6579a1a1-eb1e-472f-8b7a-627da28f56b8
   Resumo:
-    Setup creates the session notes file from a template and the `## Session Notes` section in AGENTS.md, both only when missing; the /watchdog-setup skill lists them.
-  Origem: pedido-humano
-  Referência: issue #87 (docs/issues/87-t60-setup-session-notes.md)
+    The /watchdog-cleanup skill runs `watchdog tab-cleanup` from a side worktree of a branch that never reached main (790b237, 2026-11-25). On 2026-12-04 the worktree moved from the legacy ~/Projects clone to 01-projects/herdr-watchdog/.worktrees/tab-cleanup (branch archive/tab-cleanup) and ~/.agents/skills/watchdog-cleanup points there.
+  Origem: sugestao-agente
+  Referência: branch archive/tab-cleanup; skill skills/watchdog-cleanup in that branch
   Execução:
-    Leader implements it in .worktrees/T60 (small; Vini asked for it on 2026-12-04).
+    Decide whether the panel joins main (Python or Rust, drawer per DRAWERS.md) so the skill can link to the installed checkout; until then keep that worktree.
   Aceite:
-    The criteria of issue #87.
+    a definir na triagem
+## Em andamento
 ## Próximo
 - [ ] [Verificação] Rodar /watchdog-setup num repo novo real
   ID: 18a83442-e20a-4eb0-856c-bfd1c1ae776c
@@ -350,6 +350,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-04 T60 (#87) watchdog setup adds Session Notes (docs/notes/session-notes.md and the AGENTS.md pointer)
+  ID: dbd3af0f-a8c8-45e2-9c1f-9fb3f9ef0a6c
+  Resumo:
+    Setup creates the session notes file from a template and the `## Session Notes` section in AGENTS.md, both only when missing; the /watchdog-setup skill lists them.
+  Origem: pedido-humano
+  Referência: issue #87 (docs/issues/87-t60-setup-session-notes.md)
+  Execução:
+    Leader implemented it in .worktrees/T60 (commit 37a94ea), integrated in ddf37f3. New templates change the Rust binary's template digest: rebuild the binary after merging.
+  Aceite:
+    Issue #87 closed with evidence. Gate at ddf37f3: cargo build/test OK; 5 full-controls files OK; full Python suite 1126 tests, 21 failures all in ProjectInstructionsParityTests from the stale binary ("templates changed"), class rerun OK (21 tests) after cargo build.
 - [x] 2026-12-04 Main becomes the installed Watchdog; legacy ~/Projects clone retired
   ID: e578634d-6b68-4286-b80a-7830a2d7a040
   Resumo:
