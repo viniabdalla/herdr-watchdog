@@ -118,10 +118,38 @@ falha até antes da leva: é o ambiente de lá, não código.
 ### Atualizar um de teste, depois os outros
 - 🟢 item na Triagem, sem mudança
 
+## 🟢 Tarde 04/12 · Session Notes e T60
+
+### Notas
+- 🟢 notas agora em docs/notes/session-notes.md
+  (versionadas, vão no push)
+- 🟢 AGENTS.md tem a seção "Session Notes":
+  o líder lê no começo de cada sessão
+
+### T60 (#87) · setup cria as Session Notes
+- 🟢 watchdog setup cria o arquivo e a seção
+  do AGENTS.md nos outros projetos
+- 🟢 testes do ticket, Rust e 5 arquivos de
+  controles completos OK; issue #87 fechada
+- 🟡 suíte completa: 21 falhas, todas do binário
+  Rust velho ("templates changed"); depois de
+  recompilar, a classe passou (21 testes)
+- 🟢 binários da main e da dev recompilados
+- 🟢 skill /watchdog-setup agora é link para a main
+  (backup das cópias de teste no scratchpad)
+
+### Achado: /watchdog-cleanup dependia do legado
+- 🟢 worktree tab-cleanup recriada em 01-projects;
+  skill reapontada, funcionando
+- 🟢 Triagem: levar o painel tab-cleanup para a main
+
+### Triagem (já na main)
+- 🟢 botão no Tasks para abrir as Session Notes
+
 ## 🔴 Falta você
 - 🔴 terminar de testar os painéis trocados
 - 🔴 ok para apagar ~/Projects/herdr-watchdog
   e as worktrees que dependem dele
 - 🔴 ok para push da main e da worktree dev
   (nas e GitHub)
-- 🔴 triar os 3 itens novos da Triagem
+- 🔴 triar os 5 itens novos da Triagem
