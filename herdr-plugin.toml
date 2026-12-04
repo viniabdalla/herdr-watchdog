@@ -16,6 +16,12 @@ title = "Watchdog: choose a layout"
 contexts = ["workspace", "pane"]
 command = ["python", "plugin-boot.py", "open"]
 
+[[actions]]
+id = "tab-cleanup"
+title = "Watchdog: limpar tabs terminadas"
+contexts = ["workspace", "pane"]
+command = ["python", "plugin-boot.py", "tab-cleanup", "abrir"]
+
 [[panes]]
 id = "picker"
 title = "Watchdog: choose layout"

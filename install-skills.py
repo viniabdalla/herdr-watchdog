@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install bundled skills (merge-danger, watchdog-setup) for both harnesses.
+"""Install bundled skills (merge-danger, watchdog-setup, watchdog-cleanup) for both harnesses.
 
 Without options, links merge-danger into this checkout. --global links into
 ~/.claude/skills and ~/.agents/skills. Override the destinations for other
@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-BUNDLED = ('merge-danger', 'watchdog-setup')
+BUNDLED = ('merge-danger', 'watchdog-setup', 'watchdog-cleanup')
 
 
 def main():

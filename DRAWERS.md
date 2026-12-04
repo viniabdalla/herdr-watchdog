@@ -48,7 +48,7 @@ Os arquivos de teste ficam em `Arquivos` da gaveta que eles exercitam. Um teste 
 ## L0 — Base
 
 ### Base
-- Arquivos: `watchdog_app/herdr.py`, `watchdog_app/compat.py`, `watchdog_app/store.py`, `watchdog_app/accounts.py`, `watchdog_app/installation.py`, `watchdog_app/install_tools.py`, `watchdog_app/pane_ids_install.py`, `install.py`, `install-skills.py`, `uninstall.py`, `rust/crates/base/`, `tests/support/fake_psutil/`, `tests/support/herdr_double/`, `tests/test_herdr_double.py`, `tests/test_install_tools.py`
+- Arquivos: `watchdog_app/herdr.py`, `watchdog_app/compat.py`, `watchdog_app/store.py`, `watchdog_app/accounts.py`, `watchdog_app/installation.py`, `watchdog_app/install_tools.py`, `watchdog_app/pane_ids_install.py`, `install.py`, `install-skills.py`, `uninstall.py`, `rust/crates/base/`, `tests/support/fake_psutil/`, `tests/support/herdr_double/`, `tests/test_herdr_double.py`, `tests/test_install_tools.py`, `tests/test_tab_cleanup_install.py`
 - Segredo: como falar com Herdr, disco, git, processos e o sistema; gravação atômica e travas por pane iguais às do Python. Só a Base escreve a lista de argumentos do Herdr.
 - Frente: operações com nome: `pane: ler tela`, `pane: listar`, `pane: agente`, `pane: colar`, `pane: teclar`, `pane: dividir`, `pane: mover`, `aba: criar`, `git: ponta da branch`, `trava: segurar pane`, `estado: gravar`; e `Answer`, a resposta única de um subcomando (`Exit`, `Done` ou `NotMine`)
 - Ideal: muda
@@ -250,6 +250,19 @@ Os arquivos de teste ficam em `Arquivos` da gaveta que eles exercitam. Um teste 
 - Testes A/B (por pty com o dublê): Esc no seletor não gera nenhuma chamada de mutação ao Herdr; trocar de layout move terminais e não cria novos; Space marca e Despachar (p) mostra a prévia com o texto exato, o pane e o harness antes de enviar (spec #66, história 15), e cancelar não envia nada (história 16); depois que o dublê limpa a sessão do pane, o Tasks continua ligado e o envio seguinte vai a esse pane (histórias 17 a 19); "Trocar líder" lista os panes com agente e grava o escolhido (história 20); uma entrega parada aparece nos dois painéis e some quando fecha, sem reiniciar (histórias 8 e 10); executores com `BLOQUEIO` no topo em vermelho; `watchdog mission`, `audit` e `clean-sessions` chegam ao Python com os mesmos argumentos e o mesmo código de saída.
 
 ## Fora da porta — Python
+
+### Limpeza de tabs (Python)
+- Arquivos: `watchdog_app/tab_cleanup.py`, `watchdog_app/tab_cleanup_ui.py`, `tests/test_tab_cleanup.py`, `skills/watchdog-cleanup/`
+- Segredo: which finished tabs may close, revalidation before each close, and saved pane tails.
+- Frente: `watchdog tab-cleanup abrir|painel|plano|aplicar`, forwarded by the binary to Python on the normal path, without `WATCHDOG_FULL_CONTROLS`.
+- Ideal: isola
+- Muda:
+  - T65 (#92): recovered from 790b237; remains Python outside the Rust port by the leader's ruling.
+- Responsabilidade: plan cleanup, show the selection and confirmation panel, and close only approved eligible tabs while saving their last 200 lines.
+- Usa: Base, Painéis UI (only the terminal fixture in tests).
+- Imports reais: `test_artifacts_yazi.Terminal` (Painéis UI, test-only PTY fixture); `support.herdr_double` (Base); `herdr.Herdr` and `accounts.printable_text` (Base); `tab_cleanup` and `tab_cleanup_ui` (inside this drawer). The launcher reaches it only through command forwarding.
+- Nunca faz: be imported by a ported drawer; remove worktrees or branches; close the leader's tab, caller's tab, base-project panels, active agents, dirty or unmerged worktrees.
+- Testes A/B: isolated Herdr/git world covers plan classifications, confirmation and cancellation, per-tab revalidation, and saved tails; `TabCleanupParityTests` proves the binary forwards arguments and exit status unchanged.
 
 ### Congelada (Python)
 - Arquivos: `watchdog_app/audit.py`, `watchdog_app/audit_ui.py`, `watchdog_app/clean_sessions.py`, `watchdog_app/clean_sessions_ui.py`, `watchdog_app/agents_ui.py`, `watchdog_app/panel_transfer.py`, `tests/test_agents.py`, `tests/test_audit.py`, `tests/test_audit_regressions.py`, `tests/test_clean_sessions.py`, `tests/test_clean_sessions_ui.py`, `tests/test_flow_fixes.py`, `tests/test_mission_native_transport.py`, `tests/test_mission_transport.py`, `tests/test_mission_wake.py`, `tests/test_panel_transfer_boundary.py`, `tests/test_single_dispatch_ui.py`, `tests/test_task_disclosure.py`, `tests/test_todo_scope.py`
