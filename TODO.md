@@ -224,16 +224,18 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Right end of the Tasks title line: `main ✓` (green, at the tip of its branch), `main ↓3` or `dev ↓12` (yellow, n commits behind the tip of the branch of the checkout it was installed from; reopen to update). Like Herdr's "behind" hint. No commit hash. `main` is the main checkout; `dev` is whichever worktree we are developing in. The worktree stays where it is today, on the second line (`<worktree> · <leader pane> · <agent> · <conversation id>`). Progress gets no badge of its own if it becomes tied to Tasks (see the Progress item); otherwise it shows the same badge.
   Aceite:
     a definir na triagem
-- [ ] [Feature] Progress follows Tasks, which is the orchestrator
+- [ ] [Feature] Tasks opens, updates and closes the workspace's panels; Progress keeps reading the drawers
   ID: 959fe226-ef18-4971-af20-8417f7711c9e
   Resumo:
-    Vini runs everything from Tasks (orchestration and implementation buttons). Progress should be tied to the Tasks panel of the same workspace, not live on its own.
+    Vini runs everything from Tasks (orchestration and implementation buttons): Tasks is the one panel that cannot go away, the others couple to it. Decided shape (2026-12-04, after a GPT-6.2-Astra review against DRAWERS.md): Tasks owns the panels' lifecycle and version, not their data.
   Origem: pedido-humano
-  Referência: Vini's request on 2026-12-04; related: T46 (#71), T25 (#48)
+  Referência: Vini's request on 2026-12-04; review in .watchdog/run/2026-12-04/resposta-tasks-hub.md; related: T46 (#71), T25 (#48), the Tasks title badge item
   Execução:
-    First check what already exists: both panels share one binding file, and T46 made Progress read whoever is in the leader's pane. Suggestions to triage: Progress opens, restarts and closes together with its Tasks; it shows the worktree and leader Tasks points at; Tasks shows when its Progress is missing or on another version.
+    Tasks opens, updates and closes the panels of its workspace, on its own version. Progress keeps reading TODO.md and the agents' state from the drawers itself (not from the Tasks screen), so it stays current while a dispatch preview is open in Tasks (rust/crates/ui/src/tasks.rs:116 suspends TODO rereads during the preview). Executors keep reporting straight to the leader, also with Tasks closed (rust/crates/despacho/src/aviso.rs:97). A future Mission Control panel couples to the same project and leader pane and reuses the drawers' reads. Rejected: Progress mirroring the Tasks screen's data (pulls TODO, Despacho and Identidade knowledge into the UI, DRAWERS.md:307).
+    Fact from the review: the launcher reuses a running Progress without comparing its revision (rust/crates/ui/src/launcher.rs:165, :185, :224), so a Tasks at `main ✓` can sit next to an old Progress.
+    First step: Tasks shows "Progress fechado" or "Progress em outra versão" (compare the revision each panel loaded, even when both come from the same path). Then: on update, reopen that workspace's Progress on the Tasks version.
   Aceite:
-    a definir na triagem
+    a definir na triagem; first-step check: with a current Tasks and an old Progress on the same binding, Tasks says "Progress em outra versão"; with Progress closed, "Progress fechado".
 - [ ] [Feature] Update one test workspace first, then the rest after Vini's ok
   ID: 0e89adf0-6644-459f-8cdd-ad53b5d0b4d6
   Resumo:
