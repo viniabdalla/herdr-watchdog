@@ -78,6 +78,7 @@ pub fn handle(args: &[String], process: &Process) -> Answer {
 
 struct Tasks {
     loaded_revision: Option<LoadedRevision>,
+    progress_hint: &'static str,
     revision_status: Option<(&'static str, u64)>,
     context: Context,
     snapshot: Option<Snapshot>,
@@ -105,6 +106,7 @@ impl Tasks {
         let mut ui = Self {
             loaded_revision,
             revision_status: None,
+            progress_hint: "",
             context,
             snapshot: None,
             selected: BTreeSet::new(),
@@ -128,6 +130,7 @@ impl Tasks {
         ui
     }
     fn refresh(&mut self) {
+        self.progress_hint = watchdog_base::panel_presence::progress_hint(&self.context.process, &self.context.repo, self.context.binding_file.as_deref(), self.loaded_revision.as_ref());
         self.revision_status = self.loaded_revision.as_ref().and_then(LoadedRevision::status);
         if let Some(notice) = crate::tasks_actions::poll(&mut self.action) {
             self.notice = notice;
@@ -188,6 +191,9 @@ impl Tasks {
     fn draw(&self, frame: &mut Frame) {
         let area = frame.area();
         let mut lines = vec![title_line(area.width, self.revision_status), Line::from(self.context.repo.display().to_string())];
+        if !self.progress_hint.is_empty() {
+            lines.push(Line::from(self.progress_hint));
+        }
         for held in &self.held {
             lines.push(Line::from(crate::picker::printable(&held.line)));
         }

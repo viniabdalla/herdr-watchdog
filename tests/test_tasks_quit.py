@@ -39,6 +39,7 @@ class QuitModeTests(unittest.TestCase):
         self.ui = TasksUI.__new__(TasksUI)
         self.ui.loaded_revision = None
         self.ui.revision_status = None
+        self.ui.progress_hint = ''
         self.ui.screen = FakeScreen(30, 120)
         self.ui.repo = self.repo
         self.ui.session = SimpleNamespace(label='sessão', binding=None)

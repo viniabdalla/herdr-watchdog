@@ -213,6 +213,9 @@ def rows(repo, store=None, *, progress=None, width=80, agents=None):
 
 
 def panel(screen, repo, binding_file=None):
+    from .installation import LoadedRevision
+    from .panel_presence import register
+    register(repo, binding_file, LoadedRevision.capture())
     try:curses.curs_set(0)
     except curses.error:pass
     screen.keypad(True);screen.timeout(1000);curses.mousemask(curses.ALL_MOUSE_EVENTS)
