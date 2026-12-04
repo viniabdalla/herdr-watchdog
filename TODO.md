@@ -214,6 +214,36 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Aceite:
     a definir na triagem
 
+- [ ] [Feature] Every Watchdog panel shows its worktree and the Watchdog version it runs
+  ID: eabbf549-d120-4648-8189-f578d8c87833
+  Resumo:
+    Vini cannot tell which worktree a panel watches or which Watchdog code it runs; on 2026-12-04 the leader had to read /proc to find out (8 workspaces, mixed dev, main and legacy versions).
+  Origem: pedido-humano
+  Referência: Vini's request on 2026-12-04, after main became the installed Watchdog
+  Execução:
+    Suggestions to triage: one header line in Tasks, Progress and Artifacts with the watched worktree (path tail and branch) and the Watchdog channel and commit (for example `main 42f98e4` or `dev a1b2c3d`); mark it when the panel's code is older than its install (needs a restart).
+  Aceite:
+    a definir na triagem
+- [ ] [Feature] Progress follows Tasks, which is the orchestrator
+  ID: 959fe226-ef18-4971-af20-8417f7711c9e
+  Resumo:
+    Vini runs everything from Tasks (orchestration and implementation buttons). Progress should be tied to the Tasks panel of the same workspace, not live on its own.
+  Origem: pedido-humano
+  Referência: Vini's request on 2026-12-04; related: T46 (#71), T25 (#48)
+  Execução:
+    First check what already exists: both panels share one binding file, and T46 made Progress read whoever is in the leader's pane. Suggestions to triage: Progress opens, restarts and closes together with its Tasks; it shows the worktree and leader Tasks points at; Tasks shows when its Progress is missing or on another version.
+  Aceite:
+    a definir na triagem
+- [ ] [Feature] Update one test workspace first, then the rest after Vini's ok
+  ID: 0e89adf0-6644-459f-8cdd-ad53b5d0b4d6
+  Resumo:
+    During development some workspaces get the new Watchdog and others don't. Vini wants to see which version each workspace uses, update one as a test, and roll out to the others only after his ok.
+  Origem: pedido-humano
+  Referência: Vini's request on 2026-12-04; the manual switch of 15 panels to main that day is the reference flow
+  Execução:
+    Suggestions to triage: (1) a "versions" view (command or Tasks screen) listing each Herdr workspace with Watchdog panels: worktree, panels, channel, commit; (2) "update test": restart the panels of one chosen workspace on the candidate version, in place, keeping each pane and binding file; (3) "promote": after Vini's ok, the same for every other workspace, showing the list before acting; never touch the workspace Vini excludes (today the dev worktree). Rollback = same restart on the previous version.
+  Aceite:
+    a definir na triagem
 ## Em andamento
 ## Próximo
 - [ ] [Verificação] Rodar /watchdog-setup num repo novo real
