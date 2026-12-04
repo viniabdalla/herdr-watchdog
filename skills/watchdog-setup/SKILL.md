@@ -44,6 +44,13 @@ Faça numa única pergunta, e só para os itens que faltam:
   and which operations require a human decision (`Sempre porta única`, `--always-ask`).
   Unanswered fields retain their template markers; `setup check` names them and exits 1.
   The integration branch defaults to `main` and its checkout to `<repo>`.
+- Offer the optional `Registro de tarefas` command (`--task-ledger`): use the machine's
+  command that reads one JSON record on stdin, supplied by the user or the current
+  machine's agent instructions. Omit the line when no ledger is configured.
+  `setup check` proposes the missing line without writing; preview/apply with
+  `--task-ledger COMMAND` adds the supplied command. Never put a machine-specific
+  default in the template. Executors and reviewers receive the recording step;
+  the leader follows the Task ledger section in the dispatch standard.
 
 ## 3. Mostrar o plano e pedir o ok
 
@@ -51,7 +58,7 @@ Gere a prévia, que cobre todos os arquivos locais de uma vez (TODO, CLAUDE.md, 
 `.gitignore`, a regra do TODO, a cópia local do tracker e `docs/issues/`):
 
 ```bash
-watchdog setup preview --repo <repo> --human --area … --prioridade … --resumo … [--harness … --model … --effort … --permissions … --executor-tests … --integration-tests … --limits … --always-ask …]
+watchdog setup preview --repo <repo> --human --area … --prioridade … --resumo … [--harness … --model … --effort … --permissions … --executor-tests … --integration-tests … --limits … --always-ask … --task-ledger …]
 ```
 
 Mostre ao Vini, numa só mensagem:

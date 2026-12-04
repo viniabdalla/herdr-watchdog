@@ -110,6 +110,7 @@ struct Config {
     permissions: String,
     harness: String,
     dispatch: String,
+    task_ledger: String,
 }
 
 fn configuration(repo: &Path) -> R<Config> {
@@ -118,7 +119,7 @@ fn configuration(repo: &Path) -> R<Config> {
     for label in ["Branch de integração", "Checkout de integração", "Harness dos executores",
                   "Modelo dos executores", "Esforço dos executores", "Permissões dos executores",
                   "Testes obrigatórios", "Testes do executor", "Testes da integração",
-                  "Limites", "Sempre porta única"] {
+                  "Limites", "Sempre porta única", "Registro de tarefas"] {
         if let Some(value) = labelled(section, label) {
             if value.split('<').skip(1).any(|tail| tail.split('>').next().is_some_and(|inner| !inner.is_empty() && tail.contains('>'))) {
                 return Err(format!("Dispatch field {label} still holds a placeholder").into());
@@ -150,7 +151,9 @@ fn configuration(repo: &Path) -> R<Config> {
     if !HARNESSES.contains(&harness.as_str()) {
         return Err("Harness dos executores deve ser codex ou claude".to_string().into());
     }
-    Ok(Config { integration: values[0].clone(), model: values[1].clone(), effort, permissions: values[3].clone(), harness, dispatch: strip(section).to_string() })
+    let task_ledger = labelled(section, "Registro de tarefas")
+        .map(|v| strip(v).trim_matches('`').to_string()).unwrap_or_default();
+    Ok(Config { task_ledger, integration: values[0].clone(), model: values[1].clone(), effort, permissions: values[3].clone(), harness, dispatch: strip(section).to_string() })
 }
 
 fn agent_arguments(harness: &str, model: &str, effort: &str, permissions: &str) -> Vec<String> {
@@ -295,6 +298,58 @@ struct Contract<'a> {
     config: &'a Config,
 }
 
+fn ledger_issue(repo: &Path, acceptance: &str) -> R<String> {
+    let path = repo.join(acceptance);
+    if path.is_file() {
+        let source = read_text(&path)?;
+        if let Some(rest) = source.strip_prefix("---\n") {
+            if let Some((header, _)) = rest.split_once("\n---") {
+                for line in header.lines() {
+                    if let Some(number) = line.strip_prefix("number:") {
+                        let number = number.trim_matches([' ', '\t']);
+                        if !number.is_empty() && number.bytes().all(|c| c.is_ascii_digit()) {
+                            return Ok(number.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let name = acceptance.rsplit('/').next().unwrap_or(acceptance);
+    let n = name.bytes().take_while(|c| c.is_ascii_digit()).count();
+    if n > 0 && (n == name.len() || matches!(name.as_bytes()[n], b'-' | b'.')) {
+        return Ok(name[..n].to_string());
+    }
+    Err("Ledger record needs an issue number in the acceptance pointer or its frontmatter".into())
+}
+
+fn ledger_step(c: &Contract) -> R<String> {
+    if c.config.task_ledger.is_empty() { return Ok(String::new()); }
+    let r = c.record;
+    let repo = Path::new(text(r, "project")?);
+    let worktree = Path::new(text(r, "worktree")?).strip_prefix(repo).map_err(|e| e.to_string())?;
+    let issue = ledger_issue(repo, text(r, "acceptance")?)?;
+    let prefix = format!("{} · {} (#{issue}) · {}: ", repo.file_name().unwrap_or_default().to_string_lossy(), text(r, "ticket")?, py_path_str(worktree));
+    let agent = if r.get("harness").and_then(Value::as_str) == Some("claude") { "claude-code" } else { "codex-cli" };
+    let model = text(r, "model")?;
+    let template = read_text(&c.context.root.join("docs/templates/task-ledger-contract.md"))?;
+    // Substitute only template tokens, keeping command/model contents literal.
+    let mut body = String::new();
+    let mut rest = template.as_str();
+    while let Some((before, after)) = rest.split_once("{{") {
+        body.push_str(before);
+        let Some((name, tail)) = after.split_once("}}") else { body.push_str("{{"); rest = after; break };
+        body.push_str(match name {
+            "command" => &c.config.task_ledger, "prefix" => &prefix,
+            "agent" => agent, "model" => model, _ => return Err("Unknown ledger template token".into()),
+        });
+        rest = tail;
+    }
+    body.push_str(rest);
+    body.push('\n');
+    Ok(body)
+}
+
 fn contract(c: &Contract) -> R<String> {
     let r = c.record;
     let dispatch_path = c.context.root.join("docs/dispatch.md");
@@ -307,20 +362,21 @@ fn contract(c: &Contract) -> R<String> {
     let (group, project, worktree, branch, pane, leader) = (text(r, "group")?, text(r, "project")?, text(r, "worktree")?, text(r, "branch")?, text(r, "pane")?, text(r, "leader")?);
     let (acceptance, spec) = (text(r, "acceptance")?, text(r, "spec")?);
     let template = read_text(&dispatch_path)?;
+    let ledger = ledger_step(c)?;
     if let Some(axis) = r.get("review_axis").and_then(Value::as_str).filter(|a| !a.is_empty()) {
         let marker = format!("### Contrato-modelo {axis}\n");
         let body = template.split_once(marker.as_str()).ok_or("list index out of range")?.1;
         let body = body.split("\n### ").next().unwrap_or("");
         let (base, head, report) = (text(r, "review_base")?, text(r, "review_head")?, text(r, "report")?);
         return Ok(format!(
-            "Revisor {axis} · grupo {group}\nProjeto: {project}\nWorktree: {worktree}\nBranch: {branch}\nPane próprio: {pane}\nPane líder: {leader}\nIntervalo fixo: {base}..{head}\nAceite: {acceptance}\nSpec/plano: {spec}\nRelatório: {report}\nLeia {dispatch}.\n\n{body}\nAviso após salvar: {notice} pronto --commit {head} --testes 'revisão somente leitura' --resumo 'Relatório {report}; N achados; pior: SEVERIDADE'\nDúvida não decidida: {notice} BLOQUEIO --duvida TEXTO\n"
+            "Revisor {axis} · grupo {group}\nProjeto: {project}\nWorktree: {worktree}\nBranch: {branch}\nPane próprio: {pane}\nPane líder: {leader}\nIntervalo fixo: {base}..{head}\nAceite: {acceptance}\nSpec/plano: {spec}\nRelatório: {report}\nLeia {dispatch}.\n\n{body}\n{ledger}Aviso após salvar: {notice} pronto --commit {head} --testes 'revisão somente leitura' --resumo 'Relatório {report}; N achados; pior: SEVERIDADE'\nDúvida não decidida: {notice} BLOQUEIO --duvida TEXTO\n"
         ));
     }
     let footer = template.split_once("## Rodapé comum do contrato\n").ok_or("list index out of range")?.1;
     let footer = footer.split("### CLI de aviso").next().unwrap_or("");
     let harness = r.get("harness").and_then(Value::as_str).unwrap_or("codex");
     Ok(format!(
-        "Executor {ticket} · grupo {group}\nHarness e modelo deste executor: {harness} · {model}\nProjeto: {project}\nWorktree: {worktree}\nBranch: {branch}\nPane próprio: {pane}\nPane líder: {leader}\nAceite: {acceptance}\nSpec/plano: {spec}\nLeia GLOSSARY.md, AGENTS.md (## Dispatch) e {dispatch}.\nConfiguração do projeto:\n{config}\n\n{footer}\nAntes do último commit: git merge {integration}; execute os testes obrigatórios do Dispatch. Não abra outros executores.\nPronto: {notice} pronto --commit SHA --testes RESULTADO --resumo RESUMO\nDúvida não decidida: {notice} BLOQUEIO --duvida TEXTO\n",
+        "Executor {ticket} · grupo {group}\nHarness e modelo deste executor: {harness} · {model}\nProjeto: {project}\nWorktree: {worktree}\nBranch: {branch}\nPane próprio: {pane}\nPane líder: {leader}\nAceite: {acceptance}\nSpec/plano: {spec}\nLeia GLOSSARY.md, AGENTS.md (## Dispatch) e {dispatch}.\nConfiguração do projeto:\n{config}\n\n{footer}\nAntes do último commit: git merge {integration}; execute os testes obrigatórios do Dispatch. Não abra outros executores.\n{ledger}Pronto: {notice} pronto --commit SHA --testes RESULTADO --resumo RESUMO\nDúvida não decidida: {notice} BLOQUEIO --duvida TEXTO\n",
         ticket = text(r, "ticket")?,
         model = text(r, "model")?,
         config = c.config.dispatch,
@@ -367,6 +423,7 @@ fn open(context: &Context, repo: &Path, a: &Abrir) -> R<Value> {
         return Err("Capacidade deve ser positiva".to_string().into());
     }
     let config = configuration(repo)?;
+    if !config.task_ledger.is_empty() { ledger_issue(repo, &a.aceite)?; }
     let harness = a.harness.clone().unwrap_or_else(|| config.harness.clone()).to_lowercase();
     if !HARNESSES.contains(&harness.as_str()) {
         return Err("Harness deve ser codex ou claude".to_string().into());

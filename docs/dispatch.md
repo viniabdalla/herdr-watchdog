@@ -137,6 +137,34 @@ consumo. Duas entregas ao mesmo pane saem na ordem em que foram pedidas.
    Registre esse mesmo resumo com `watchdog kit encerrar` para manter a faixa
    no Progress e notificar no desktop; veja [os comandos](agents/progress-agentes.md).
 
+## Task ledger
+
+When `AGENTS.md`'s `## Dispatch` contains `Registro de tarefas`, use that project's
+command to record each event below. The command reads one JSON record on stdin
+with exactly `task_id`, `agent`, `task`, `model` and `status`. Use your own harness
+and model, status `concluido`, `parcial` or `falhou`, and one UUID per event,
+kept across retries. Check the response contains `"ok": true` and `"verified": true`;
+report a failed record with its reason rather than silently skipping it.
+
+The leader records every leva it opens (group, tickets and leva in the summary),
+every task it integrates (`Tn integrado: commit, testes`), every task it implements
+in Implementar aqui, every code-review round it opens and every fix round it opens.
+Record each event once, including partial or failed work, before reporting it done.
+Executors and reviewers record their own tasks before their `pronto` notice;
+a `BLOQUEIO` ending the task without delivery also requires a partial or failed record.
+The notice summary must say the record was made, or explain why it failed.
+
+Use this fixed prefix in `task`:
+`PROJECT · TICKET (#ISSUE) · WORKTREE: one-line summary`.
+PROJECT is the integration checkout's folder name; WORKTREE is relative to it,
+or the integration branch name when working in that checkout. Use the round ticket
+for reviews. For an event covering multiple tickets, replace TICKET with the leva
+or group and its tickets, for example
+`project · leva Spec49 · T39 T40 · drawers: dispatched group spec49`.
+The ledger command is local configuration: the kit only puts the recording step
+in contracts and never executes it itself. Without the optional line, no ledger
+step is added to contracts.
+
 ## Revisão e saída da máquina
 
 Quando o Vini pedir code review, o botão preenche `/code-review BASE..INTEGRACAO`

@@ -28,3 +28,15 @@ O executor roda só os testes do executor; o líder roda os da integração uma 
 e, se falharem, repete por tarefa. Se a suíte completa leva poucos minutos, ela pode
 estar nos dois campos.
 ```
+
+Optional task ledger: ask for the machine's command that reads one JSON record on
+stdin. Add this line under `## Dispatch` only when configured:
+
+```markdown
+Registro de tarefas: `<command that reads one JSON record on stdin>`
+```
+
+Use `watchdog setup preview --task-ledger COMMAND` to preview it;
+`setup check` proposes the missing line without writing. Omit the line if this
+project has no ledger. See the dispatch standard's Task ledger section for events,
+record fields and the traceable task prefix.

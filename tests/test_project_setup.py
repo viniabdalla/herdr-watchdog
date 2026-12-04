@@ -38,6 +38,24 @@ class ProjectSetupTests(unittest.TestCase):
         project_setup.apply(repo, items)
         return [name for name, _, _ in items]
 
+    def test_check_proposes_optional_ledger_without_writing(self):
+        # #86 L41: check offers the local ledger command, without applying it.
+        self.run_setup()
+        path = self.repo/'AGENTS.md'
+        path.write_text(re.sub(r'^Registro de tarefas:.*\n', '', path.read_text(), flags=re.M))
+        before = path.read_bytes()
+        with redirect_stdout(io.StringIO()) as shown:
+            self.assertEqual(project_setup.main(['check', '--repo', str(self.repo)]), 0)
+        report = json.loads(shown.getvalue())
+        self.assertTrue(any('Registro de tarefas' in s for s in report.get('suggestions', [])))
+        self.assertEqual(path.read_bytes(), before)
+        command = 'local-ledger record'
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(project_setup.main(['apply', '--confirm', '--repo', str(self.repo),
+                                                 '--task-ledger', command]), 0)
+        self.assertIn('Registro de tarefas: `'+command+'`', path.read_text())
+        self.assertEqual(project_setup.proposals(self.repo)[1], [])
+
     def test_setup_through_symlink_writes_resolved_checkout(self):
         # Spec #78 L62, L71: project aliases resolve before writing Dispatch.
         alias = self.repo.parent/'alias'
