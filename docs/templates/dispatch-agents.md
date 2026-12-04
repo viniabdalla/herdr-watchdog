@@ -15,7 +15,8 @@ Harness dos executores: `codex` (ou `claude`)
 Modelo dos executores: `<modelo>`
 Esforço dos executores: `<esforço>`
 Permissões dos executores: `<perfil autorizado>`
-Testes obrigatórios: `<comandos e ambientes>`
+Testes do executor: `<testes do que o executor mexeu>`
+Testes da integração: `<suíte completa, uma vez por leva>`
 Limites: `<arquivos, serviços e dados que os executores devem preservar>`
 Sempre porta única: `<operações que exigem decisão humana>`
 
@@ -23,4 +24,7 @@ Use worktrees persistentes em `.worktrees/<ticket>` e arquivos de execução em
 `.watchdog/run/<data>/`; mantenha ambas as pastas ignoradas pelo git.
 Integre somente no checkout de integração; implemente sempre em worktrees.
 O contrato de cada tarefa registra panes próprio e do líder e o comando de aviso.
+O executor roda só os testes do executor; o líder roda os da integração uma vez por leva
+e, se falharem, repete por tarefa. Se a suíte completa leva poucos minutos, ela pode
+estar nos dois campos.
 ```

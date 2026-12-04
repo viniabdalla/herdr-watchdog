@@ -30,7 +30,8 @@ def configuration(repo):
     section = match[1]
     for label in ('Branch de integração', 'Checkout de integração', 'Harness dos executores',
                   'Modelo dos executores', 'Esforço dos executores', 'Permissões dos executores',
-                  'Testes obrigatórios', 'Limites', 'Sempre porta única'):
+                  'Testes obrigatórios', 'Testes do executor', 'Testes da integração',
+                  'Limites', 'Sempre porta única'):
         found = re.search(r'^'+label+r':\s*([^\n]+)', section, re.M)
         if found and re.search(r'<[^<>\n]+>', found[1]):
             raise RuntimeError('Dispatch field '+label+' still holds a placeholder')

@@ -2,6 +2,7 @@
 from contextlib import redirect_stdout
 import io
 import json
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -16,7 +17,8 @@ from watchdog_app.leader_kit import configuration  # noqa: E402
 from watchdog_app.todo import Snapshot  # noqa: E402
 
 DISPATCH = {'harness': 'claude', 'model': 'claude-opus-5-5', 'effort': 'high',
-            'permissions': 'full access', 'tests': 'python3 -m unittest',
+            'permissions': 'full access', 'executor-tests': 'python3 -m unittest tests.test_x',
+            'integration-tests': 'python3 -m unittest',
             'limits': 'Preserve running panels', 'always-ask': 'Push and deploy'}
 
 
@@ -75,7 +77,7 @@ class ProjectSetupTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             self.assertEqual(project_setup.main(['apply', '--confirm', '--repo', str(self.repo)]), 0)
         expected = ['Modelo dos executores', 'Esforço dos executores',
-                    'Permissões dos executores', 'Testes obrigatórios', 'Limites',
+                    'Permissões dos executores', 'Testes do executor', 'Testes da integração', 'Limites',
                     'Sempre porta única', 'area', 'prioridade', 'resumo']
         for extra in ([], ['--human']):
             with redirect_stdout(io.StringIO()) as shown:
@@ -119,6 +121,39 @@ class ProjectSetupTests(unittest.TestCase):
         self.assertEqual(project_setup.proposals(self.repo)[1], [])
         self.assertEqual({p: p.read_bytes() for p in self.repo.rglob('*') if p.is_file()}, before)
 
+    def test_new_dispatch_splits_executor_and_integration_tests(self):
+        # QA test policy, .watchdog/run/2026-12-03/qa-testes-relatorio.md section 9: the executor runs
+        # its own tests, the leader runs the full suite once per leva; docs/dispatch.md footer line 54.
+        self.run_setup()
+        agents = (self.repo/'AGENTS.md').read_text()
+        self.assertIn('Testes do executor: `python3 -m unittest tests.test_x`\n', agents)
+        self.assertIn('Testes da integração: `python3 -m unittest`\n', agents)
+        self.assertNotIn('Testes obrigatórios:', agents)
+
+    def test_an_old_single_tests_field_is_split_only_after_the_ok(self):
+        # Same policy for existing projects: check flags the old field, preview proposes the split,
+        # the old command becomes the integration tests, and nothing is written before apply.
+        self.run_setup()
+        agents = self.repo/'AGENTS.md'
+        text = agents.read_text()
+        old = re.sub(r'^Testes do executor:.*\nTestes da integração:.*$', 'Testes obrigatórios: `make test`',
+                     text, count=1, flags=re.M)
+        agents.write_text(old)
+        with redirect_stdout(io.StringIO()) as shown:
+            self.assertEqual(project_setup.main(['check', '--repo', str(self.repo)]), 1)
+        self.assertIn('Testes obrigatórios', shown.getvalue())
+        self.assertEqual(agents.read_text(), old)
+        repo, items = project_setup.proposals(self.repo)
+        proposed = dict((name, after) for name, _, after in items)['AGENTS.md']
+        self.assertIn('Testes do executor: `<testes do que o executor mexeu>`\n', proposed)
+        self.assertIn('Testes da integração: `make test`\n', proposed)
+        self.assertNotIn('Testes obrigatórios:', proposed)
+        project_setup.apply(repo, items)
+        with redirect_stdout(io.StringIO()) as shown:
+            self.assertEqual(project_setup.main(['check', '--repo', str(self.repo)]), 1)
+        self.assertIn('Testes do executor', shown.getvalue())
+        self.assertIn('placeholder', shown.getvalue())
+
     def test_existing_text_is_kept_and_only_missing_parts_appended(self):
         (self.repo/'TODO.md').write_text('meu todo\n')
         (self.repo/'CLAUDE.md').write_text('# Regras\nsem nova linha')
@@ -156,7 +191,7 @@ class ProjectSetupTests(unittest.TestCase):
         # Spec #78 L44, L60, L71: both new answers fill their named Dispatch fields.
         args = ['--repo', str(self.repo), '--area', 'pessoal', '--prioridade', 'alta', '--resumo', 'Demo',
                 '--harness', 'codex', '--model', 'gpt', '--effort', 'médio', '--permissions', 'full access',
-                '--tests', 'make test', '--limits', 'Preserve panels', '--always-ask', 'Push and deploy']
+                '--executor-tests', 'make test-unit', '--integration-tests', 'make test', '--limits', 'Preserve panels', '--always-ask', 'Push and deploy']
         with redirect_stdout(io.StringIO()) as shown:
             self.assertEqual(project_setup.main(['preview', '--human', *args]), 0)
         self.assertIn('docs/agents/todo.md (absent)', shown.getvalue())
@@ -167,6 +202,8 @@ class ProjectSetupTests(unittest.TestCase):
         dispatch = (self.repo/'AGENTS.md').read_text()
         self.assertIn('Limites: `Preserve panels`', dispatch)
         self.assertIn('Sempre porta única: `Push and deploy`', dispatch)
+        self.assertIn('Testes do executor: `make test-unit`', dispatch)
+        self.assertIn('Testes da integração: `make test`', dispatch)
 
     def test_agents_md_says_how_the_project_is_run_and_executors_never_get_the_todo_rules(self):
         # setup-fix-brief.md, item 2: the statement Vini approved; F2: Dispatch carries no TODO rules.

@@ -117,7 +117,8 @@ fn configuration(repo: &Path) -> R<Config> {
     let section = dispatch_section(&file).ok_or_else(|| Fail::Message("AGENTS.md precisa da seção Dispatch".into()))?;
     for label in ["Branch de integração", "Checkout de integração", "Harness dos executores",
                   "Modelo dos executores", "Esforço dos executores", "Permissões dos executores",
-                  "Testes obrigatórios", "Limites", "Sempre porta única"] {
+                  "Testes obrigatórios", "Testes do executor", "Testes da integração",
+                  "Limites", "Sempre porta única"] {
         if let Some(value) = labelled(section, label) {
             if value.split('<').skip(1).any(|tail| tail.split('>').next().is_some_and(|inner| !inner.is_empty() && tail.contains('>'))) {
                 return Err(format!("Dispatch field {label} still holds a placeholder").into());

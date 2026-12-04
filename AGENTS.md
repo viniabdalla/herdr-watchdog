@@ -27,9 +27,7 @@ Modelo dos executores: `gpt-6.1-sol`
 Esforço dos executores: médio
 Permissões dos executores: full access
 
-Testes obrigatórios: os do executor e os da integração, abaixo.
-
-Testes do executor, antes do último commit, num modo só:
+Testes do executor: antes do último commit, num modo só:
 - os arquivos de teste que criou ou alterou e os da ficha da sua gaveta no `DRAWERS.md`;
 - de `tests/test_parity.py`, só as classes dos comandos que alterou
   (`python3 -m unittest discover -s tests -p test_parity.py -k NomeDaClasse`);
@@ -38,7 +36,7 @@ Testes do executor, antes do último commit, num modo só:
   `WATCHDOG_BIN="$PWD/rust/target/debug/watchdog"`.
 O executor não roda a suíte inteira, o segundo modo nem `rust/check.sh`.
 
-Testes da integração, só o líder, uma vez por integração, no checkout de integração:
+Testes da integração: só o líder, uma vez por leva, no checkout de integração:
 - `cargo build --manifest-path rust/Cargo.toml --workspace` e
   `cargo test --manifest-path rust/Cargo.toml --workspace`;
 - `env -u WATCHDOG_FULL_CONTROLS WATCHDOG_BIN="$PWD/rust/target/debug/watchdog" python3 -m unittest discover -s tests`;

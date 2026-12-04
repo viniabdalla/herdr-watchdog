@@ -36,8 +36,10 @@ Termine este passo com cada linha abaixo marcada como *existe* ou *falta*:
 Faça numa única pergunta, e só para os itens que faltam:
 
 - Para criar o `TODO.md`: `area`, `prioridade` (alta, média ou baixa) e `resumo` (uma linha).
-- Para criar a seção `## Dispatch`: harness (`codex` ou `claude`), modelo, esforço, permissões
-  e testes obrigatórios dos executores.
+- Para criar a seção `## Dispatch`: harness (`codex` ou `claude`), modelo, esforço, permissões,
+  os testes do executor (só o que ele mexeu, rápidos; `--executor-tests`) e os da integração
+  (a suíte completa, que o líder roda uma vez por leva; `--integration-tests`). Se a suíte
+  completa leva poucos minutos, pode ir nos dois.
   Also ask which files, services and data executors must preserve (`Limites`, `--limits`),
   and which operations require a human decision (`Sempre porta única`, `--always-ask`).
   Unanswered fields retain their template markers; `setup check` names them and exits 1.
@@ -49,7 +51,7 @@ Gere a prévia, que cobre todos os arquivos locais de uma vez (TODO, CLAUDE.md, 
 `.gitignore`, a regra do TODO, a cópia local do tracker e `docs/issues/`):
 
 ```bash
-watchdog setup preview --repo <repo> --human --area … --prioridade … --resumo … [--harness … --model … --effort … --permissions … --tests … --limits … --always-ask …]
+watchdog setup preview --repo <repo> --human --area … --prioridade … --resumo … [--harness … --model … --effort … --permissions … --executor-tests … --integration-tests … --limits … --always-ask …]
 ```
 
 Mostre ao Vini, numa só mensagem:

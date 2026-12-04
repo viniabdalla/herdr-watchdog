@@ -13,7 +13,8 @@ class KitPlaceholderParityTests(unittest.TestCase):
         for label in ('Branch de integração', 'Modelo dos executores',
                       'Esforço dos executores', 'Permissões dos executores',
                       'Harness dos executores', 'Checkout de integração',
-                      'Testes obrigatórios', 'Limites', 'Sempre porta única'):
+                      'Testes obrigatórios', 'Testes do executor', 'Testes da integração',
+                      'Limites', 'Sempre porta única'):
             text = re.sub(r'^'+label+r':.*\n', '', DISPATCH_SECTION, flags=re.M)
             text += label+': `<esforço>`\n'
             seen = self.twin(test_parity.KitParityTests.steps(kit_open()), agents=text)

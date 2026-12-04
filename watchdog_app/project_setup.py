@@ -24,7 +24,8 @@ IGNORED = ('/.worktrees/', '/.watchdog/')
 DISPATCH_FIELDS = (('branch', 'Branch de integração'), ('checkout', 'Checkout de integração'),
                    ('harness', 'Harness dos executores'), ('model', 'Modelo dos executores'),
                    ('effort', 'Esforço dos executores'), ('permissions', 'Permissões dos executores'),
-                   ('tests', 'Testes obrigatórios'), ('limits', 'Limites'),
+                   ('executor-tests', 'Testes do executor'), ('integration-tests', 'Testes da integração'),
+                   ('limits', 'Limites'),
                    ('always-ask', 'Sempre porta única'))
 
 
@@ -50,6 +51,25 @@ def dispatch_section(values):
             section = re.sub(r'^('+re.escape(label)+r':).*$', lambda m: m[1]+' `'+values[key]+'`',
                              section, count=1, flags=re.M)
     return section
+
+
+def split_tests(text):
+    """An old single `Testes obrigatórios` field becomes executor and integration tests.
+
+    The old command is kept as the integration tests; the executor tests get the template marker,
+    so `setup check` asks for them (QA test policy, .watchdog/run/2026-12-03/qa-testes-relatorio.md)."""
+    match = re.search(r'^## Dispatch\s*\n(.*?)(?=^## |\Z)', text, re.M | re.S)
+    section = match[1]
+    if re.search(r'^Testes do executor:', section, re.M):
+        return text
+    template = dispatch_section({})
+    executor = re.search(r'^Testes do executor:.*$', template, re.M)[0]
+    old = re.search(r'^Testes obrigatórios:\s*(.*)$', section, re.M)
+    if not old:
+        return text
+    split = executor+'\nTestes da integração: '+old[1]
+    section = section[:old.start()]+split+section[old.end():]
+    return text[:match.start(1)]+section+text[match.end(1):]
 
 
 def model(name):
@@ -94,6 +114,8 @@ def proposals(repo, *, area=None, priority=None, summary=None, dispatch=None, to
         text = before_dispatch(text, model('watchdog-agents.md'))
     if not re.search(r'^## Dispatch\s*$', text, re.M):
         text = append(text, dispatch_section(dispatch))
+    else:
+        text = split_tests(text)
     if text != agents:
         result.append(('AGENTS.md', agents, text))
 
@@ -204,6 +226,7 @@ def main(argv=None):
     parser.add_argument('--confirm', action='store_true')
     for key, label in DISPATCH_FIELDS:
         parser.add_argument('--'+key, dest=key, help=label)
+    parser.add_argument('--tests', dest='integration-tests', help='Testes da integração (old name)')
     args = parser.parse_args(argv)
     dispatch = {key: getattr(args, key) for key, _ in DISPATCH_FIELDS if getattr(args, key)}
     try:

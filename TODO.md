@@ -267,6 +267,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-03 [Feature] Test economy for every project: setup splits executor and integration tests
+  ID: 43c527e1-631c-4ca5-bd88-0ac29c85a922
+  Resumo:
+    Every Watchdog project now separates what the executor tests (only what it touched) from the full suite the leader runs once per leva; existing projects get the split proposed by setup check.
+  Origem: pedido-humano
+  Referência: .watchdog/run/2026-12-03/qa-testes-relatorio.md; Vini asked on 2026-12-03 to make the economy global
+  Execução:
+    docs/dispatch.md: footer names `Testes do executor`; integration step states the rule for every project and the fallback for the old field. docs/templates/dispatch-agents.md: `Testes obrigatórios` replaced by `Testes do executor` and `Testes da integração`. project_setup: new flags --executor-tests/--integration-tests (--tests kept as old name for integration), and preview/apply split an old `Testes obrigatórios` into the two fields (old command becomes integration, executor gets the marker that check reports). Kit (Python and Rust) refuses placeholders in the two new fields. Skill watchdog-setup (repo and both installed copies) asks both. This repo's AGENTS.md uses the labelled form. Rust rebuilt (debug and release) for the template guard.
+  Aceite:
+    tests.test_project_setup (17) and test_leader_kit OK; test_kit_placeholders_parity OK with Python and Rust; KitParityTests with Rust OK; cargo test OK; preview on a copy of the-drawer proposes the split.
 - [x] 2026-12-03 [Feature] Cheaper test policy: executor tests its drawer, leader runs one integration gate per leva
   ID: fdc469a5-3923-4a8a-bb17-085e8ba1552b
   Resumo:
