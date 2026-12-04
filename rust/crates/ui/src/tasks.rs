@@ -103,6 +103,7 @@ struct Tasks {
 impl Tasks {
     fn new(context: Context) -> Self {
         let loaded_revision = context.process.root.as_deref().and_then(LoadedRevision::capture);
+        watchdog_base::panel_presence::register_role(&context.process, &context.repo, context.binding_file.as_deref(), loaded_revision.as_ref(), "tasks");
         let mut ui = Self {
             loaded_revision,
             revision_status: None,
@@ -391,6 +392,9 @@ impl Tasks {
                     }
                 }
                 KeyCode::Char('?') => self.actions_visible = !self.actions_visible,
+                KeyCode::Char('V') => {
+                    self.notice = crate::session_notes::versions(&self.context).unwrap_or_else(|e| e);
+                }
                 KeyCode::Char('N') => {
                     self.notice = crate::session_notes::open(&self.context).unwrap_or_else(|e| e);
                 }

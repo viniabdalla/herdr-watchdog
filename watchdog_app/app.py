@@ -286,6 +286,9 @@ def main(argv=None):
     if argv[:1] == ['todo']:
         from .todo_cli import main as todo_main
         return todo_main(argv[1:])
+    if argv[:1] == ['versions']:
+        from .panel_rollout import main as versions_main
+        return versions_main(argv[1:])
     if argv[:1] == ['tab-cleanup']:
         from .tab_cleanup import main as cleanup_main
         return cleanup_main(argv[1:])
@@ -330,6 +333,9 @@ def main(argv=None):
             command += ['--yazi-client-id', args.yazi_client_id]
         if args.binding_file:
             command += ['--binding-file', str(args.binding_file)]
+        from .panel_presence import register
+        from .installation import LoadedRevision
+        register(args.repo, args.binding_file, LoadedRevision.capture(), role=args.preset)
         os.execv(sys.executable, command)
     if args.list:
         for number, (name, drawing) in PRESETS.items():

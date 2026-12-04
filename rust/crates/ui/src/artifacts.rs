@@ -37,6 +37,8 @@ pub fn run(args: &[String], process: &Process) -> Answer {
         i += 2;
     }
     let repo = disk::resolve(&watchdog_identidade::pathx::expanduser(&repo, &process.env.home()));
+    let loaded = process.root.as_deref().and_then(watchdog_base::revision::LoadedRevision::capture);
+    watchdog_base::panel_presence::register_role(process, &repo, file.as_deref(), loaded.as_ref(), "artifacts");
     let mut terminal = ratatui::init();
     let _ = execute!(std::io::stdout(), EnableMouseCapture);
     let result = (|| -> Result<(), String> {

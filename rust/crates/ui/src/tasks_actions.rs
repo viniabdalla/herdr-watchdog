@@ -321,7 +321,7 @@ pub fn delivering(action: &Option<Action>) -> bool {
 }
 pub fn menu(context: &Context) -> Vec<Line<'static>> {
     let mut rows = vec![Line::from(
-        "[Review Curator r] [Verify Leader v] [Despachar p] [Implementar aqui h] [Session Notes N] [Trocar líder L]",
+        "[Review Curator r] [Verify Leader v] [Despachar p] [Implementar aqui h] [Versões V] [Session Notes N] [Trocar líder L]",
     )];
     if let Ok(leader) = context.leader() {
         rows.push(Line::from(

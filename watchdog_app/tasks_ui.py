@@ -133,6 +133,8 @@ class TasksUI:
     def __init__(self, screen, repo, binding_file):
         self.screen, self.repo = screen, Path(repo).resolve()
         self.loaded_revision = LoadedRevision.capture()
+        from .panel_presence import register
+        register(repo, binding_file, self.loaded_revision, role='tasks')
         self.revision_status = self.loaded_revision.status() if self.loaded_revision else None
         self.snapshot = None
         self.selected, self.proposal_selected = set(), set()
@@ -654,7 +656,7 @@ class TasksUI:
         if self.mode == 'tasks' and not self.actions_visible:
             buttons = []
         elif self.mode == 'tasks':
-            buttons += [('Session Notes N', 'N'), ('Trocar líder L', 'L'), ('Reenviar meta G', 'G')]
+            buttons += [('Versões V', 'V'), ('Session Notes N', 'N'), ('Trocar líder L', 'L'), ('Reenviar meta G', 'G')]
             from .matt_skills import installed
             buttons += [(command + ' ' + key, key) for key, command in installed(self.repo, self.session.binding)]
         packed, x, line = [], 0, 0
@@ -1156,6 +1158,10 @@ class TasksUI:
             self.pending = {'kind': 'verify', 'snapshot': self.snapshot, 'ids': set(self.selected),
                             'prompt': verification_prompt(self.snapshot.selected(self.selected))}
             self.mode, self.scroll = 'confirm', 0
+        elif key == 'V':
+            from .panes import open_versions
+            pane = open_versions(self.repo)
+            self.notice = 'Versões aberto · ' + pane['pane_id']
         elif key == 'N':
             from .panes import open_notes
             pane = open_notes(self.session.file, self.repo)
