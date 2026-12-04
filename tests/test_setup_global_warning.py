@@ -22,7 +22,8 @@ class SetupGlobalWarningTests(unittest.TestCase):
         repo, items = project_setup.proposals(
             self.repo, area='personal', priority='alta', summary='Demo',
             dispatch={'model': 'gpt', 'effort': 'medium', 'permissions': 'full access',
-                      'tests': 'make test', 'limits': 'Preserve panels',
+                      'executor-tests': 'make unit', 'integration-tests': 'make test',
+                      'limits': 'Preserve panels',
                       'always-ask': 'Push and deploy'})
         project_setup.apply(repo, items)
         self.bin = self.root/'bin'
