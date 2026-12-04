@@ -214,58 +214,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Aceite:
     a definir na triagem
 
-- [ ] [Feature] Tasks title shows a channel badge: main or dev, and how many commits behind
-  ID: eabbf549-d120-4648-8189-f578d8c87833
-  Resumo:
-    Vini cannot tell which Watchdog code a panel runs; on 2026-12-04 the leader had to read /proc to find out (8 workspaces, mixed dev, main and legacy versions). Design agreed with Vini on 2026-12-04.
-  Origem: pedido-humano
-  Referência: Vini's request on 2026-12-04 (screenshot: empty space at the right of the "WATCHDOG / TASKS" title)
-  Execução:
-    Right end of the Tasks title line: `main ✓` (green, at the tip of its branch), `main ↓3` or `dev ↓12` (yellow, n commits behind the tip of the branch of the checkout it was installed from; reopen to update). Like Herdr's "behind" hint. No commit hash. `main` is the main checkout; `dev` is whichever worktree we are developing in. The worktree stays where it is today, on the second line (`<worktree> · <leader pane> · <agent> · <conversation id>`). Progress gets no badge of its own if it becomes tied to Tasks (see the Progress item); otherwise it shows the same badge.
-  Aceite:
-    a definir na triagem
-- [ ] [Feature] Tasks opens, updates and closes the workspace's panels; Progress keeps reading the drawers
-  ID: 959fe226-ef18-4971-af20-8417f7711c9e
-  Resumo:
-    Vini runs everything from Tasks (orchestration and implementation buttons): Tasks is the one panel that cannot go away, the others couple to it. Decided shape (2026-12-04, after a GPT-6.2-Astra review against DRAWERS.md): Tasks owns the panels' lifecycle and version, not their data.
-  Origem: pedido-humano
-  Referência: Vini's request on 2026-12-04; review in .watchdog/run/2026-12-04/resposta-tasks-hub.md; related: T46 (#71), T25 (#48), the Tasks title badge item
-  Execução:
-    Tasks opens, updates and closes the panels of its workspace, on its own version. Progress keeps reading TODO.md and the agents' state from the drawers itself (not from the Tasks screen), so it stays current while a dispatch preview is open in Tasks (rust/crates/ui/src/tasks.rs:116 suspends TODO rereads during the preview). Executors keep reporting straight to the leader, also with Tasks closed (rust/crates/despacho/src/aviso.rs:97). A future Mission Control panel couples to the same project and leader pane and reuses the drawers' reads. Rejected: Progress mirroring the Tasks screen's data (pulls TODO, Despacho and Identidade knowledge into the UI, DRAWERS.md:307).
-    Fact from the review: the launcher reuses a running Progress without comparing its revision (rust/crates/ui/src/launcher.rs:165, :185, :224), so a Tasks at `main ✓` can sit next to an old Progress.
-    First step: Tasks shows "Progress fechado" or "Progress em outra versão" (compare the revision each panel loaded, even when both come from the same path). Then: on update, reopen that workspace's Progress on the Tasks version.
-  Aceite:
-    a definir na triagem; first-step check: with a current Tasks and an old Progress on the same binding, Tasks says "Progress em outra versão"; with Progress closed, "Progress fechado".
-- [ ] [Feature] Update one test workspace first, then the rest after Vini's ok
-  ID: 0e89adf0-6644-459f-8cdd-ad53b5d0b4d6
-  Resumo:
-    During development some workspaces get the new Watchdog and others don't. Vini wants to see which version each workspace uses, update one as a test, and roll out to the others only after his ok.
-  Origem: pedido-humano
-  Referência: Vini's request on 2026-12-04; the manual switch of 15 panels to main that day is the reference flow
-  Execução:
-    Suggestions to triage: (1) a "versions" view (command or Tasks screen) listing each Herdr workspace with Watchdog panels: worktree, panels, channel, commit; (2) "update test": restart the panels of one chosen workspace on the candidate version, in place, keeping each pane and binding file; (3) "promote": after Vini's ok, the same for every other workspace, showing the list before acting; never touch the workspace Vini excludes (today the dev worktree). Rollback = same restart on the previous version.
-  Aceite:
-    a definir na triagem
-- [ ] [Feature] A Tasks button opens the project's Session Notes (docs/notes/session-notes.md)
-  ID: 72514407-4657-4ce9-94c5-f327ea21d0cd
-  Resumo:
-    Vini keeps living session notes per project in `docs/notes/session-notes.md` (versioned, pushed with the repo). He wants one Tasks button that opens them, even when no pane has them open.
-  Origem: pedido-humano
-  Referência: Vini's request on 2026-12-04; AGENTS.md section "Session Notes" points the leader at it
-  Execução:
-    Suggestions to triage: a key/button in Tasks (next to the other actions) that opens `docs/notes/session-notes.md` of the watched worktree in nvim, in a pane of the same workspace (reuse it if already open, like the layout panes); create the file from a short template when missing; setup support is its own ticket (T60).
-  Aceite:
-    a definir na triagem
-- [ ] [Feature] Merge the tab-cleanup panel (feat/tab-cleanup) into main
-  ID: 6579a1a1-eb1e-472f-8b7a-627da28f56b8
-  Resumo:
-    The /watchdog-cleanup skill runs `watchdog tab-cleanup` from a side worktree of a branch that never reached main (790b237, 2026-11-25). On 2026-12-04 the worktree moved from the legacy ~/Projects clone to 01-projects/herdr-watchdog/.worktrees/tab-cleanup (branch archive/tab-cleanup) and ~/.agents/skills/watchdog-cleanup points there.
-  Origem: sugestao-agente
-  Referência: branch archive/tab-cleanup; skill skills/watchdog-cleanup in that branch
-  Execução:
-    Decide whether the panel joins main (Python or Rust, drawer per DRAWERS.md) so the skill can link to the installed checkout; until then keep that worktree.
-  Aceite:
-    a definir na triagem
 ## Em andamento
 ## Próximo
 - [ ] [Verificação] Rodar /watchdog-setup num repo novo real
@@ -315,6 +263,56 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Human-gated after that (issue labelled ready-for-human): merging into main is a one-way door and Vini's decision. No agent merges into main or pushes.
   Aceite:
     The criteria of issue #76.
+- [ ] T61 (#88) Tasks title badge: main or dev, and how many commits behind
+  ID: eabbf549-d120-4648-8189-f578d8c87833
+  Resumo:
+    Right end of the Tasks title: `main ✓`, `main ↓3`, `dev ↓12`; no hash; worktree stays on the second line.
+  Origem: pedido-humano
+  Referência: issue #88 (docs/issues/88-t61-tasks-title-badge.md); accepted from Triagem by Vini on 2026-12-04
+  Execução:
+    Pode começar já.
+  Aceite:
+    The criteria of issue #88.
+- [ ] T62 (#89) Tasks says when its Progress is closed or on another version
+  ID: 959fe226-ef18-4971-af20-8417f7711c9e
+  Resumo:
+    First step of "Tasks owns the panels' lifecycle and version": "Progress fechado" / "Progress em outra versão". Progress keeps reading the drawers; executors keep reporting to the leader.
+  Origem: pedido-humano
+  Referência: issue #89 (docs/issues/89-t62-tasks-progress-version-hint.md); accepted from Triagem by Vini on 2026-12-04
+  Execução:
+    Bloqueado por: T61 (#88).
+  Aceite:
+    The criteria of issue #89.
+- [ ] T63 (#90) Update one test workspace first, then promote to the rest
+  ID: 0e89adf0-6644-459f-8cdd-ad53b5d0b4d6
+  Resumo:
+    Versions view, "update test" on one workspace in place, "promote" to the others after Vini's ok, excluded workspaces untouched.
+  Origem: pedido-humano
+  Referência: issue #90 (docs/issues/90-t63-staged-panel-rollout.md); accepted from Triagem by Vini on 2026-12-04
+  Execução:
+    Bloqueado por: T61 (#88), T62 (#89).
+  Aceite:
+    The criteria of issue #90.
+- [ ] T64 (#91) A Tasks key opens the project's Session Notes
+  ID: 72514407-4657-4ce9-94c5-f327ea21d0cd
+  Resumo:
+    Opens docs/notes/session-notes.md of the watched worktree in nvim in a pane of the same workspace; reuses the pane; creates the file from the template.
+  Origem: pedido-humano
+  Referência: issue #91 (docs/issues/91-t64-tasks-opens-session-notes.md); accepted from Triagem by Vini on 2026-12-04
+  Execução:
+    Pode começar já.
+  Aceite:
+    The criteria of issue #91.
+- [ ] T65 (#92) Bring the tab-cleanup panel into main
+  ID: 6579a1a1-eb1e-472f-8b7a-627da28f56b8
+  Resumo:
+    `watchdog tab-cleanup` and the /watchdog-cleanup skill move from the archive/tab-cleanup worktree into main, in the drawer DRAWERS.md assigns.
+  Origem: pedido-humano
+  Referência: issue #92 (docs/issues/92-t65-tab-cleanup-into-main.md); accepted from Triagem by Vini on 2026-12-04
+  Execução:
+    Pode começar já.
+  Aceite:
+    The criteria of issue #92.
 ## Bloqueado
 - [ ] T41 (#65) Build or download the binary per platform in the plugin and installer
   ID: 7b48d3ba-a57b-4c8c-8aa4-06695e4de6d4

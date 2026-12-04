@@ -150,6 +150,16 @@ falha até antes da leva: é o ambiente de lá, não código.
 - 🟢 main b5aa3d4 no GitHub e no NAS
 - 🟢 legado em ~/Projects fica (decisão do Vini)
 
+## 🟢 Triagem aceita · 5 tickets em Próximo
+- 🟢 T61 (#88) selo main/dev no título do Tasks
+- 🟢 T62 (#89) Tasks avisa Progress fechado ou
+  em outra versão (depois do T61)
+- 🟢 T63 (#90) atualizar um de teste, depois
+  promover (depois do T61 e T62)
+- 🟢 T64 (#91) tecla no Tasks abre as Session Notes
+- 🟢 T65 (#92) levar o tab-cleanup para a main
+
 ## 🔴 Falta você
 - 🔴 terminar de testar os painéis trocados
-- 🔴 triar os 5 itens novos da Triagem
+- 🔴 ok para push da main (tickets T61–T65)
+- 🔴 escolher o que despachar primeiro
