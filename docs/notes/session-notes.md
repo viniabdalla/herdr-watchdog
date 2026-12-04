@@ -146,10 +146,10 @@ falha até antes da leva: é o ambiente de lá, não código.
 ### Triagem (já na main)
 - 🟢 botão no Tasks para abrir as Session Notes
 
+## 🟢 Push da main
+- 🟢 main b5aa3d4 no GitHub e no NAS
+- 🟢 legado em ~/Projects fica (decisão do Vini)
+
 ## 🔴 Falta você
 - 🔴 terminar de testar os painéis trocados
-- 🔴 ok para apagar ~/Projects/herdr-watchdog
-  e as worktrees que dependem dele
-- 🔴 ok para push da main e da worktree dev
-  (nas e GitHub)
 - 🔴 triar os 5 itens novos da Triagem
