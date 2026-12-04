@@ -1107,7 +1107,8 @@ class AvisoParityTests(unittest.TestCase):
         registry.parent.mkdir()
         project = str(box.repo.resolve())
         registry.write_text(json.dumps(dict(version=1, project=project, executors=[
-            dict(group='g', ticket='T30', pane='w1:p9', blocked=dict(reason='antigo', at=1.5), notes='mantido'),
+            dict(group='g', ticket='T30', pane='w1:p9', blocked=dict(reason='antigo', at=1.5), notes='mantido',
+                 state='failed', operation='contract', error='old opening'),
             dict(group='g', ticket='T31', pane='w1:p8')]), indent=2))
         marks = []
         for args in (BLOCKED, READY, ['aviso', '--lider', 'w1:p1', '--pane', 'w1:p7', '--ticket', 'T99'] + READY[7:]):
@@ -1126,6 +1127,10 @@ class AvisoParityTests(unittest.TestCase):
         first = blocked['executors'][0]
         self.assertEqual(first['blocked']['reason'], 'Qual aceite?')
         self.assertEqual(first['notes'], 'mantido')
+        # #93 L24,35: either notice proves arrival and archives the opening error.
+        self.assertEqual(first['state'], 'ready')
+        self.assertNotIn('error', first)
+        self.assertEqual(first['error_history'], ['old opening'])
         self.assertNotIn('ready', first)
         self.assertEqual(blocked['executors'][1], dict(group='g', ticket='T31', pane='w1:p8'))
         self.assertNotIn('blocked', ready['executors'][0])
@@ -2012,6 +2017,26 @@ class KitParityTests(unittest.TestCase):
         self.assertEqual([c[3] for c in seen['herdr'] if c[:2] == ['pane', 'send-keys']], ['Enter', 'Enter'])
         self.assertEqual([c for c in seen['herdr'] if c[:2] == ['agent', 'prompt']], [])
 
+    def test_held_contract_recovers_when_consumed_without_a_second_paste(self):
+        # #93 L23,28,34,39: held is not failed; consumption recovers kit/list in both runtimes.
+        def scenario(box, binary):
+            box.herdr.consume_on_enter(False)
+            opened = box.run(binary, kit_open(), timeout=70)
+            record = box.registry()['executors'][0]
+            self.assertEqual(record['state'], 'waiting_contract')
+            self.assertNotIn('Abertura não confirmada', opened.stderr)
+            self.assertIn('compositor', record['delivery_status'])
+            box.reap()
+            box.herdr.update_pane(record['pane'], draft='', agent_status='working')
+            pending = next((box.root / 'state/herdr-watchdog/pane-locks').glob('*.pending.json'))
+            resumed = box.run(binary, ['pane', 'resume', str(pending)])
+            listed = box.run(binary, ['kit', 'listar', '--repo', '{repo}'])
+            self.assertEqual(json.loads(listed.stdout)['executors'][0]['state'], 'ready')
+            self.assertEqual(box.registry()['executors'][0]['state'], 'ready')
+            return observe_kit(box, opened, resumed, listed)
+        seen = self.twin(scenario)
+        self.assertEqual(len([c for c in seen['herdr'] if c[:2] == ['pane', 'send-text']]), 1)
+
     def test_a_repeated_ticket_in_the_same_group_is_refused_and_a_taken_worktree_is_preserved(self):
         seen = self.twin(self.steps(kit_open(), kit_open()))
         self.assertEqual([r['code'] for r in seen['results']], [0, 1])
@@ -2042,6 +2067,20 @@ class KitParityTests(unittest.TestCase):
         self.assertEqual(len([c for c in seen['herdr'] if c[:2] == ['pane', 'send-text']]), 1)
         self.assertEqual([c for c in seen['herdr'] if c[:2] == ['agent', 'prompt']], [])
         self.assertTrue([k for k in seen['files'] if k.endswith('-contrato.md')])
+
+    def test_refused_contract_has_a_plain_reason_and_stays_failed(self):
+        # #93 L27,38-39: true delivery failures retain a plain-text reason in both kits.
+        def scenario(box, binary):
+            box.herdr.fail('pane send-text', json.dumps({'error': {
+                'code': 'delivery_refused', 'message': 'Contract delivery refused'}}))
+            opened = box.run(binary, kit_open())
+            box.reap()
+            return observe_kit(box, opened)
+        seen = self.twin(scenario)
+        record = json.loads(seen['files']['repo/.watchdog/executors.json'])['executors'][0]
+        self.assertEqual(record['state'], 'failed')
+        self.assertEqual(record['error'], 'Contract delivery refused')
+        self.assertNotIn('delivery_refused', seen['results'][0]['stderr'])
 
     def test_a_timed_out_mutation_is_reported_as_uncertain_and_never_retried(self):
         # DRAWERS.md Base: "repetir uma mutacao do Herdr com resultado incerto". The kit passes it on and stops.

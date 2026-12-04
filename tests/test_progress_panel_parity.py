@@ -73,6 +73,49 @@ class ProgressPanelParityTests(unittest.TestCase):
                 self.assertNotIn(b'RUN ', terminal.output)
         self.assertEqual(screens[0], screens[-1])
 
+    def test_failed_opening_rows_follow_arrival_and_pane_liveness(self):
+        # #93 L24-27,36-39; spec #1 L153,167: observable Progress rows in a real pty.
+        scenarios = [
+            (True, True, 'Trabalhando', False),
+            (False, True, None, False),
+            (False, False, 'Bloqueado', False),
+            (True, False, 'Bloqueado', True),
+        ]
+        for live, ready, label, actions in scenarios:
+            screens = []
+            for binary in dict.fromkeys((tp.REFERENCE, tp.SUBJECT)):
+                box = self.box()
+                path = box.repo / '.watchdog/executors.json'
+                data = json.loads(path.read_text())
+                record = data['executors'][0]
+                record.pop('blocked')
+                record.update(state='failed', error=json.dumps({'error': {
+                    'code': 'harness_missing', 'message': 'Harness not confirmed'}}))
+                if ready:
+                    record['ready'] = {'commit': 'abc', 'at': 2}
+                path.write_text(json.dumps(data))
+                if live:
+                    box.herdr.update_pane('w1:p2', agent_status='working')
+                else:
+                    box.herdr.remove_pane('w1:p2')
+                terminal = self.panel(box, binary)
+                self.assertTrue(terminal.wait_for('na fila'))
+                if label:
+                    self.assertTrue(terminal.wait_for('T1 · w1:p2 · ' + label))
+                terminal.wait_for('frame-complete-marker', timeout=.2)
+                lines = screen(terminal.output)
+                row = next((line for line in lines if 'T1 · w1:p2' in line), '')
+                if label is None:
+                    self.assertEqual(row, '')
+                else:
+                    self.assertNotIn('harness_missing', row)
+                    self.assertEqual('[unblock]' in row, actions)
+                    self.assertEqual('[ir]' in row, live, (binary, live, ready, lines))
+                screens.append(lines[:29])
+                os.write(terminal.master, b'q')
+                self.assertEqual(terminal.process.wait(timeout=8), 0)
+            self.assertEqual(screens[0], screens[-1])
+
     def test_native_checklist_is_displayed_for_the_current_leader(self):
         # #49 L54; #66 L108-109: every read follows the conversation currently in the pane.
         for binary in dict.fromkeys((tp.REFERENCE, tp.SUBJECT)):

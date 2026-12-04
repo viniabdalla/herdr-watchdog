@@ -66,6 +66,30 @@ class ProgressAgentsTests(unittest.TestCase):
         from watchdog_app.progress_agents import Agents
         return Agents(self.repo,self.file)
 
+    def test_failed_finished_executor_with_closed_pane_is_history(self):
+        # #93 L25,36: ready + closed pane is history regardless of opening state.
+        self.record.update(state='failed', ready={'commit': 'abc', 'at': 1}, error='old opening')
+        self.live = self.live[:1]
+        self.assertFalse(any(item and item.ticket == 'T1' for _, _, item in self.monitor().poll()))
+
+    def test_real_opening_error_is_shown_as_plain_text(self):
+        # #93 L27,38: structured Herdr failure is a readable reason, not raw JSON.
+        self.record.update(state='failed', error=json.dumps({'error': {
+            'code': 'pane_not_found', 'message': 'Executor pane disappeared'}}))
+        row = next(row for row in self.monitor().poll() if row[2] and row[2].ticket == 'T1')
+        self.assertIn('Executor pane disappeared', row[0])
+        self.assertNotIn('pane_not_found', row[0])
+        self.assertNotIn('{', row[0])
+
+    def test_failed_closed_pane_has_reason_but_no_actions(self):
+        # #93 L26,37: retain failed opening, without actions targeting a dead pane.
+        self.record.update(state='failed', error='Harness do executor não confirmado')
+        self.live = self.live[:1]
+        line, _, item = next(row for row in self.monitor().poll() if row[2] and row[2].ticket == 'T1')
+        self.assertIn('Harness do executor não confirmado', line)
+        self.assertIsNone(item.pane)
+        self.assertIsNone(item.unblock)
+
     def test_registered_late_session_and_waiting_tasks_are_read_only(self):
         # Spec #1 L94-97,167: real transcript usage, kit registry and explicit blockers.
         monitor=self.monitor()

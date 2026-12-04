@@ -240,12 +240,11 @@ class Agents:
         matching = by_ticket.get(record['ticket'], [])
         task = matching[0] if len(matching) == 1 else None
         if not pane or pane.get('terminal_id') != record.get('terminal'):
-            if record.get('state') != 'failed':
+            if record.get('state') != 'failed' or record.get('ready'):
                 return None  # Closed or replaced panes are history (spec #21 L36).
-            reason = record.get('error') or record.get('operation') or 'abertura falhou'
+            reason = leader_kit.error_text(record.get('error') or record.get('operation') or 'abertura falhou')
             segments = [(f"{record['ticket']} · {record.get('pane') or '—'} · Bloqueado · {reason}", None)]
-            item = Item('agent', 'blocked', segments, record.get('pane'), record.get('terminal'),
-                        record['ticket'], unblock=self.prompt(record, reason), unblock_key=(record['ticket'], reason))
+            item = Item('agent', 'blocked', segments, ticket=record['ticket'])
             return (segments[0][0], 'blocked', item), None
         actor = None
         if any(cwd and Path(cwd).resolve().is_relative_to(Path(record['worktree']).resolve())
@@ -278,7 +277,7 @@ class Agents:
         status = pane.get('agent_status')
         block = record.get('blocked') or {}
         answered = status == 'working' and time.time() - block.get('at', 0) > BLOCK_GRACE
-        if status == 'blocked' or record.get('state') == 'failed' or (block and not answered):
+        if status == 'blocked' or (record.get('state') == 'failed' and not record.get('ready')) or (block and not answered):
             state = 'blocked'
         elif status == 'working':
             state = 'working'
@@ -289,7 +288,7 @@ class Agents:
         segments = [(f"{record['ticket']} · {record['pane']} · {LABELS[state]} · ", None)] + context(usage)
         reason = None
         if state == 'blocked':
-            reason = block.get('reason') or record.get('error') or 'bloqueado no Herdr'
+            reason = block.get('reason') or leader_kit.error_text(record.get('error') or 'bloqueado no Herdr')
             segments.append((' · ' + reason, None))
         item = Item('agent', state, segments, record['pane'], record['terminal'], record['ticket'],
                     closable=state in ('idle', 'done'),

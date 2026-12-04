@@ -8,6 +8,41 @@ pub const RULE: &str = "Se a decisão não muda o desenho, decida você e me con
 pub fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).unwrap_or("")
 }
+
+/// Herdr failures can be JSON envelopes or historical Python dict representations (#93 L27).
+pub fn error_text(raw: &str) -> String {
+    if let Some(start) = raw.find('{') {
+        if let Ok(mut value) = serde_json::from_str::<Value>(&raw[start..]) {
+            while value.is_object() {
+                value = value.get("message").or_else(|| value.get("error")).cloned().unwrap_or(Value::Null);
+            }
+            if let Some(message) = value.as_str().filter(|s| !s.is_empty()) { return message.into(); }
+        }
+        // Old Python records used str(error_dict), with single-quoted keys and strings.
+        if let Some((_, tail)) = raw[start..].split_once("'message'") {
+            if let Some((_, tail)) = tail.split_once(':') {
+                let mut chars = tail.trim_start().chars();
+                if let Some(quote @ ('\'' | '"')) = chars.next() {
+                    let mut message = String::new();
+                    let mut escaped = false;
+                    for c in chars {
+                        if escaped {
+                            message.push(match c { 'n' => '\n', 'r' => '\r', 't' => '\t', c => c });
+                            escaped = false;
+                        } else if c == '\\' { escaped = true; }
+                        else if c == quote { return message; }
+                        else { message.push(c); }
+                    }
+                }
+            }
+        }
+    }
+    raw.into()
+}
+
+pub fn pane_is_live(record: &Value, pane: Option<&Value>) -> bool {
+    pane.is_some_and(|p| p["terminal_id"] == record["terminal"])
+}
 pub fn short_tab(tab: &str) -> &str {
     if tab.is_empty() {
         "—"
@@ -56,11 +91,12 @@ pub fn queue_prompt(repo: &Path, entry: &Classified) -> (String, String) {
     let reason = format!("{note}{detail}");
     (format!("{} · na fila · {reason}",entry.title), format!("[Unblock · {}] A tarefa está na fila: \"{reason}\". TODO: {}. Veja se ela pode começar agora ou o que falta. {}",entry.title,repo.join("TODO.md").display(),rule("do executor, quando houver")))
 }
-/// A missing/replaced pane is history unless opening failed. Never rewrites the registry.
+/// A closed/replaced pane is history after arrival; an unconfirmed failure remains visible.
 pub fn state(record: &Value, pane: Option<&Value>, task: Option<&Task>) -> Option<&'static str> {
-    let same = pane.is_some_and(|p| p["terminal_id"] == record["terminal"]);
+    let same = pane_is_live(record, pane);
+    let ready = record["ready"].as_object().is_some_and(|v| !v.is_empty());
     if !same {
-        return (record["state"] == "failed").then_some("blocked");
+        return (record["state"] == "failed" && !ready).then_some("blocked");
     }
     let pane = pane.unwrap();
     let status = text(pane, "agent_status");
@@ -71,7 +107,7 @@ pub fn state(record: &Value, pane: Option<&Value>, task: Option<&Task>) -> Optio
     let at = record["blocked"]["at"].as_f64().unwrap_or(0.0);
     let answered = status == "working" && now - at > 60.0;
     Some(
-        if status == "blocked" || record["state"] == "failed" || (block.is_some() && !answered) {
+        if status == "blocked" || (record["state"] == "failed" && !ready) || (block.is_some() && !answered) {
             "blocked"
         } else if status == "working" {
             "working"

@@ -4,6 +4,7 @@ The versioned project registry is public input for Progress and review tools.
 No scheduler, polling, integration, push or implicit retry lives here.
 """
 import argparse
+import ast
 from datetime import date
 import json
 from pathlib import Path
@@ -15,7 +16,7 @@ import uuid
 
 from .herdr import Herdr
 from .mission_launch import command, git
-from .pane_delivery import pane_lock, send
+from .pane_delivery import DeliveryPending, pane_lock, send
 from .store import atomic
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -101,10 +102,67 @@ def registry(repo):
 
 
 def executors(repo, group=None):
-    """Return persisted observations, including uncertain/failed launches; never infer success."""
+    """Reconcile positive arrival evidence before listing the persisted observations."""
     repo = Path(repo).resolve()
     value = registry(repo)
+    if any(needs_recovery(r) for r in value['executors']):
+        with pane_lock('kit:'+str(repo)):
+            value = registry(repo)
+            changed = False
+            for record in value['executors']:
+                if not needs_recovery(record):
+                    continue
+                before = dict(record)
+                arrived(record)
+                if not record.get('session'):
+                    try:
+                        live = Herdr(record.get('herdr_session')).checked(
+                            dict(pane_id=record['pane'], terminal_id=record['terminal']))
+                        native = live.get('agent_session') or {}
+                        if live.get('agent') == record.get('harness', 'codex') and native.get('kind') == 'id':
+                            record['session'] = native.get('value')
+                    except (OSError, RuntimeError, ValueError, KeyError, TypeError):
+                        pass  # Arrival evidence remains valid after a pane closes.
+                changed |= record != before
+            if changed:
+                atomic(repo/'.watchdog/executors.json', value)
     return dict(value, executors=[r for r in value['executors'] if group is None or r['group'] == group])
+
+
+def needs_recovery(record):
+    confirmed = bool(record.get('ready'))
+    if not confirmed and record.get('contract_receipt'):
+        try:
+            confirmed = json.loads(Path(record['contract_receipt']).read_text()) is True
+        except (OSError, ValueError):
+            pass
+    return confirmed and (record.get('state') != 'ready' or bool(record.get('error')) or not record.get('session'))
+
+
+def arrived(record):
+    """A consumed contract or executor notice supersedes an opening error (#93 L23-24)."""
+    error = record.pop('error', None)
+    if error:
+        record.setdefault('error_history', []).append(error)
+    record.update(state='ready', operation=None)
+    record.pop('delivery_status', None)
+
+
+def error_text(error):
+    """Extract Herdr's human reason from JSON (or its legacy Python representation)."""
+    raw = str(error)
+    start = raw.find('{')
+    if start >= 0:
+        for parse in (json.loads, ast.literal_eval):
+            try:
+                value = parse(raw[start:])
+                while isinstance(value, dict):
+                    value = value.get('message') or value.get('error')
+                if isinstance(value, str) and value:
+                    return value
+            except (ValueError, SyntaxError, TypeError):
+                pass
+    return raw
 
 
 def record_check(repo, *, group, ticket, step, summary):
@@ -143,6 +201,7 @@ def mark_notice(start, *, pane, ticket, event, detail):
                 if len(matches) != 1:
                     continue
                 record = matches[0]
+                arrived(record)
                 if event == 'BLOQUEIO':
                     record['blocked'] = dict(reason=detail, at=time.time())
                 else:
@@ -319,7 +378,19 @@ def open_executor(repo, *, ticket, group, leader, workspace, leva, acceptance, s
             record['operation'] = 'contract'; save()
             # Spec #66, story 36: the contract goes through the Entrega's send door, which holds the pane
             # lock itself; a contract that cannot be confirmed stays saved and is never pasted twice.
-            send(record['pane'], Path(record['contract']).read_text(), api=api)
+            receipt = Path(record['contract']).with_suffix('.receipt.json')
+            atomic(receipt, False)
+            record['contract_receipt'] = str(receipt)
+            save()
+            try:
+                send(record['pane'], Path(record['contract']).read_text(), api=api,
+                     on_confirm=dict(path=str(receipt), expected=False, value=True))
+            except DeliveryPending:
+                record.update(state='waiting_contract', delivery_status=(
+                    'Contrato guardado; esvazie o compositor ou aperte Enter no pane '+record['pane']+
+                    '; confirmação automática, sem reenviar.'))
+                save()
+                return record
             live = api.checked(pane)
             if live.get('agent') != harness:
                 raise RuntimeError('Harness mudou após submissão do contrato')
@@ -328,8 +399,9 @@ def open_executor(repo, *, ticket, group, leader, workspace, leva, acceptance, s
             record.update(state='ready', operation=None); save()
             return record
         except Exception as error:
-            record.update(state='failed', error=str(error)); save()
-            raise RuntimeError('Abertura não confirmada; recursos preservados, sem repetição automática: '+str(error)) from error
+            reason = error_text(error)
+            record.update(state='failed', error=reason); save()
+            raise RuntimeError('Abertura não confirmada; recursos preservados, sem repetição automática: '+reason) from error
 
 
 def close_issue(repo, *, issue, copy, comment):

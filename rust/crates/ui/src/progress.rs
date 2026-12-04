@@ -250,7 +250,7 @@ impl Monitor {
                 rows.extend(agents::text(q, "body").lines().map(|t| row(t, "ready")));
             }
         }
-        let (records, errors) = panel_records(&self.repo);
+        let (records, errors) = panel_records(&self.repo, &self.process.pane_locks(), &self.process.herdr_bin());
         rows.extend(errors.into_iter().map(|e| row(e, "unavailable")));
         let api = Herdr::new(self.process.herdr_bin(), None);
         let ctx = Context {
@@ -339,7 +339,7 @@ impl Monitor {
             item.ticket = t.into();
             item.closable = ["idle", "done"].contains(&status);
             if status == "blocked" {
-                let reason = [
+                let raw_reason = [
                     agents::text(&record["blocked"], "reason"),
                     agents::text(record, "error"),
                     if record["state"] == "failed" {
@@ -356,7 +356,8 @@ impl Monitor {
                 .into_iter()
                 .find(|v| !v.is_empty())
                 .unwrap();
-                if !live.contains_key(pane) || live[pane]["terminal_id"] != record["terminal"] {
+                let reason = agents::error_text(raw_reason);
+                if !agents::pane_is_live(record, live.get(pane)) {
                     item.text = format!(
                         "{t} · {} · Bloqueado · {reason}",
                         if pane.is_empty() { "—" } else { pane }
@@ -364,12 +365,17 @@ impl Monitor {
                 } else {
                     item.text += &format!(" · {reason}");
                 }
-                item.prompt = agents::prompt(
-                    self.process.root.as_deref().unwrap_or(Path::new(".")),
-                    &self.repo,
-                    record,
-                    reason,
-                );
+                if agents::pane_is_live(record, live.get(pane)) {
+                    item.prompt = agents::prompt(
+                        self.process.root.as_deref().unwrap_or(Path::new(".")),
+                        &self.repo,
+                        record,
+                        &reason,
+                    );
+                } else {
+                    item.pane.clear();
+                    item.terminal.clear();
+                }
                 blocked.push(item);
                 continue;
             }

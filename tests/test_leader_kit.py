@@ -232,6 +232,50 @@ p.write_text(json.dumps(v));print(json.dumps(v))
         self.assertFalse((self.repo/'.worktrees/A').exists())
         self.assertFalse((self.root/'herdr.jsonl').exists())
 
+    def test_pronto_recovers_failed_opening_and_preserves_error_history(self):
+        # #93 L24,35: a notice proves contract arrival even after failed opening.
+        from unittest.mock import patch
+        from watchdog_app.leader_kit import mark_notice
+        path = self.repo / '.watchdog/executors.json'
+        path.parent.mkdir(exist_ok=True)
+        record = dict(ticket='A', pane='w9:p1', state='failed', operation='contract',
+                      error='old opening', error_history=['earlier'])
+        path.write_text(json.dumps(dict(version=1, project=str(self.repo), executors=[record])))
+        with patch.dict(os.environ, self.env):
+            for event in ('BLOQUEIO', 'pronto'):
+                path.write_text(json.dumps(dict(version=1, project=str(self.repo), executors=[record])))
+                result = mark_notice(self.repo, pane='w9:p1', ticket='A', event=event, detail='detail')
+                self.assertEqual(result['state'], 'ready')
+                self.assertIsNone(result['operation'])
+                self.assertNotIn('error', result)
+                self.assertEqual(result['error_history'], ['earlier', 'old opening'])
+                self.assertEqual('blocked' in result, event == 'BLOQUEIO')
+
+    def test_only_positive_contract_receipt_recovers_and_keeps_other_updates(self):
+        # #93 L23,34: missing queue files are not proof; receipt consumption is.
+        from unittest.mock import patch
+        from watchdog_app.leader_kit import executors
+        path = self.repo / '.watchdog/executors.json'
+        path.parent.mkdir(exist_ok=True)
+        receipt = self.repo / '.watchdog/contract-receipt.json'
+        receipt.write_text('false')
+        (self.root / 'panes.json').write_text(json.dumps([dict(
+            pane_id='w9:p1', terminal_id='term1', agent='codex',
+            agent_session={'kind': 'id', 'value': 'late-session'})]))
+        record = dict(ticket='A', pane='w9:p1', terminal='term1', group='g',
+                      state='waiting_contract', operation='contract', session=None,
+                      contract_receipt=str(receipt), notes='concurrent update', checks=[{'step': 1}])
+        path.write_text(json.dumps(dict(version=1, project=str(self.repo), executors=[record])))
+        with patch.dict(os.environ, self.env):
+            self.assertEqual(executors(self.repo)['executors'][0]['state'], 'waiting_contract')
+            receipt.write_text('true')
+            result = executors(self.repo)['executors'][0]
+        self.assertEqual(result['state'], 'ready')
+        self.assertEqual(result['session'], 'late-session')
+        self.assertEqual(result['notes'], 'concurrent update')
+        self.assertEqual(result['checks'], [{'step': 1}])
+        self.assertEqual(json.loads(path.read_text())['executors'][0]['state'], 'ready')
+
     def test_wrong_harness_in_pane_fails(self):
         # Pane reports another agent than the one started: opening is not confirmed.
         env=dict(self.env)
