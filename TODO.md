@@ -163,6 +163,36 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Aguarda a triagem do Vini.
   Aceite:
     a definir na triagem
+- [ ] [Bug] ENTREGAS PARADAS panels list held deliveries from every project and hide the uncertain one
+  ID: 63548b7f-e4d9-4f8e-808d-2ed1693b846d
+  Resumo:
+    Tasks and Progress read every record in the shared pane-locks folder, so one project's panel shows other projects' held deliveries; a delivery left "uncertain" does not show up at all.
+  Origem: pedido-humano
+  Referência: watchdog_app/pane_delivery.py:283 (held_deliveries), rust/crates/entrega/src/held.rs:111 (panel_lines)
+  Execução:
+    Found in the 2026-12-03 leader session. Filter by the project's panes or repo, and list uncertain records with their release hint.
+  Aceite:
+    a definir na triagem
+- [ ] [Bug] Delivery confirmation trusts an empty composer instead of a positive check
+  ID: a813445a-03dd-4cfe-8048-8912fe9fa1bf
+  Resumo:
+    "Consumed" means only "composer looks empty"; a fresh Codex pane can keep the pasted text unsent, and then the kit marks a working executor as failed.
+  Origem: pedido-humano
+  Referência: docs/dispatch.md "Entrega parada"; related Triagem item 5462e947
+  Execução:
+    2026-12-03, group spec49-t39-t40: `kit abrir` left both contracts (T39 wA:p1Q, T40 wA:p1R) held in fresh Codex composers; one manual Enter each started the work, the watchers closed, but `kit listar` keeps state failed. Needs a positive signal (agent turned working, or the text shows in the transcript) and a kit state that recovers once the delivery closes.
+  Aceite:
+    a definir na triagem
+- [ ] [Bug] watchdog aviso marks the notice in the kit registry before sending it
+  ID: 3e52f7c3-4b15-44c0-a185-36cba7cb5a74
+  Resumo:
+    `mark_notice` runs before `send`, so a refused or failed notice still sets or clears BLOQUEADOS in Progress.
+  Origem: pedido-humano
+  Referência: watchdog_app/notice.py:36
+  Execução:
+    Mark after a consumed or held (exit 2) delivery only; a refused one (exit 1) leaves the registry unchanged.
+  Aceite:
+    a definir na triagem
 
 ## Em andamento
 ## Próximo
@@ -220,7 +250,7 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Origem: pedido-humano
   Referência: spec #49, spec #66 and issue #63 (docs/issues/63-t39-tasks-acoes-em-rust.md); architecture in DRAWERS.md
   Execução:
-    Not blocked: T38 (#62), T34 (#58), T50 (#75) and T23 (#28) are integrated. Waits for Vini to open the group.
+    Executor running since 2026-12-03, group spec49-t39-t40 (leva "Spec49 · T39 T40"), base 9f3c9fd.
   Aceite:
     The criteria of issue #63.
 - [ ] T40 (#64) Serve the Artifacts panel and the native plugin panel from Rust
@@ -230,7 +260,7 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Origem: pedido-humano
   Referência: spec #49, spec #66 and issue #64 (docs/issues/64-t40-artifacts-plugin-panel-em-rust.md); architecture in DRAWERS.md
   Execução:
-    Not blocked: T35 (#59), T37 (#61), T38 (#62) and T50 (#75) are integrated. Waits for Vini to open the group.
+    Executor running since 2026-12-03, group spec49-t39-t40 (leva "Spec49 · T39 T40"), base 9f3c9fd.
   Aceite:
     The criteria of issue #64.
 - [ ] T41 (#65) Build or download the binary per platform in the plugin and installer
