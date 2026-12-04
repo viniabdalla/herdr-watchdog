@@ -298,6 +298,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-04 Main becomes the installed Watchdog; legacy ~/Projects clone retired
+  ID: e578634d-6b68-4286-b80a-7830a2d7a040
+  Resumo:
+    main fast-forwarded to drawers (8edc323) in 01-projects; install.py run there: `watchdog` launcher (Rust release + main's .watchdog-runtime), Herdr plugin link and religar skill now point at 01-projects. watchdog-dev uses main's runtime Python.
+  Origem: pedido-humano
+  Referência: issues #36 and #37 copied into docs/issues from the legacy clone
+  Execução:
+    Unique work of the legacy clone saved as local branches archive/* in this repo (tab-cleanup, universal-closure-p10, wip-single-agent-dispatch, wip-clean-sessions-retry-fix, wip-tasks-somente-leitura, wip-legacy-root). Not pushed.
+  Aceite:
+    `watchdog --help` and `watchdog list` run from the new install; plugins.json has no path under ~/Projects/herdr-watchdog. Deleting the legacy folder waits for Vini's test.
 - [x] 2026-12-04 T59 (#86) Executors and the leader record every task in the task ledger
   ID: c6f724c5-d242-4ce2-9d31-c3359b881fd0
   Resumo:
