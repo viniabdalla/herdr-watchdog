@@ -286,6 +286,9 @@ def main(argv=None):
     if argv[:1] == ['todo']:
         from .todo_cli import main as todo_main
         return todo_main(argv[1:])
+    if argv[:1] == ['tab-cleanup']:
+        from .tab_cleanup import main as cleanup_main
+        return cleanup_main(argv[1:])
     if argv[:1] == ['clean-sessions']:
         from .clean_sessions import main as clean_main
         return clean_main(argv[1:])

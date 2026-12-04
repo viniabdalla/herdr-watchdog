@@ -2874,3 +2874,30 @@ class PluginPanelParityTests(unittest.TestCase):
                 seen.append(box.observe(box.run(binary, args)))
             self.assertEqual(seen[1], seen[0])
             self.doCleanups()
+
+
+class TabCleanupParityTests(unittest.TestCase):
+    both = ParityTests.both
+
+    def test_cleanup_help_and_usage_are_forwarded(self):
+        # Issue #92 L23: installed binary preserves the Python command interface.
+        for args in (['tab-cleanup', '--help'], ['tab-cleanup'],
+                     ['tab-cleanup', 'aplicar', 'w1']):
+            with self.subTest(args=args):
+                seen = self.both(args)
+                self.assertEqual(seen['code'], 0 if '--help' in args else 2)
+                self.assertEqual(seen['herdr'], [])
+
+    @unittest.skipIf(SUBJECT == REFERENCE, 'requires the Rust binary')
+    def test_cleanup_reaches_python_with_identical_args_and_exit_code(self):
+        # T65 leader ruling: normal path forwards all four verbs, without full controls.
+        box = Sandbox()
+        self.addCleanup(box.close)
+        script = box.root / 'forward.py'
+        script.write_text('import json, sys\nprint(json.dumps(sys.argv[1:]))\nraise SystemExit(37)\n')
+        box.env.update(WATCHDOG_PY_ENTRY=str(script), WATCHDOG_PYTHON=sys.executable)
+        for command in ('abrir', 'painel', 'plano', 'aplicar'):
+            args = ['tab-cleanup', command, 'w1', '--tabs', 'w1:t2,w1:t3']
+            result = box.run(SUBJECT, args)
+            self.assertEqual((result.returncode, json.loads(result.stdout)), (37, args))
+            self.assertEqual(result.stderr, '')
