@@ -206,6 +206,26 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     a definir na triagem
 
 ## Em andamento
+- [ ] T62 (#89) Tasks says when its Progress is closed or on another version
+  ID: 959fe226-ef18-4971-af20-8417f7711c9e
+  Resumo:
+    First step of "Tasks owns the panels' lifecycle and version": "Progress fechado" / "Progress em outra versão". Progress keeps reading the drawers; executors keep reporting to the leader.
+  Origem: pedido-humano
+  Referência: issue #89 (docs/issues/89-t62-tasks-progress-version-hint.md); accepted from Triagem by Vini on 2026-12-04
+  Execução:
+    2026-12-04: executor Codex in w2:pQ, branch watchdog/a9080c9b/T62, worktree .worktrees/T62 (leva "Triagem · T62 T64").
+  Aceite:
+    The criteria of issue #89.
+- [ ] T64 (#91) A Tasks key opens the project's Session Notes
+  ID: 72514407-4657-4ce9-94c5-f327ea21d0cd
+  Resumo:
+    Opens docs/notes/session-notes.md of the watched worktree in nvim in a pane of the same workspace; reuses the pane; creates the file from the template.
+  Origem: pedido-humano
+  Referência: issue #91 (docs/issues/91-t64-tasks-opens-session-notes.md); accepted from Triagem by Vini on 2026-12-04
+  Execução:
+    2026-12-04: executor Codex in w2:pR, branch watchdog/735364cf/T64, worktree .worktrees/T64 (leva "Triagem · T62 T64").
+  Aceite:
+    The criteria of issue #91.
 ## Próximo
 - [ ] [Feature] DRAWERS.md lists a test file that does not exist
   ID: 76cbea4c-bef3-4109-854a-2a6187642488
@@ -264,16 +284,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Human-gated after that (issue labelled ready-for-human): merging into main is a one-way door and Vini's decision. No agent merges into main or pushes.
   Aceite:
     The criteria of issue #76.
-- [ ] T62 (#89) Tasks says when its Progress is closed or on another version
-  ID: 959fe226-ef18-4971-af20-8417f7711c9e
-  Resumo:
-    First step of "Tasks owns the panels' lifecycle and version": "Progress fechado" / "Progress em outra versão". Progress keeps reading the drawers; executors keep reporting to the leader.
-  Origem: pedido-humano
-  Referência: issue #89 (docs/issues/89-t62-tasks-progress-version-hint.md); accepted from Triagem by Vini on 2026-12-04
-  Execução:
-    Pode começar já: T61 (#88) integrado em 2026-12-04.
-  Aceite:
-    The criteria of issue #89.
 - [ ] T63 (#90) Update one test workspace first, then promote to the rest
   ID: 0e89adf0-6644-459f-8cdd-ad53b5d0b4d6
   Resumo:
@@ -284,16 +294,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: T61 (#88), T62 (#89).
   Aceite:
     The criteria of issue #90.
-- [ ] T64 (#91) A Tasks key opens the project's Session Notes
-  ID: 72514407-4657-4ce9-94c5-f327ea21d0cd
-  Resumo:
-    Opens docs/notes/session-notes.md of the watched worktree in nvim in a pane of the same workspace; reuses the pane; creates the file from the template.
-  Origem: pedido-humano
-  Referência: issue #91 (docs/issues/91-t64-tasks-opens-session-notes.md); accepted from Triagem by Vini on 2026-12-04
-  Execução:
-    Pode começar já.
-  Aceite:
-    The criteria of issue #91.
 ## Bloqueado
 - [ ] T41 (#65) Build or download the binary per platform in the plugin and installer
   ID: 7b48d3ba-a57b-4c8c-8aa4-06695e4de6d4
