@@ -68,7 +68,10 @@ fn despacho_types_into_panes_only_through_the_entrega_and_never_pushes_or_uses_t
     // Spec #66, historia 36: o contrato entra pela porta de envio da Entrega (que segura a trava do pane),
     // nunca por `agent prompt` nem por passos soltos.
     assert!(!kit.contains("\"prompt\"") && !kit.contains("context.locks.hold(&pane_id"), "o kit nao digita nem segura a trava do pane");
-    assert_eq!(kit.matches("send(&entrega, &pane_id").count(), 1, "o contrato sai pela porta de envio da Entrega");
+    // #93 L23: the confirming send persists the receipt even when a held contract finishes later.
+    let sends = kit.matches("send(&entrega, &pane_id").count()
+        + kit.matches("send_confirming(&entrega, &pane_id").count();
+    assert_eq!(sends, 1, "o contrato sai pela porta de envio da Entrega");
     assert!(text.contains("paste(api") && text.contains("press(api"), "the Religar is typed by the Entrega");
     // Spec #66, "Herdr com operacoes com nome" (ticket #73): o Despacho so pede ao Herdr o que lhe cabe, por operacoes
     // da Base (ler agente, panes e processo; dividir, criar aba e iniciar o agente do kit).

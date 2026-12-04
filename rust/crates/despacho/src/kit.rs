@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use watchdog_base::clock::today_local;
-use watchdog_entrega::{send, Entrega, SendError, SendOptions, Watcher};
+use watchdog_entrega::{send_confirming, Entrega, SendError, SendOptions, Watcher};
 use watchdog_base::disk::{self, py_path_str, resolve, write_atomic_at, StateRoot, MAX_READ};
 use watchdog_base::git::{git, notify_send};
 use watchdog_base::herdr::Herdr;
@@ -244,8 +244,8 @@ fn hold<'a>(context: &'a Context, pane: &str, session: Option<&str>) -> R<watchd
     context.locks.hold(pane, session, None).map_err(|e| Fail::Message(format!("{e:?}")))
 }
 
-fn list(repo: &Path, group: Option<&str>) -> R<Value> {
-    let value = registry(repo)?;
+fn list(context: &Context, repo: &Path, group: Option<&str>) -> R<Value> {
+    let value = crate::registry::recover(&context.locks, &context.herdr_bin, repo, registry(repo)?)?;
     let mut kept = Vec::new();
     for record in key(&value, "executors")?.as_array().ok_or("'executors'")? {
         if group.is_none() || key(record, "group")?.as_str() == group {
@@ -486,6 +486,7 @@ fn open(context: &Context, repo: &Path, a: &Abrir) -> R<Value> {
     match outcome {
         Ok(()) => Ok(data["executors"][index].clone()),
         Err(error) => {
+            let error = crate::progress::error_text(&error);
             let record = data["executors"][index].as_object_mut().unwrap();
             record.insert("state".into(), json!("failed"));
             record.insert("error".into(), json!(error));
@@ -584,9 +585,21 @@ fn launch(context: &Context, repo: &Path, a: &Abrir, config: &Config, api: &Herd
             Fail::Declined => "contract".into(),
         })?;
         let entrega = Entrega { locks: context.locks.clone(), herdr_bin: context.herdr_bin.clone(), watcher: context.watcher.clone() };
-        match send(&entrega, &pane_id, &prompt, a.session.as_deref(), &SendOptions::default()) {
+        let receipt = file.with_extension("receipt.json");
+        write_atomic_at(&receipt, dumps(&json!(false), STATE).as_bytes()).map_err(|e| e.to_string())?;
+        record!().insert("contract_receipt".into(), json!(py_path_str(&receipt)));
+        save(repo, data)?;
+        let callback = json!({"path": py_path_str(&receipt), "expected": false, "value": true});
+        match send_confirming(&entrega, &pane_id, &prompt, a.session.as_deref(), &SendOptions::default(), Some(callback)) {
             Ok(_) => {}
-            Err(SendError::Pending(m)) | Err(SendError::Failed(m)) => return Err(m),
+            Err(SendError::Pending(_)) => {
+                record!().insert("state".into(), json!("waiting_contract"));
+                record!().insert("delivery_status".into(), json!(format!(
+                    "Contrato guardado; esvazie o compositor ou aperte Enter no pane {pane_id}; confirmação automática, sem reenviar.")));
+                save(repo, data)?;
+                return Ok(());
+            }
+            Err(SendError::Failed(m)) => return Err(m),
         }
     }
     let live = checked(api, &pane)?;
@@ -831,7 +844,7 @@ pub fn run(context: &Context, kit: &Kit) -> Answer {
         Kit::Perguntar { repo, grupo, ticket, duvida } => question(context, &absolute(repo), grupo, ticket, duvida.as_deref()),
         Kit::Desbloquear { repo, grupo, ticket } => unblock(context, &absolute(repo), grupo, ticket),
         Kit::Abrir(a) => open(context, &absolute(&a.repo), a),
-        Kit::Listar { repo, grupo } => list(&absolute(repo), grupo.as_deref()),
+        Kit::Listar { repo, grupo } => list(context, &absolute(repo), grupo.as_deref()),
         Kit::Checar { repo, grupo, ticket, etapa, resumo } => check(context, &absolute(repo), grupo, ticket, *etapa, resumo),
         Kit::Encerrar { repo, grupo, concluida, bloqueada } => finish(context, &absolute(repo), grupo, concluida, bloqueada),
     };

@@ -4,6 +4,7 @@
 //! executor ate o registro do projeto. Nunca falha: o aviso ao lider e o que importa.
 use serde_json::{json, Value};
 use std::path::Path;
+use std::ffi::OsStr;
 use watchdog_base::disk::{py_path_str, resolve, write_atomic_at, MAX_READ};
 use watchdog_base::panelock::PaneLocks;
 use watchdog_base::pyjson::{dumps, STATE};
@@ -24,6 +25,65 @@ fn now() -> f64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs_f64())
         .unwrap_or(0.0)
+}
+
+pub(crate) fn arrived(record: &mut serde_json::Map<String, Value>) {
+    if let Some(error) = record.shift_remove("error").filter(|v| !v.is_null() && v != "") {
+        record.entry("error_history").or_insert_with(|| json!([]))
+            .as_array_mut().unwrap().push(error);
+    }
+    record.insert("state".into(), json!("ready"));
+    record.insert("operation".into(), Value::Null);
+    record.shift_remove("delivery_status");
+}
+
+fn needs_recovery(record: &Value) -> bool {
+    let notice = record["ready"].as_object().is_some_and(|v| !v.is_empty());
+    let receipt = record["contract_receipt"].as_str().is_some_and(|path| {
+        watchdog_base::disk::read_regular(Path::new(path), MAX_READ).ok()
+            .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok()) == Some(json!(true))
+    });
+    (notice || receipt) && (record["state"] != "ready"
+        || record.get("error").is_some_and(|v| !v.is_null() && v != "")
+        || record["session"].as_str().is_none_or(str::is_empty))
+}
+
+/// Positive delivery receipts are merged under the registry lock, preserving concurrent notices/checks.
+pub(crate) fn recover(locks: &PaneLocks, herdr_bin: &OsStr, repo: &Path, data: Value) -> Result<Value, String> {
+    if !data["executors"].as_array().is_some_and(|rows| rows.iter().any(needs_recovery)) {
+        return Ok(data);
+    }
+    let _held = locks.hold(&format!("kit:{}", py_path_str(repo)), None, None)
+        .map_err(|_| "trava".to_string())?;
+    let target = repo.join(".watchdog/executors.json");
+    let raw = watchdog_base::disk::read_regular(&target, MAX_READ).map_err(|e| e.to_string())?;
+    let mut data: Value = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
+    let version_ok = data["version"].as_f64() == Some(1.0) || data["version"] == Value::Bool(true);
+    if !version_ok || data["project"].as_str() != Some(py_path_str(repo).as_str()) {
+        return Err("Registro de executores pertence a outro projeto ou versão".into());
+    }
+    let mut changed = false;
+    for record in data["executors"].as_array_mut().ok_or("executors")? {
+        if !needs_recovery(record) { continue; }
+        let before = record.clone();
+        arrived(record.as_object_mut().ok_or("registro")?);
+        if record["session"].as_str().is_none_or(str::is_empty) {
+            let api = watchdog_base::herdr::Herdr::new(herdr_bin, record["herdr_session"].as_str().map(String::from));
+            if let Some(pane) = record["pane"].as_str() {
+                if let Ok(live) = api.pane_get(pane) {
+                    let live = &live["pane"];
+                    if live["terminal_id"] == record["terminal"]
+                        && live["agent"].as_str() == Some(record["harness"].as_str().unwrap_or("codex"))
+                        && live["agent_session"]["kind"] == "id" {
+                        record["session"] = live["agent_session"]["value"].clone();
+                    }
+                }
+            }
+        }
+        changed |= *record != before;
+    }
+    if changed { write_atomic_at(&target, dumps(&data, STATE).as_bytes()).map_err(|e| e.to_string())?; }
+    Ok(data)
 }
 
 fn mark_in(
@@ -63,6 +123,7 @@ fn mark_in(
         return Ok(Step::NoMatch);
     }
     let record = executors[positions[0]].as_object_mut().ok_or("registro")?;
+    arrived(record);
     let at = serde_json::Number::from_f64(now())
         .map(Value::Number)
         .unwrap_or(Value::Null);
@@ -103,8 +164,8 @@ pub fn mark_notice(
 }
 
 /// Progress reads the panel checkout and its explicitly declared integration checkout, once per id.
-/// No lock, write, discovery of other worktrees, or generation-1 store is needed.
-pub fn panel_records(repo: &Path) -> (Vec<Value>, Vec<String>) {
+/// Only positive arrival evidence is reconciled under lock; panes are never mutated.
+pub fn panel_records(repo: &Path, locks: &PaneLocks, herdr_bin: &OsStr) -> (Vec<Value>, Vec<String>) {
     let repo = resolve(repo);
     let mut sources = vec![repo.clone()];
     if let Ok(raw) = watchdog_base::disk::read_regular(&repo.join("AGENTS.md"), MAX_READ) {
@@ -143,7 +204,7 @@ pub fn panel_records(repo: &Path) -> (Vec<Value>, Vec<String>) {
             if !data["executors"].is_array() {
                 return Err("executors não é uma lista".into());
             }
-            Ok(data)
+            recover(locks, herdr_bin, &source, data)
         };
         match read() {
             Ok(data) => {
