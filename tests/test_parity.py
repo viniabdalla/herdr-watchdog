@@ -51,9 +51,11 @@ class Sandbox:
                                            'HERDR_TAB_ID', 'HERDR_WORKSPACE_ID')})
         env.update(HOME=str(self.root / 'home'), XDG_STATE_HOME=str(self.root / 'state'),
                    WATCHDOG_STATE_DIR=str(self.root / 'wstate'), XDG_CONFIG_HOME=str(self.root / 'config'),
+                   XDG_RUNTIME_DIR=str(self.root / 'xdg-runtime'),
                    LC_ALL='C.UTF-8', HERDR_ENV='1', HERDR_PANE_ID='w1:p1', HERDR_TAB_ID='t1',
                    HERDR_WORKSPACE_ID='w1', PYTHONDONTWRITEBYTECODE='1')
         (self.root / 'home').mkdir()
+        (self.root / 'xdg-runtime').mkdir(mode=0o700)
         self.env = env
         self.agents = []
         if left_undone:

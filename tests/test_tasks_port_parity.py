@@ -60,11 +60,11 @@ def terminal_text(raw):
 
 
 class Panel:
-    def __init__(self, box, binary=SUBJECT):
+    def __init__(self, box, binary=SUBJECT, role='tasks'):
         self.master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 180, 0, 0))
         self.process = subprocess.Popen(
-            [binary, 'panel', 'tasks', '--repo', str(box.repo), '--binding-file', str(box.root / 'binding.json')],
+            [binary, 'panel', role, '--repo', str(box.repo), '--binding-file', str(box.root / 'binding.json')],
             stdin=slave, stdout=slave, stderr=subprocess.PIPE,
             env=dict(box.env, TERM='xterm-256color'), cwd=box.repo)
         os.close(slave)

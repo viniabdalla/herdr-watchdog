@@ -695,6 +695,8 @@ pub fn run(argv: &[String], process: &Process) -> Answer {
     if !process.env.tty {
         return Answer::NotMine;
     }
+    let loaded = process.root.as_deref().and_then(watchdog_base::revision::LoadedRevision::capture);
+    watchdog_base::panel_presence::register(process, &repo, file.as_deref(), loaded.as_ref());
     let (request_tx, request_rx) = mpsc::channel::<(usize, Option<String>)>();
     let (result_tx, result_rx) = mpsc::channel();
     let mut monitor = Monitor {

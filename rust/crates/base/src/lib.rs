@@ -32,3 +32,5 @@ pub mod revision;
 pub mod sha256;
 pub mod store;
 pub mod term;
+
+pub mod panel_presence;

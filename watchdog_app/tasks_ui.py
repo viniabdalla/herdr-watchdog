@@ -16,6 +16,7 @@ from .clean_sessions import SETTLED, defaults as clean_defaults
 from .clean_sessions_ui import Controller, Setup, confirmation_rows
 from .checkpoint import pending, describe, conflicted, commit
 from .installation import LoadedRevision
+from .panel_presence import progress_hint
 
 
 def safe(text):
@@ -151,6 +152,7 @@ class TasksUI:
         self.palette = colors()
         self.clean = Controller(self.repo)
         self.binding_file = binding_file
+        self.progress_hint = progress_hint(self.repo, binding_file, self.loaded_revision)
         self.next_reconnect = 0
         self.next_leader_check = 0
         self.leader_problem = ''
@@ -248,6 +250,7 @@ class TasksUI:
 
     def refresh(self):
         self.revision_status = self.loaded_revision.status() if self.loaded_revision else None
+        self.progress_hint = progress_hint(self.repo, self.binding_file, self.loaded_revision)
         self.refresh_deliveries()
         if self.mode == 'relink_wait':
             try:
@@ -610,7 +613,7 @@ class TasksUI:
                 put(screen, h - 2, 'Enlarge this pane · Ctrl-Q sai')
             screen.refresh()
             return
-        put(screen, 2, self.review_status)
+        put(screen, 2, ' · '.join(filter(None, (self.progress_hint, self.review_status))))
         put(screen, 3, 'Sair do Tasks?' if self.mode == 'quit_confirm' else self.notice, curses.A_BOLD)
         if self.mode == 'quit_confirm':
             buttons = [('Sim y', 'y'), ('Não n', 'n')]
