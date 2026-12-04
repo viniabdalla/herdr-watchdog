@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import subprocess
+import shutil
 import sys
 import tempfile
 import unittest
@@ -14,12 +15,21 @@ class InstallToolsTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
+        # #49 L62/L64/L97: installers build only in an isolated checkout.
+        self.root = self.home/'checkout'
+        self.root.mkdir()
+        shutil.copy(ROOT/'install.py', self.root)
+        shutil.copy(ROOT/'plugin-boot.py', self.root)
+        shutil.copytree(ROOT/'watchdog_app', self.root/'watchdog_app')
+        shutil.copytree(ROOT/'skills', self.root/'skills')
+        shutil.copytree(ROOT/'extras', self.root/'extras')
         self.bin = self.home / 'bin'
         self.bin.mkdir()
         self.env = dict(os.environ, HOME=tmp.name, PATH=str(self.bin),
                         CODEX_HOME=str(self.home/'account'), XDG_CONFIG_HOME=str(self.home/'.config'),
                         HERDR_CONFIG_PATH=str(self.home/'.config/herdr/config.toml'), LOG=str(self.home/'log'))
         self.launcher = self.home/'.local/bin/watchdog'
+        self.tool('cargo', '/bin/mkdir -p "$HOME/checkout/rust/target/release"\necho "#!/bin/sh" > "$HOME/checkout/rust/target/release/watchdog"\n/bin/chmod +x "$HOME/checkout/rust/target/release/watchdog"')
         self.tool('python3', 'exec "' + sys.executable + '" "$@"')
 
     def tool(self, name, script=':'):
@@ -28,7 +38,7 @@ class InstallToolsTests(unittest.TestCase):
         path.chmod(0o755)
 
     def install(self, answers='', *options):
-        return subprocess.run([sys.executable, str(ROOT/'install.py'), '--skip-dependencies',
+        return subprocess.run([sys.executable, str(self.root/'install.py'), '--skip-dependencies',
                                *options], env=self.env, input=answers, capture_output=True,
                               text=True, timeout=10)
 
@@ -168,3 +178,24 @@ esac''')
         self.assertTrue(self.launcher.exists())
         self.assertNotIn('[s/N]', result.stdout)
         self.assertIn('--tools-only', result.stdout)
+
+    def test_install_leaves_left_undone_state_untouched(self):
+        # #49 L62: no read/migration/write into Left Undone state.
+        state = self.home/'.local/state/left-undone'
+        state.mkdir(parents=True)
+        sentinel = state/'state.json'
+        sentinel.write_bytes(b'{"keep":"exact bytes"}\n')
+        before = {str(p.relative_to(state)): p.read_bytes() for p in state.rglob('*') if p.is_file()}
+        result = self.install('', '--plugin-build')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual({str(p.relative_to(state)): p.read_bytes() for p in state.rglob('*') if p.is_file()}, before)
+        self.assertIn('rust/target/release/watchdog', self.launcher.read_text())
+
+    def test_missing_cargo_fails_before_installing_launcher_or_skill(self):
+        # #49 L64/L97: failed builds must not publish a working-looking install.
+        (self.bin/'cargo').unlink()
+        result = self.install('', '--plugin-build')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('cargo', result.stderr.lower())
+        self.assertFalse(self.launcher.exists())
+        self.assertFalse((self.home/'account').exists())

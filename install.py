@@ -7,6 +7,7 @@ import sys
 from watchdog_app.installation import (ROOT, account_root, check_launcher, check_skill,
                                        install_skill, launcher_text, runtime_python)
 from watchdog_app.install_tools import prepare_tools
+from watchdog_app.binary_install import build_binary
 import os
 
 
@@ -32,12 +33,13 @@ def main():
         if link_plugin or interactive_build:
             prepare_tools()
         python=runtime_python(skip_dependencies=args.skip_dependencies)
+        binary=build_binary(ROOT)
         if link_plugin:
             subprocess.run(['herdr','plugin','link',str(ROOT)],check=True)
         install_skill(skill,python)
         target.parent.mkdir(parents=True,exist_ok=True)
         if target.is_symlink():target.unlink()
-        target.write_text(launcher_text(python,windows=os.name=='nt'))
+        target.write_text(launcher_text(python,binary=binary,windows=os.name=='nt'))
         target.chmod(0o755)
     except (RuntimeError, OSError, subprocess.CalledProcessError) as error:
         parser.error(str(error))
