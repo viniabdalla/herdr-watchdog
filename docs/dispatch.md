@@ -51,7 +51,7 @@ local e o acompanhamento, escrevendo "Tn concluído: commit, testes" na conversa
   Testes que fixam comportamento citam a linha da spec que o exige.
   Use dublês e recursos isolados; preserve os serviços e painéis em execução.
 - Antes do último commit, incorpore a branch de integração na própria branch e
-  rode os testes definidos no Dispatch do projeto. Confira o `git status`.
+  rode só os testes do executor do Dispatch do projeto. Confira o `git status`.
 - Preserve `TODO.md`, `HANDOFF*`, issues, Left Undone e painéis Watchdog em execução;
   o líder revisa, integra e atualiza o acompanhamento.
 - Avise o líder pelo pane indicado no contrato, uma mensagem por evento:
@@ -116,8 +116,8 @@ consumo. Duas entregas ao mesmo pane saem na ordem em que foram pedidas.
    Depois aguarde o aviso, com uma espera em segundo plano como rede de segurança,
    sem polling. O executor deve avisar; ler seu pane não substitui o aviso.
 2. A cada aviso, confira todos os critérios de aceite, a costura com o que entrou
-   na integração e a referência de spec dos testes novos. Rode os testes exigidos
-   no checkout de integração. Só aceite com commit e evidência verificáveis.
+   na integração e a referência de spec dos testes novos. Rode os testes da integração
+   do Dispatch, uma vez, no checkout de integração. Só aceite com commit e evidência verificáveis.
 3. Integre exclusivamente no checkout de integração. O líder implementa em
    worktrees, inclusive no modo Implementar aqui. Após integrar, feche a issue com
    comentário de evidências usando `watchdog kit fechar` (CLI abaixo), que atualiza

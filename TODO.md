@@ -4,7 +4,7 @@ status: ativo
 area: pessoal
 prioridade: alta
 resumo: Painéis Herdr para tarefas de projetos, progresso das sessões e arquivos criados pela IA
-atualizado: 2026-12-02
+atualizado: 2026-12-03
 motivo:
 ---
 
@@ -32,6 +32,7 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Referência: spec #78 run, 2026-12-02 (executor BLOQUEIO messages from T53, T55, T58)
   Execução:
     Fake agents share pane IDs (e.g. wT36:c1) while identity discovery scans every host process; CODEX_THREAD_ID from a Codex executor reaches launcher/status tests; the Tasks preview PTY test (tests/test_tasks_port_parity.py) fails now and then under load. Workaround in use: one flock for every test run and env -u CODEX_THREAD_ID.
+    QA 2026-12-03 (.watchdog/run/2026-12-03/qa-testes-relatorio.md): section 5 (d) lists the four collision causes and the fix (unique pane IDs per sandbox, two more env names removed, XDG_STATE_HOME isolated), about one ticket; section 7.1: tests/test_mission_ui.py:41 isolates WATCHDOG_STATE_DIR but not XDG_STATE_HOME, so it reads the machine's real held deliveries and fails.
   Aceite:
     a definir na triagem
 - [ ] [Bug #29] Prévia do despacho classifica errado dependências em texto solto
@@ -208,7 +209,7 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Origem: pedido-humano
   Referência: spec #66 and issue #76 (docs/issues/76-t51-instalacao-checkout-novo.md)
   Execução:
-    Bloqueado por: T44 (#69), T45 (#70), T46 (#71).
+    Blockers T44 (#69), T45 (#70) and T46 (#71) are integrated.
     Human-gated after that (issue labelled ready-for-human): merging into main is a one-way door and Vini's decision. No agent merges into main or pushes.
   Aceite:
     The criteria of issue #76.
@@ -219,7 +220,7 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Origem: pedido-humano
   Referência: spec #49, spec #66 and issue #63 (docs/issues/63-t39-tasks-acoes-em-rust.md); architecture in DRAWERS.md
   Execução:
-    Bloqueado por: T38 (#62), T34 (#58), T50 (#75), T23 (#28).
+    Not blocked: T38 (#62), T34 (#58), T50 (#75) and T23 (#28) are integrated. Waits for Vini to open the group.
   Aceite:
     The criteria of issue #63.
 - [ ] T40 (#64) Serve the Artifacts panel and the native plugin panel from Rust
@@ -229,7 +230,7 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Origem: pedido-humano
   Referência: spec #49, spec #66 and issue #64 (docs/issues/64-t40-artifacts-plugin-panel-em-rust.md); architecture in DRAWERS.md
   Execução:
-    Bloqueado por: T35 (#59), T37 (#61), T38 (#62), T50 (#75).
+    Not blocked: T35 (#59), T37 (#61), T38 (#62) and T50 (#75) are integrated. Waits for Vini to open the group.
   Aceite:
     The criteria of issue #64.
 - [ ] T41 (#65) Build or download the binary per platform in the plugin and installer
@@ -266,6 +267,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-03 [Feature] Cheaper test policy: executor tests its drawer, leader runs one integration gate per leva
+  ID: fdc469a5-3923-4a8a-bb17-085e8ba1552b
+  Resumo:
+    Executors no longer run both full suites and rust/check.sh; the leader runs one gate per leva (Rust build and tests, whole suite with the Rust binary as parity subject, second mode only for 5 files).
+  Origem: pedido-humano
+  Referência: .watchdog/run/2026-12-03/qa-testes-relatorio.md (QA round by Fable, sections 6 and 9, approved by Vini)
+  Execução:
+    AGENTS.md Dispatch and docs/dispatch.md (contract footer line 54, integration step 2) rewritten with the section 6 text, plus the integrate-by-leva sentence and the new ticket acceptance line. A "Testes obrigatórios:" label line was kept so the kit and setup still find the field. No test deleted. Spec #49 sentence on two modes kept as written. Pointers to QA sections 5 (d) and 7.1 added to Triagem item fc9a6a01. Lock path moved to .watchdog/run/suites.lock.
+  Aceite:
+    One gate measured green in 17.2 min (QA section 1); kit tests that read the edited files pass.
 - [x] 2026-12-03 T54 (#80) Kit parity tests stable under load
   ID: 28ef24eb-14ad-45ed-88db-8728e641b274
   Resumo:
