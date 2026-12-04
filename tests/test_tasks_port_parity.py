@@ -481,3 +481,68 @@ class TasksActionsReference(TasksActionsParity):
 
 class TasksCuratorReference(TasksCuratorParity):
     panel = TasksActionsReference.panel
+
+
+class SessionNotesTasksTests(unittest.TestCase):
+    def box(self):
+        box = TasksPortParity.box(self)
+        box.repo = box.repo.rename(box.root / "project with 'quotes' $notes")
+        file = box.root / 'binding.json'
+        data = json.loads(file.read_text())
+        data['repo'] = str(box.repo)
+        file.write_text(json.dumps(data))
+        return box
+    panel = TasksPortParity.panel
+    # #91 lines 13–17, 21–23: the Tasks action opens/creates notes in this
+    # workspace and focuses the existing editor on the second press.
+    def test_notes_key_creates_template_and_reuses_editor(self):
+        import shlex
+        box = self.box()
+        box.herdr.start_socket()
+        notes = box.repo / 'docs/notes/session-notes.md'
+        panel = self.panel(box)
+        self.assertIn('Session Notes N', panel.key('?'))
+        panel.key('N')
+        self.assertIn('Session Notes aberto', panel.wait_text('Session Notes aberto'))
+        from watchdog_app.project_setup import model
+        self.assertEqual(notes.read_text(), model('session-notes.md'))
+        runs = [c['args'] for c in box.herdr.calls() if c.get('args', [])[:2] == ['pane', 'run']]
+        self.assertEqual(len(runs), 1)
+        self.assertEqual(shlex.split(runs[0][3]), ['nvim', str(notes)])
+        target = runs[0][2]
+        self.assertEqual(box.herdr.pane(target)['workspace_id'], 'w1')
+        notes.write_text('Keep my notes\n')
+        panel.key('N')
+        self.assertEqual(notes.read_text(), 'Keep my notes\n')
+        self.assertEqual(sum(c.get('args', [])[:2] == ['pane', 'split'] for c in box.herdr.calls()), 1)
+        self.assertEqual(sum(c.get('args', [])[:2] == ['pane', 'run'] for c in box.herdr.calls()), 1)
+        focuses = [c for c in box.herdr.calls() if c.get('method') == 'pane.focus']
+        self.assertEqual([c['params']['pane_id'] for c in focuses], [target, target])
+
+    def test_notes_already_open_in_workspace_is_focused_without_launch(self):
+        box = self.box()
+        box.herdr.start_socket()
+        notes = box.repo / 'docs/notes/session-notes.md'
+        notes.parent.mkdir(parents=True)
+        notes.write_text('Existing notes\n')
+        box.herdr.add_pane('w1:notes', agent=None, cwd=str(box.repo))
+        box.herdr.update_pane('w1:notes', foreground=[dict(pid=2, name='nvim', argv=['nvim', 'docs/notes/session-notes.md'])])
+        panel = self.panel(box)
+        panel.key('N')
+        self.assertIn('Session Notes aberto', panel.wait_text('Session Notes aberto'))
+        self.assertFalse(any(c.get('args', [])[:2] in (['pane', 'run'], ['pane', 'split']) for c in box.herdr.calls()))
+        self.assertIn('w1:notes', [c['params']['pane_id'] for c in box.herdr.calls() if c.get('method') == 'pane.focus'])
+        self.assertEqual(notes.read_text(), 'Existing notes\n')
+
+    def test_notes_in_another_workspace_are_not_reused(self):
+        box = self.box()
+        box.herdr.start_socket()
+        notes = box.repo / 'docs/notes/session-notes.md'
+        box.herdr.add_pane('w2:notes', workspace_id='w2', agent=None)
+        box.herdr.update_pane('w2:notes', foreground=[dict(pid=2, name='nvim', argv=['nvim', str(notes)])])
+        panel = self.panel(box)
+        panel.key('N')
+        self.assertIn('Session Notes aberto', panel.wait_text('Session Notes aberto'))
+        runs = [c['args'] for c in box.herdr.calls() if c.get('args', [])[:2] == ['pane', 'run']]
+        self.assertEqual(len(runs), 1)
+        self.assertEqual(box.herdr.pane(runs[0][2])['workspace_id'], 'w1')

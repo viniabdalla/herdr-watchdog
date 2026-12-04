@@ -94,3 +94,19 @@ class PaneTests(unittest.TestCase):
         with patch('watchdog_app.panes.open_pane',return_value={'pane_id':'agents-pane'}) as opened:
             self.assertEqual(main(['pane','agents','--repo',str(self.repo),'--binding-file',str(self.file)]),0)
         self.assertEqual(opened.call_args.args[:3],(self.file,self.repo,'agents'))
+
+    def test_session_notes_creates_setup_template_and_focuses_same_editor(self):
+        # #91 L15–17,21–23: Python controls use the same notes action and editor.
+        from watchdog_app.panes import open_notes
+        from watchdog_app.project_setup import model
+        with patch('watchdog_app.panes.Session.for_panel', return_value=self.session):
+            first = open_notes(self.file, self.repo, api=self.api)
+            notes = self.repo/'docs/notes/session-notes.md'
+            self.assertEqual(notes.read_text(), model('session-notes.md'))
+            notes.write_text('Keep these notes\n')
+            second = open_notes(self.file, self.repo, api=self.api)
+        self.assertEqual(first['pane_id'], second['pane_id'])
+        self.assertEqual(notes.read_text(), 'Keep these notes\n')
+        self.assertEqual(sum(c[:2] == ('pane', 'split') for c in self.calls), 1)
+        self.assertEqual(sum(c[:2] == ('pane', 'run') for c in self.calls), 1)
+        self.assertEqual(sum(c[0] == 'pane.focus' for c in self.calls), 2)
