@@ -53,3 +53,7 @@ For example `herdr-watchdog · T39 (#63) · .worktrees/T39: Tasks actions served
 ### 2026-12-04T03:39:06Z · viniabdalla
 
 T59 concluído: commit 8e771e9, integrated in ff0ff95. Executor tests: cargo build/test OK, 146 Python tests including KitParityTests against Rust. Optional Registro de tarefas line; ledger step in executor and reviewer contracts with the real prefix; leader events in docs/dispatch.md. Executor ledger record 0cf97b80 verified. Follow-up in Triagem: the prefix names the integration checkout instead of the project. Gate on drawers ff0ff95 (leva T39 T40 T41 T59): cargo build and cargo test --workspace OK; 5 full-controls files OK (60 tests); Python suite on the Office PC 1123 tests, 1 failure (test_leader_link harness-change PTY render race, passes alone twice; collision item fc9a6a01). Earlier gate at ea1597d: 4 failures from a stale fixture in test_setup_global_warning, fixed in 792434a.
+
+**2026-12-04 — viniabdalla**
+
+Clean gate at a7b2aba (2026-12-04): full Python suite on this PC, env -u WATCHDOG_FULL_CONTROLS WATCHDOG_BIN=rust debug binary, Ran 1123 tests, OK (skipped=7), plus cargo build/test and the 5 full-controls files OK at ff0ff95. The Office PC failure in test_leader_link harness-change also fails there at 9f3c9fd (before this leva), so it is an Office environment difference, not a regression.

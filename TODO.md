@@ -307,7 +307,7 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Execução:
     Executor commit 8e771e9, integrated in ff0ff95; this repo's AGENTS.md now has the Registro de tarefas line. Follow-up in Triagem: prefix names the checkout, not the project.
   Aceite:
-    Issue #86 closed with evidence. Leva gate on ff0ff95: cargo build/test OK, 5 full-controls files OK, Python suite (Office PC) 1123 tests with 1 known PTY render flake.
+    Issue #86 closed with evidence. Leva gate on ff0ff95: cargo build/test OK, 5 full-controls files OK, full Python suite at a7b2aba on this PC: 1123 tests OK.
 - [x] 2026-12-04 T40 (#64) Serve the Artifacts panel and the native plugin panel from Rust
   ID: db656234-3098-4158-bb1a-7a9ef21eb9aa
   Resumo:
@@ -317,7 +317,7 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Execução:
     Executor commit 9d62b44, integrated in a5994ed.
   Aceite:
-    Issue #64 closed with evidence. Leva gate on ff0ff95: cargo build/test OK, 5 full-controls files OK, Python suite (Office PC) 1123 tests with 1 known PTY render flake.
+    Issue #64 closed with evidence. Leva gate on ff0ff95: cargo build/test OK, 5 full-controls files OK, full Python suite at a7b2aba on this PC: 1123 tests OK.
 - [x] 2026-12-04 T39 (#63) Serve Tasks actions from Rust: curator suggestions, checkpoint, Matt skills, Trocar líder
   ID: b9b36be2-8ce7-4c44-a238-e3ac4e5d8b80
   Resumo:
@@ -327,7 +327,7 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Execução:
     Executor commit 880ef42, integrated in ea1597d (4 union conflicts with T40). Checkpoint in Despacho only, no new key on the normal screen (leader ruling).
   Aceite:
-    Issue #63 closed with evidence. Leva gate on ff0ff95: cargo build/test OK, 5 full-controls files OK, Python suite (Office PC) 1123 tests with 1 known PTY render flake.
+    Issue #63 closed with evidence. Leva gate on ff0ff95: cargo build/test OK, 5 full-controls files OK, full Python suite at a7b2aba on this PC: 1123 tests OK.
 - [x] 2026-12-03 [Feature] Test economy for every project: setup splits executor and integration tests
   ID: 43c527e1-631c-4ca5-bd88-0ac29c85a922
   Resumo:

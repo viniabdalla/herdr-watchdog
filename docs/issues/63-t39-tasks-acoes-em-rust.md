@@ -42,3 +42,7 @@ Port the third Tasks screen. Curator suggestions appear with their evidence and 
 ### 2026-12-04T03:38:56Z · viniabdalla
 
 T39 concluído: commit 880ef42, integrated in ea1597d. Executor tests: cargo build OK, 179 Rust tests, 430 drawer tests (4 skips), 23 PTY tests. Checkpoint lives in Despacho only (one local commit, never pushes; test with an isolated bare remote); per leader ruling it adds no key to the normal Tasks screen, full controls still forward to Python. Gate on drawers ff0ff95 (leva T39 T40 T41 T59): cargo build and cargo test --workspace OK; 5 full-controls files OK (60 tests); Python suite on the Office PC 1123 tests, 1 failure (test_leader_link harness-change PTY render race, passes alone twice; collision item fc9a6a01). Earlier gate at ea1597d: 4 failures from a stale fixture in test_setup_global_warning, fixed in 792434a.
+
+**2026-12-04 — viniabdalla**
+
+Clean gate at a7b2aba (2026-12-04): full Python suite on this PC, env -u WATCHDOG_FULL_CONTROLS WATCHDOG_BIN=rust debug binary, Ran 1123 tests, OK (skipped=7), plus cargo build/test and the 5 full-controls files OK at ff0ff95. The Office PC failure in test_leader_link harness-change also fails there at 9f3c9fd (before this leva), so it is an Office environment difference, not a regression.
