@@ -246,17 +246,27 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Suggestions to triage: (1) a "versions" view (command or Tasks screen) listing each Herdr workspace with Watchdog panels: worktree, panels, channel, commit; (2) "update test": restart the panels of one chosen workspace on the candidate version, in place, keeping each pane and binding file; (3) "promote": after Vini's ok, the same for every other workspace, showing the list before acting; never touch the workspace Vini excludes (today the dev worktree). Rollback = same restart on the previous version.
   Aceite:
     a definir na triagem
-- [ ] [Feature] A Tasks button opens the project's notes (docs/notas/)
+- [ ] [Feature] A Tasks button opens the project's Session Notes (docs/notes/session-notes.md)
   ID: 72514407-4657-4ce9-94c5-f327ea21d0cd
   Resumo:
-    Vini keeps living notes per project in `docs/notas/` (versioned, pushed with the repo). He wants one Tasks button that opens them, even when no pane has them open.
+    Vini keeps living session notes per project in `docs/notes/session-notes.md` (versioned, pushed with the repo). He wants one Tasks button that opens them, even when no pane has them open.
   Origem: pedido-humano
-  Referência: Vini's request on 2026-12-04; first file docs/notas/notas-vini.md; AGENTS.md section "Vini's notes" points the leader at it
+  Referência: Vini's request on 2026-12-04; AGENTS.md section "Session Notes" points the leader at it
   Execução:
-    Suggestions to triage: a key/button in Tasks (next to the other actions) that opens `docs/notas/notas-vini.md` of the watched worktree in nvim, in a pane of the same workspace (reuse it if already open, like the layout panes); create the file from a short template when missing; the /watchdog-setup skill adds the AGENTS.md pointer in other projects.
+    Suggestions to triage: a key/button in Tasks (next to the other actions) that opens `docs/notes/session-notes.md` of the watched worktree in nvim, in a pane of the same workspace (reuse it if already open, like the layout panes); create the file from a short template when missing; setup support is its own ticket (T60).
   Aceite:
     a definir na triagem
 ## Em andamento
+- [ ] T60 (#87) watchdog setup adds Session Notes (docs/notes/session-notes.md and the AGENTS.md pointer)
+  ID: dbd3af0f-a8c8-45e2-9c1f-9fb3f9ef0a6c
+  Resumo:
+    Setup creates the session notes file from a template and the `## Session Notes` section in AGENTS.md, both only when missing; the /watchdog-setup skill lists them.
+  Origem: pedido-humano
+  Referência: issue #87 (docs/issues/87-t60-setup-session-notes.md)
+  Execução:
+    Leader implements it in .worktrees/T60 (small; Vini asked for it on 2026-12-04).
+  Aceite:
+    The criteria of issue #87.
 ## Próximo
 - [ ] [Verificação] Rodar /watchdog-setup num repo novo real
   ID: 18a83442-e20a-4eb0-856c-bfd1c1ae776c
