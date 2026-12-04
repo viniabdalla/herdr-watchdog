@@ -159,7 +159,19 @@ falha até antes da leva: é o ambiente de lá, não código.
 - 🟢 T64 (#91) tecla no Tasks abre as Session Notes
 - 🟢 T65 (#92) levar o tab-cleanup para a main
 
+## 🟢 Tarde 04/12 · long run T61–T66
+- 🟢 push da main 257d632 no GitHub e no NAS
+- 🟢 critérios de T61–T66 aceitos pelo Vini
+- 🟢 Windows (T41): Vini não testa agora
+- 🟢 bug dos BLOQUEADOS: tela corrigida à mão
+  (6 registros); correção no código é o T66 (#93)
+- 🟡 T61 (#88) worker Codex em w2:pK
+- 🟡 T65 (#92) worker Codex em w2:pM
+  (fica em Python, ficha nova no DRAWERS.md)
+- 🟡 T66 (#93) worker Codex em w2:pN
+- 🟡 depois: T62 + T64, e por fim T63
+
 ## 🔴 Falta você
 - 🔴 terminar de testar os painéis trocados
-- 🔴 ok para push da main (tickets T61–T65)
-- 🔴 escolher o que despachar primeiro
+- 🔴 ok para merge da dev na main e push,
+  depois de cada leva integrada
