@@ -1,8 +1,8 @@
 ---
 number: 93
 title: "T66: Executors that started are not listed as Bloqueado after a held or failed opening"
-state: open
-labels: ["ready-for-agent", "bug"]
+state: closed
+labels: ["bug", "ready-for-agent"]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/93
 blocked_by: []
 updated: 2026-12-04
@@ -42,3 +42,10 @@ Drawer: Despacho (kit, registry, progress agents); Painéis UI only draws. Pytho
 ## Blocked by
 
 None - can start immediately
+
+
+## Comentários
+
+### 2026-12-04T16:47:04Z · viniabdalla
+
+T66 integrated in drawers (b0b95ac, branch commit 1b97a2b). Consumed receipt recovers the record to ready; pronto archives the opening error in error_history; ready + gone pane is history; failed + gone pane has no [unblock]/[ir]; real failures keep a plain-text reason; Python/Rust parity for kit abrir, kit listar and Progress rows. Tests cite #93 L23–39. Integration tests on drawers @ b0b95ac: cargo build + cargo test workspace OK; python suite 1150 tests OK (7 skipped) with the Rust binary; WATCHDOG_FULL_CONTROLS=1 suites (task_disclosure, triage, held_delivery_panels, leader_link, tasks_quit) OK. Logs: .watchdog/run/2026-12-04-leva-T61-T65-T66/.

@@ -95,16 +95,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Aguarda a triagem do Vini (needs-triage).
   Aceite:
     Os critérios da issue #34.
-- [ ] [Bug #35] Progress mostra executor ativo como Bloqueado com JSON cru
-  ID: 515fcc72-d3e2-40c3-a401-51733c0aef30
-  Resumo:
-    Visto na rodada A/B/C do aceite T14 em test-watchdog-erase.
-  Origem: pedido-humano
-  Referência: docs/issues/35-progress-executor-ativo-bloqueado.md
-  Execução:
-    Aguarda a triagem do Vini (needs-triage).
-  Aceite:
-    Os critérios da issue #35.
 - [ ] [Feature] Correções da revisão R3: três P2 no Progress e um P3 no instalador
   ID: fb43c591-17d7-4201-b5a8-5b416e7bb648
   Resumo:
@@ -181,6 +171,7 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Referência: docs/dispatch.md "Entrega parada"; related Triagem item 5462e947
   Execução:
     2026-12-03, group spec49-t39-t40: `kit abrir` left both contracts (T39 wA:p1Q, T40 wA:p1R) held in fresh Codex composers; one manual Enter each started the work, the watchers closed, but `kit listar` keeps state failed. Needs a positive signal (agent turned working, or the text shows in the transcript) and a kit state that recovers once the delivery closes.
+    2026-12-04: T66 (#93) delivered the recovery half (kit state recovers once the receipt is consumed). Still open: a positive delivery signal instead of "composer looks empty".
   Aceite:
     a definir na triagem
 - [ ] [Bug] watchdog aviso marks the notice in the kit registry before sending it
@@ -216,6 +207,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
 
 ## Em andamento
 ## Próximo
+- [ ] [Feature] DRAWERS.md lists a test file that does not exist
+  ID: 76cbea4c-bef3-4109-854a-2a6187642488
+  Resumo:
+    The Despacho drawer card names tests/test_notice_recovery.py, which is not in the checkout; executors following the card cannot run it.
+  Origem: sugestao-agente
+  Referência: T66 pronto notice, 2026-12-04; DRAWERS.md (Despacho card, Arquivos line)
+  Execução:
+    Remove the entry or point it at the test that replaced it (T66 tests live in tests/test_leader_kit.py and tests/test_progress_agents.py).
+  Aceite:
+    Every test file named in DRAWERS.md exists.
 - [ ] [Verificação] Rodar /watchdog-setup num repo novo real
   ID: 18a83442-e20a-4eb0-856c-bfd1c1ae776c
   Resumo:
@@ -263,16 +264,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Human-gated after that (issue labelled ready-for-human): merging into main is a one-way door and Vini's decision. No agent merges into main or pushes.
   Aceite:
     The criteria of issue #76.
-- [ ] T61 (#88) Tasks title badge: main or dev, and how many commits behind
-  ID: eabbf549-d120-4648-8189-f578d8c87833
-  Resumo:
-    Right end of the Tasks title: `main ✓`, `main ↓3`, `dev ↓12`; no hash; worktree stays on the second line.
-  Origem: pedido-humano
-  Referência: issue #88 (docs/issues/88-t61-tasks-title-badge.md); accepted from Triagem by Vini on 2026-12-04
-  Execução:
-    Pode começar já.
-  Aceite:
-    The criteria of issue #88.
 - [ ] T62 (#89) Tasks says when its Progress is closed or on another version
   ID: 959fe226-ef18-4971-af20-8417f7711c9e
   Resumo:
@@ -280,7 +271,7 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Origem: pedido-humano
   Referência: issue #89 (docs/issues/89-t62-tasks-progress-version-hint.md); accepted from Triagem by Vini on 2026-12-04
   Execução:
-    Bloqueado por: T61 (#88).
+    Pode começar já: T61 (#88) integrado em 2026-12-04.
   Aceite:
     The criteria of issue #89.
 - [ ] T63 (#90) Update one test workspace first, then promote to the rest
@@ -303,26 +294,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Pode começar já.
   Aceite:
     The criteria of issue #91.
-- [ ] T65 (#92) Bring the tab-cleanup panel into main
-  ID: 6579a1a1-eb1e-472f-8b7a-627da28f56b8
-  Resumo:
-    `watchdog tab-cleanup` and the /watchdog-cleanup skill move from the archive/tab-cleanup worktree into main, in the drawer DRAWERS.md assigns.
-  Origem: pedido-humano
-  Referência: issue #92 (docs/issues/92-t65-tab-cleanup-into-main.md); accepted from Triagem by Vini on 2026-12-04
-  Execução:
-    Pode começar já.
-  Aceite:
-    The criteria of issue #92.
-- [ ] T66 (#93) Executors that started are not listed as Bloqueado after a held or failed opening
-  ID: 64b975e2-fc71-4c54-82be-a916ae0747f8
-  Resumo:
-    A contract held in a fresh Codex composer leaves the executor `failed`, so Progress lists working and finished executors under BLOQUEADOS. Covers #85, #35 and the recovery half of Triagem a813445a.
-  Origem: pedido-humano
-  Referência: issue #93 (docs/issues/93-t66-started-executors-not-blocked.md); Vini's screenshots of 2026-12-04 (w2 Progress)
-  Execução:
-    Pode começar já. The six stale records were fixed by hand on 2026-12-04 (backup in the leader's scratchpad).
-  Aceite:
-    The criteria of issue #93.
 ## Bloqueado
 - [ ] T41 (#65) Build or download the binary per platform in the plugin and installer
   ID: 7b48d3ba-a57b-4c8c-8aa4-06695e4de6d4
@@ -358,6 +329,46 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-04 T66 (#93) Executors that started are not listed as Bloqueado after a held or failed opening
+  ID: 64b975e2-fc71-4c54-82be-a916ae0747f8
+  Resumo:
+    A contract held in a fresh Codex composer leaves the executor `failed`, so Progress lists working and finished executors under BLOQUEADOS. Covers #85, #35 and the recovery half of Triagem a813445a.
+  Origem: pedido-humano
+  Referência: issue #93 (docs/issues/93-t66-started-executors-not-blocked.md); Vini's screenshots of 2026-12-04 (w2 Progress)
+  Execução:
+    Integrated (branch commit 1b97a2b, merge b0b95ac); issues #93, #85 and #35 closed. Integration gate on drawers: cargo build + test OK; 1150 Python tests OK (7 skipped); five FULL_CONTROLS suites OK (logs .watchdog/run/2026-12-04-leva-T61-T65-T66/).
+  Aceite:
+    The criteria of issue #93.
+- [x] 2026-12-04 T65 (#92) Bring the tab-cleanup panel into main
+  ID: 6579a1a1-eb1e-472f-8b7a-627da28f56b8
+  Resumo:
+    `watchdog tab-cleanup` and the /watchdog-cleanup skill move from the archive/tab-cleanup worktree into main, in the drawer DRAWERS.md assigns.
+  Origem: pedido-humano
+  Referência: issue #92 (docs/issues/92-t65-tab-cleanup-into-main.md); accepted from Triagem by Vini on 2026-12-04
+  Execução:
+    Integrated (branch commit 751de5e, merge b588d2a); stays in Python by leader ruling; issue closed. Promotion to the installed main still needs Vini's merge. Integration gate on drawers: cargo build + test OK; 1150 Python tests OK (7 skipped); five FULL_CONTROLS suites OK (logs .watchdog/run/2026-12-04-leva-T61-T65-T66/).
+  Aceite:
+    The criteria of issue #92.
+- [x] 2026-12-04 T61 (#88) Tasks title badge: main or dev, and how many commits behind
+  ID: eabbf549-d120-4648-8189-f578d8c87833
+  Resumo:
+    Right end of the Tasks title: `main ✓`, `main ↓3`, `dev ↓12`; no hash; worktree stays on the second line.
+  Origem: pedido-humano
+  Referência: issue #88 (docs/issues/88-t61-tasks-title-badge.md); accepted from Triagem by Vini on 2026-12-04
+  Execução:
+    Integrated (branch commit c6f194a, merge 2ce4b36); issue closed. Integration gate on drawers: cargo build + test OK; 1150 Python tests OK (7 skipped); five FULL_CONTROLS suites OK (logs .watchdog/run/2026-12-04-leva-T61-T65-T66/).
+  Aceite:
+    The criteria of issue #88.
+- [x] 2026-12-04 [Bug #35] Progress mostra executor ativo como Bloqueado com JSON cru
+  ID: 515fcc72-d3e2-40c3-a401-51733c0aef30
+  Resumo:
+    Visto na rodada A/B/C do aceite T14 em test-watchdog-erase.
+  Origem: pedido-humano
+  Referência: docs/issues/35-progress-executor-ativo-bloqueado.md
+  Execução:
+    Covered by T66 (#93), integrated 2026-12-04; issue closed.
+  Aceite:
+    Os critérios da issue #35.
 - [x] 2026-12-04 T60 (#87) watchdog setup adds Session Notes (docs/notes/session-notes.md and the AGENTS.md pointer)
   ID: dbd3af0f-a8c8-45e2-9c1f-9fb3f9ef0a6c
   Resumo:

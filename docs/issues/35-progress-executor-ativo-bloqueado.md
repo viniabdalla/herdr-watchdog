@@ -1,11 +1,11 @@
 ---
 number: 35
 title: "Progress mostra executor ativo como Bloqueado com JSON cru"
-state: open
+state: closed
 labels: ["bug", "needs-triage"]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/35
 blocked_by: []
-updated: 2026-11-26
+updated: 2026-12-04
 ---
 
 ## Contexto
@@ -33,3 +33,7 @@ O Progress mostra o executor ativo como trabalhando. Um motivo de bloqueio que n
 
 
 ## Comentários
+
+### 2026-12-04T16:47:08Z · viniabdalla
+
+Coberto pelo T66 (#93), integrado em drawers (b0b95ac): executor ativo fora de BLOQUEADOS; motivo estruturado vira texto legível. Integration tests on drawers @ b0b95ac: cargo build + cargo test workspace OK; python suite 1150 tests OK (7 skipped) with the Rust binary; WATCHDOG_FULL_CONTROLS=1 suites (task_disclosure, triage, held_delivery_panels, leader_link, tasks_quit) OK. Logs: .watchdog/run/2026-12-04-leva-T61-T65-T66/.

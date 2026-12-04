@@ -1,7 +1,7 @@
 ---
 number: 88
 title: "T61: Tasks title badge: main or dev, and how many commits behind"
-state: open
+state: closed
 labels: ["ready-for-agent"]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/88
 blocked_by: []
@@ -37,3 +37,10 @@ Origin: Vini's request on 2026-12-04 (screenshot: empty space right of the title
 ## Blocked by
 
 None - can start immediately
+
+
+## Comentários
+
+### 2026-12-04T16:46:55Z · viniabdalla
+
+T61 integrated in drawers (b0b95ac, branch commit c6f194a). Tasks title shows main ✓ / main ↓N / dev with its own count, refreshed without restart; no hash; badge dropped first on narrow panes. Tests cite #88 L21–34. Integration tests on drawers @ b0b95ac: cargo build + cargo test workspace OK; python suite 1150 tests OK (7 skipped) with the Rust binary; WATCHDOG_FULL_CONTROLS=1 suites (task_disclosure, triage, held_delivery_panels, leader_link, tasks_quit) OK. Logs: .watchdog/run/2026-12-04-leva-T61-T65-T66/.

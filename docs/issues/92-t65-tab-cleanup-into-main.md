@@ -1,7 +1,7 @@
 ---
 number: 92
 title: "T65: Bring the tab-cleanup panel into main"
-state: open
+state: closed
 labels: ["ready-for-agent"]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/92
 blocked_by: []
@@ -27,3 +27,10 @@ Today it lives only on a side branch that never reached main: commit 790b237 (20
 ## Blocked by
 
 None - can start immediately
+
+
+## Comentários
+
+### 2026-12-04T16:46:59Z · viniabdalla
+
+T65 integrated in drawers (b0b95ac, branch commit 751de5e). tab-cleanup panel from 790b237 restored in its own Python drawer (DRAWERS.md names it), forwarded by the Rust binary (TabCleanupParityTests), skills/watchdog-cleanup bundled and installed by install-skills.py. Kept in Python by leader ruling (no Rust port). Integration tests on drawers @ b0b95ac: cargo build + cargo test workspace OK; python suite 1150 tests OK (7 skipped) with the Rust binary; WATCHDOG_FULL_CONTROLS=1 suites (task_disclosure, triage, held_delivery_panels, leader_link, tasks_quit) OK. Logs: .watchdog/run/2026-12-04-leva-T61-T65-T66/.
