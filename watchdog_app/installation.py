@@ -6,10 +6,45 @@ import shlex
 import subprocess
 import sys
 import venv
+from dataclasses import dataclass
 from .compat import shell_command
 
 ROOT = Path(__file__).resolve().parents[1]
 OWNER = '.watchdog-install.json'
+
+
+@dataclass(frozen=True)
+class LoadedRevision:
+    """Code loaded at panel start; refresh only the original checkout's branch tip."""
+    root: Path
+    branch: str
+    revision: str
+    channel: str
+
+    @staticmethod
+    def _git(root, *args):
+        env = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
+        return subprocess.check_output(['git', '-C', str(root), *args], env=env,
+                                       stderr=subprocess.DEVNULL, timeout=2, text=True).strip()
+
+    @classmethod
+    def capture(cls, root=ROOT):
+        try:
+            branch = cls._git(root, 'symbolic-ref', '-q', 'HEAD')
+            revision = cls._git(root, 'rev-parse', '--verify', 'HEAD')
+            return cls(Path(root), branch, revision, 'main' if branch == 'refs/heads/main' else 'dev')
+        except (OSError, subprocess.SubprocessError):
+            return None
+
+    def status(self):
+        try:
+            tip = self._git(self.root, 'rev-parse', '--verify', self.branch)
+            if tip == self.revision:
+                return self.channel, 0
+            self._git(self.root, 'merge-base', '--is-ancestor', self.revision, tip)
+            return self.channel, int(self._git(self.root, 'rev-list', '--count', self.revision + '..' + tip))
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return None
 
 
 def account_root():

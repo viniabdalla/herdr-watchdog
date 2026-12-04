@@ -3,7 +3,8 @@
 //! and Entrega projects held deliveries. No task/group/identity policy here.
 use ratatui::{
     crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
-    text::Line,
+    text::{Line, Span},
+    style::{Color, Style},
     widgets::{Paragraph, Wrap},
     Frame,
 };
@@ -13,13 +14,25 @@ use std::{
     sync::mpsc,
     time::{Duration, Instant},
 };
-use watchdog_base::{disk, process::Process, route::Answer};
+use watchdog_base::{disk, process::Process, revision::LoadedRevision, route::Answer};
 use watchdog_despacho::selection::{Context, Offer};
 use watchdog_entrega::{
     held::{panel_deliveries, HeldDelivery},
     Entrega,
 };
 use watchdog_todo::{dispatch_preview, snapshot::Snapshot};
+
+fn title_line(width: u16, status: Option<(&str, u64)>) -> Line<'static> {
+    const TITLE: &str = "WATCHDOG / TASKS";
+    let Some((channel, behind)) = status else { return Line::from(TITLE) };
+    let badge = format!("{channel} {}", if behind == 0 { "✓".into() } else { format!("↓{behind}") });
+    let used = TITLE.len() + unicode_width::UnicodeWidthStr::width(badge.as_str());
+    if width as usize <= used {
+        return Line::from(TITLE);
+    }
+    Line::from(vec![Span::raw(TITLE), Span::raw(" ".repeat(width as usize - used)),
+        Span::styled(badge, Style::default().fg(if behind == 0 { Color::Green } else { Color::Yellow }))])
+}
 
 pub fn handle(args: &[String], process: &Process) -> Answer {
     if args.get(0).map(String::as_str) != Some("panel") || args.get(1).map(String::as_str) != Some("tasks") {
@@ -64,6 +77,8 @@ pub fn handle(args: &[String], process: &Process) -> Answer {
 }
 
 struct Tasks {
+    loaded_revision: Option<LoadedRevision>,
+    revision_status: Option<(&'static str, u64)>,
     context: Context,
     snapshot: Option<Snapshot>,
     selected: BTreeSet<String>,
@@ -86,7 +101,10 @@ struct Tasks {
 
 impl Tasks {
     fn new(context: Context) -> Self {
+        let loaded_revision = context.process.root.as_deref().and_then(LoadedRevision::capture);
         let mut ui = Self {
+            loaded_revision,
+            revision_status: None,
             context,
             snapshot: None,
             selected: BTreeSet::new(),
@@ -110,6 +128,7 @@ impl Tasks {
         ui
     }
     fn refresh(&mut self) {
+        self.revision_status = self.loaded_revision.as_ref().and_then(LoadedRevision::status);
         if let Some(notice) = crate::tasks_actions::poll(&mut self.action) {
             self.notice = notice;
         }
@@ -168,7 +187,7 @@ impl Tasks {
     }
     fn draw(&self, frame: &mut Frame) {
         let area = frame.area();
-        let mut lines = vec![Line::from("Watchdog / Tasks"), Line::from(self.context.repo.display().to_string())];
+        let mut lines = vec![title_line(area.width, self.revision_status), Line::from(self.context.repo.display().to_string())];
         for held in &self.held {
             lines.push(Line::from(crate::picker::printable(&held.line)));
         }

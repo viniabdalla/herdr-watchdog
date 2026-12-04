@@ -28,6 +28,7 @@ pub mod process;
 pub mod pyjson;
 pub mod pytext;
 pub mod route;
+pub mod revision;
 pub mod sha256;
 pub mod store;
 pub mod term;
