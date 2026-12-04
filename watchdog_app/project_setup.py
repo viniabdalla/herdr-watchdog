@@ -25,7 +25,7 @@ DISPATCH_FIELDS = (('branch', 'Branch de integração'), ('checkout', 'Checkout 
                    ('harness', 'Harness dos executores'), ('model', 'Modelo dos executores'),
                    ('effort', 'Esforço dos executores'), ('permissions', 'Permissões dos executores'),
                    ('executor-tests', 'Testes do executor'), ('integration-tests', 'Testes da integração'),
-                   ('limits', 'Limites'),
+                   ('limits', 'Limites'), ('task-ledger', 'Registro de tarefas'),
                    ('always-ask', 'Sempre porta única'))
 
 
@@ -50,6 +50,8 @@ def dispatch_section(values):
         if values.get(key):
             section = re.sub(r'^('+re.escape(label)+r':).*$', lambda m: m[1]+' `'+values[key]+'`',
                              section, count=1, flags=re.M)
+    if values.get('task-ledger'):
+        section += '\nRegistro de tarefas: `'+values['task-ledger']+'`\n'
     return section
 
 
@@ -116,6 +118,11 @@ def proposals(repo, *, area=None, priority=None, summary=None, dispatch=None, to
         text = append(text, dispatch_section(dispatch))
     else:
         text = split_tests(text)
+        if dispatch.get('task-ledger'):
+            match = re.search(r'^## Dispatch\s*\n(.*?)(?=^## |\Z)', text, re.M | re.S)
+            if not re.search(r'^Registro de tarefas:', match[1], re.M):
+                at = match.end(1)
+                text = text[:at].rstrip('\n')+'\nRegistro de tarefas: `'+dispatch['task-ledger']+'`\n\n'+text[at:]
     if text != agents:
         result.append(('AGENTS.md', agents, text))
 
@@ -178,7 +185,12 @@ def describe(repo, items):
                                             fromfile=name, tofile=name))
         files.append({'path': name, 'status': 'absent' if before is None else 'outdated', 'diff': diff})
     pending = placeholders(repo)
-    return {'project': str(repo), 'status': 'current' if not files and not pending else 'outdated',
+    agents = read(repo/'AGENTS.md') or ''
+    dispatch = re.search(r'^## Dispatch\s*\n(.*?)(?=^## |\Z)', agents, re.M | re.S)
+    suggestions = []
+    if not dispatch or not re.search(r'^Registro de tarefas:', dispatch[1], re.M):
+        suggestions.append('Optional Registro de tarefas: supply the local command that reads one JSON record on stdin with --task-ledger COMMAND; preview before apply.')
+    return {'suggestions': suggestions, 'project': str(repo), 'status': 'current' if not files and not pending else 'outdated',
             'files': files, 'placeholders': pending}
 
 
@@ -245,6 +257,8 @@ def main(argv=None):
         warn_global_launcher(repo)
     if args.human:
         print(report['project']+': '+report['status'])
+        for suggestion in report['suggestions']:
+            print(suggestion)
         for entry in report['placeholders']:
             print(entry['path']+': '+entry['field']+' still holds a placeholder')
         for entry in report['files']:

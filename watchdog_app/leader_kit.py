@@ -31,7 +31,7 @@ def configuration(repo):
     for label in ('Branch de integração', 'Checkout de integração', 'Harness dos executores',
                   'Modelo dos executores', 'Esforço dos executores', 'Permissões dos executores',
                   'Testes obrigatórios', 'Testes do executor', 'Testes da integração',
-                  'Limites', 'Sempre porta única'):
+                  'Limites', 'Sempre porta única', 'Registro de tarefas'):
         found = re.search(r'^'+label+r':\s*([^\n]+)', section, re.M)
         if found and re.search(r'<[^<>\n]+>', found[1]):
             raise RuntimeError('Dispatch field '+label+' still holds a placeholder')
@@ -54,6 +54,8 @@ def configuration(repo):
     values['harness'] = harness[1].strip().strip('`<>').lower() if harness else 'codex'
     if values['harness'] not in HARNESSES:
         raise RuntimeError('Harness dos executores deve ser codex ou claude')
+    ledger = re.search(r'^Registro de tarefas:\s*([^\n]+)', section, re.M)
+    values['task_ledger'] = ledger[1].strip().strip('`') if ledger else ''
     values['dispatch'] = section.strip()
     return values
 
@@ -166,10 +168,39 @@ def unblock(repo, *, group, ticket):
         return matches[0]
 
 
+def ledger_issue(repo, acceptance):
+    path = repo/acceptance
+    if path.is_file():
+        source = path.read_text()
+        header = re.match(r'---\n(.*?)\n---', source, re.S)
+        number = re.search(r'^number:[ \t]*([0-9]+)[ \t]*$', header[1], re.M) if header else None
+        if number:
+            return number[1]
+    number = re.match(r'([0-9]+)(?:[-.]|$)', acceptance.rsplit('/', 1)[-1])
+    if number:
+        return number[1]
+    raise RuntimeError('Ledger record needs an issue number in the acceptance pointer or its frontmatter')
+
+
+def ledger_step(record, config):
+    if not config.get('task_ledger'):
+        return ''
+    repo = Path(record['project'])
+    worktree = Path(record['worktree']).relative_to(repo).as_posix()
+    issue = ledger_issue(repo, record['acceptance'])
+    values = dict(command=config['task_ledger'],
+                  prefix=f"{repo.name} · {record['ticket']} (#{issue}) · {worktree}: ",
+                  agent='claude-code' if record.get('harness') == 'claude' else 'codex-cli',
+                  model=record['model'])
+    template = (ROOT/'docs/templates/task-ledger-contract.md').read_text()
+    return re.sub(r'\{\{(command|prefix|agent|model)\}\}', lambda m: values[m[1]], template)+'\n'
+
+
 def contract(record, config):
     notice = shlex.join([str(ROOT/'watchdog'), 'aviso', '--lider', record['leader'],
                          '--pane', record['pane'], '--ticket', record['ticket']] +
                         (['--session',record['herdr_session']] if record['herdr_session'] else []))
+    ledger = ledger_step(record, config)
     if record.get('review_axis'):
         axis = record['review_axis']
         template = DISPATCH.read_text().split('### Contrato-modelo '+axis+'\n', 1)[1].split('\n### ', 1)[0]
@@ -179,7 +210,7 @@ def contract(record, config):
                 f"Intervalo fixo: {record['review_base']}..{record['review_head']}\n"
                 f"Aceite: {record['acceptance']}\nSpec/plano: {record['spec']}\n"
                 f"Relatório: {record['report']}\nLeia {DISPATCH}.\n\n{template}\n"
-                f"Aviso após salvar: {notice} pronto --commit {record['review_head']} "
+                f"{ledger}Aviso após salvar: {notice} pronto --commit {record['review_head']} "
                 f"--testes 'revisão somente leitura' --resumo 'Relatório {record['report']}; N achados; pior: SEVERIDADE'\n"
                 f"Dúvida não decidida: {notice} BLOQUEIO --duvida TEXTO\n")
     footer = DISPATCH.read_text().split('## Rodapé comum do contrato\n',1)[1].split('### CLI de aviso',1)[0]
@@ -192,7 +223,7 @@ def contract(record, config):
             f"Configuração do projeto:\n{config['dispatch']}\n\n"
             f"{footer}\nAntes do último commit: git merge {shlex.quote(config['integration'])}; "
             "execute os testes obrigatórios do Dispatch. Não abra outros executores.\n"
-            f"Pronto: {notice} pronto --commit SHA --testes RESULTADO --resumo RESUMO\n"
+            f"{ledger}Pronto: {notice} pronto --commit SHA --testes RESULTADO --resumo RESUMO\n"
             f"Dúvida não decidida: {notice} BLOQUEIO --duvida TEXTO\n")
 
 
@@ -205,6 +236,8 @@ def open_executor(repo, *, ticket, group, leader, workspace, leva, acceptance, s
     if capacity < 1:
         raise RuntimeError('Capacidade deve ser positiva')
     config = configuration(repo)
+    if config['task_ledger']:
+        ledger_issue(repo, acceptance)
     harness = (harness or config['harness']).lower()
     if harness not in HARNESSES:
         raise RuntimeError('Harness deve ser codex ou claude')
