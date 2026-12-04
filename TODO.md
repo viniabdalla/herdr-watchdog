@@ -206,16 +206,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     a definir na triagem
 
 ## Em andamento
-- [ ] T63 (#90) Update one test workspace first, then promote to the rest
-  ID: 0e89adf0-6644-459f-8cdd-ad53b5d0b4d6
-  Resumo:
-    Versions view, "update test" on one workspace in place, "promote" to the others after Vini's ok, excluded workspaces untouched.
-  Origem: pedido-humano
-  Referência: issue #90 (docs/issues/90-t63-staged-panel-rollout.md); accepted from Triagem by Vini on 2026-12-04
-  Execução:
-    2026-12-04: executor Codex in w2:pS, branch watchdog/03864701/T63, worktree .worktrees/T63 (leva "Triagem · T63").
-  Aceite:
-    The criteria of issue #90.
 ## Próximo
 - [ ] [Feature] Progress read-only tests are missing from the drawer card that T62 touched
   ID: d8e202b0-4668-48b0-b8c3-dca3997428a6
@@ -319,6 +309,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-04 T63 (#90) Update one test workspace first, then promote to the rest
+  ID: 0e89adf0-6644-459f-8cdd-ad53b5d0b4d6
+  Resumo:
+    Versions view, "update test" on one workspace in place, "promote" to the others after Vini's ok, excluded workspaces untouched.
+  Origem: pedido-humano
+  Referência: issue #90 (docs/issues/90-t63-staged-panel-rollout.md); accepted from Triagem by Vini on 2026-12-04
+  Execução:
+    Integrated (branch commit fd3100d, merge af3af5c); issue closed. Usage in docs/panel-versions.md. Gate: cargo OK, Python suite OK, five FULL_CONTROLS suites OK (.watchdog/run/2026-12-04-leva-T63/). Panels started before presence registration show ? until restarted.
+  Aceite:
+    The criteria of issue #90.
 - [x] 2026-12-04 T62 (#89) Tasks says when its Progress is closed or on another version
   ID: 959fe226-ef18-4971-af20-8417f7711c9e
   Resumo:

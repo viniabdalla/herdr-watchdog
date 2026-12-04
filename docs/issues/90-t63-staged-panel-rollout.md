@@ -1,7 +1,7 @@
 ---
 number: 90
 title: "T63: Update one test workspace first, then promote to the rest"
-state: open
+state: closed
 labels: ["ready-for-agent"]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/90
 blocked_by: [88, 89]
@@ -28,3 +28,10 @@ Update one test workspace first, then the rest after Vini's ok. During developme
 
 - Blocked by #88
 - Blocked by #89
+
+
+## Comentários
+
+### 2026-12-04T19:02:23Z · viniabdalla
+
+T63 integrated in drawers (merge af3af5c, branch commit fd3100d). Versions view (Tasks V and `watchdog versions`, --json) lists workspaces, worktrees, panels, channel and behind count from /proc; `update-test` restarts only one workspace's panels in the same panes with the same binding files; `promote` shows the list and acts only after typing PROMOVER, skipping the test and excluded workspaces (exclusions persist; dev checkouts excluded automatically); rollback = --target-root of the previous checkout. Usage: docs/panel-versions.md. Tests cite #90 L15–24. Integration gate: cargo build/test OK; Python suite Ran 1172 tests in 1267.890s OK with the Rust binary; five FULL_CONTROLS suites OK (.watchdog/run/2026-12-04-leva-T63/).

@@ -181,12 +181,29 @@ falha até antes da leva: é o ambiente de lá, não código.
   1150 testes Python OK, 5 suítes full OK
 - 🟢 T66 visto ao vivo: T62 e T64 abriram e
   ficaram `ready` sem mexer no registro
-- 🟡 T62 (#89) worker Codex em w2:pQ
-- 🟡 T64 (#91) worker Codex em w2:pR
-- 🟡 depois: T63 (#90), quando o T62 entrar
 - 🟡 achado: DRAWERS.md cita
   tests/test_notice_recovery.py, que não
   existe (item em Próximo)
+
+## 🟢 Triagem T61–T66 inteira na dev
+- 🟢 T64 (#91) tecla no Tasks abre as
+  Session Notes no nvim
+- 🟢 T62 (#89) "Progress fechado" /
+  "Progress em outra versão"; voltou uma vez
+  (gravava no estado e quebrava o teste
+  read-only do Progress); agora usa
+  XDG_RUNTIME_DIR
+- 🟢 T63 (#90) Versões (V no Tasks e
+  `watchdog versions`): testar num workspace,
+  depois PROMOVER; uso em
+  docs/panel-versions.md
+- 🟢 testes da integração: Rust OK,
+  1172 testes Python OK, 5 suítes full OK
+- 🟡 painéis abertos antes do registro de
+  presença mostram `?` até reiniciar
+- 🟡 achado: a ficha do Painéis UI não manda
+  rodar o teste read-only do Progress
+  (item em Próximo)
 
 ## 🔴 Falta você
 - 🔴 terminar de testar os painéis trocados
