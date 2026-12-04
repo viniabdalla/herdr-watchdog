@@ -177,3 +177,26 @@ pub fn linked_leader(file: &Path, repo: &Path, herdr: &Herdr) -> Result<Binding,
     let agent = agent_in(herdr, &binding.pane).map_err(IdentityError::from)?;
     Ok(live_binding(&binding, &agent))
 }
+
+/// Refresh a conversation against its pane, consulting the identity engine only when needed.
+/// Saved session/account/process fields never gate a read (#66 stories 23–25).
+pub fn refresh_leader(binding: &Binding, repo: &Path, motor: &crate::engine::Engine) -> Result<Binding, IdentityError> {
+    let agent = agent_in(motor.herdr, &binding.pane).map_err(IdentityError::from)?;
+    let live = live_binding(binding, &agent);
+    if &live == binding && !live.history.is_empty() {
+        return Ok(live);
+    }
+    let candidates = crate::discover(motor, repo).map(|(c, _)| c).unwrap_or_default();
+    Ok(known_candidate(&candidates, &live).unwrap_or(live))
+}
+
+/// Current conversation of a panel, enriched from the read-only identity engine.
+pub fn panel_leader(file: &Path, repo: &Path, motor: &crate::engine::Engine) -> Result<Binding, IdentityError> {
+    let raw = disk::read_regular(file, disk::MAX_READ).map_err(|e| IdentityError::Runtime(e.to_string()))?;
+    let data: Value = serde_json::from_slice(&raw).map_err(|e| IdentityError::Runtime(e.to_string()))?;
+    if data["repo"].as_str().map(|r| disk::resolve(Path::new(r))) != Some(disk::resolve(repo)) {
+        return Err(IdentityError::Runtime("Binding belongs to another project".into()));
+    }
+    let stored = crate::panel::parse_binding(&data["binding"])?;
+    refresh_leader(&stored, repo, motor)
+}

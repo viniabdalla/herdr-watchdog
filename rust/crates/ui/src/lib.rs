@@ -12,3 +12,6 @@ pub mod tasks;
 
 mod tasks_list;
 mod tasks_preview;
+
+pub mod artifacts;
+pub mod plugin_panel;

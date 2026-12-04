@@ -75,13 +75,17 @@ class PlatformCompatTests(unittest.TestCase):
             launch=subprocess.run([str(bindir/'watchdog'),'religar','reference'],env=env,text=True,capture_output=True)
             self.assertEqual(launch.returncode,0,launch.stderr)
             self.assertEqual(json.loads(launch.stdout),dict(args=['religar','reference'],runtime='installed'))
+            native = root / 'rust/target/release/watchdog'
+            native.parent.mkdir(parents=True)
+            native.write_text('#!'+sys.executable+'\nimport json,sys\nprint(json.dumps(dict(args=sys.argv[1:],runtime="native")))\n')
+            native.chmod(0o755)
             for entry,expected in entries:
                 with self.subTest(entry=entry['id']):
                     command=entry['command']
-                    result=subprocess.run([sys.executable,*command[1:],'--repo',str(root/'project space')],
+                    result=subprocess.run([str(root/command[0]),*command[1:],'--repo',str(root/'project space')],
                                           cwd=root,env=env,text=True,capture_output=True)
                     self.assertEqual(result.returncode,0,result.stderr)
-                    self.assertEqual(json.loads(result.stdout),dict(args=[*expected,'--repo',str(root/'project space')],runtime='installed'))
+                    self.assertEqual(json.loads(result.stdout),dict(args=[*expected,'--repo',str(root/'project space')],runtime='native'))
             python.unlink()
             result=subprocess.run([sys.executable,str(root/'plugin-boot.py'),'plugin-panel','tasks'],env=env,text=True,capture_output=True)
             self.assertNotEqual(result.returncode,0)

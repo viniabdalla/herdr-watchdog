@@ -6,34 +6,37 @@ platforms = ["linux", "macos", "windows"]
 description = "Verified conversation layouts and project monitoring panels"
 
 [[build]]
+command = ["cargo", "build", "--manifest-path", "rust/Cargo.toml", "--workspace", "--release"]
+
+[[build]]
 command = ["python", "install.py", "--plugin-build"]
 
 [[actions]]
 id = "open"
 title = "Watchdog: choose a layout"
 contexts = ["workspace", "pane"]
-command = ["python", "plugin-boot.py", "open"]
+command = ["rust/target/release/watchdog", "open"]
 
 [[panes]]
 id = "picker"
 title = "Watchdog: choose layout"
 placement = "split"
-command = ["python", "plugin-boot.py", "pick"]
+command = ["rust/target/release/watchdog", "pick"]
 
 [[panes]]
 id = "tasks"
 title = "Watchdog Tasks"
 placement = "split"
-command = ["python", "plugin-boot.py", "plugin-panel", "tasks"]
+command = ["rust/target/release/watchdog", "plugin-panel", "tasks"]
 
 [[panes]]
 id = "progress"
 title = "Watchdog Progress"
 placement = "split"
-command = ["python", "plugin-boot.py", "plugin-panel", "progress"]
+command = ["rust/target/release/watchdog", "plugin-panel", "progress"]
 
 [[panes]]
 id = "artifacts"
 title = "Watchdog Artifacts"
 placement = "split"
-command = ["python", "plugin-boot.py", "plugin-panel", "artifacts"]
+command = ["rust/target/release/watchdog", "plugin-panel", "artifacts"]

@@ -221,8 +221,8 @@ fn the_curador_has_no_dependency_on_the_ui_the_despacho_or_the_entrega_and_never
         assert!(!manifest.contains(forbidden), "curador depends on {forbidden}");
     }
     // O adaptador de linha de comando (T49, #74) mora aqui e pergunta a Identidade quem esta no pane; so ele e o
-    // `serve` criam o cliente do Herdr. A logica do Curador (`artifacts`, ...) continua sem tocar no Herdr.
-    const ADAPTERS: [&str; 2] = ["artifacts_command.rs", "serve.rs"];
+    // `serve` e a frente do painel (T40) criam o cliente do Herdr. A logica do Curador (`artifacts`, ...) continua sem tocar no Herdr.
+    const ADAPTERS: [&str; 3] = ["artifacts_command.rs", "serve.rs", "panel.rs"];
     let (mut code, mut logic) = (String::new(), String::new());
     for entry in fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("src")).unwrap() {
         let path = entry.unwrap().path();

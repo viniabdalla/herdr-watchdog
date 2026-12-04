@@ -169,3 +169,19 @@ fn tasks_only_presents_the_lower_drawers_decisions() {
     assert!(tasks.contains("context.preview(") && tasks.contains("context.deliver("));
     assert!(tasks.contains("WATCHDOG_FULL_CONTROLS") && tasks.contains("Answer::NotMine"));
 }
+
+#[test]
+fn artifacts_and_plugin_entry_route_to_lower_drawers_without_typing_or_saved_identity_proof() {
+    // Spec #49 L57/L63/L78/L88 and #66 pane link; DRAWERS.md UI "Never does".
+    for file in ["artifacts.rs", "plugin_panel.rs"] {
+        let text = code(&fs::read_to_string(crate_dir("ui").join("src").join(file)).unwrap());
+        for forbidden in ["send-text", "send-keys", ".paste(", ".press(", "composer(", "RunStore", "mission", "TODO.md", "edit::", "verify_panel_binding", "session_of", "source_digest", "evidence_tail"] {
+            assert!(!text.contains(forbidden), "{file} crossed a drawer boundary: {forbidden}");
+        }
+        assert!(text.contains("WATCHDOG_FULL_CONTROLS") && text.contains("Answer::NotMine"));
+    }
+    let panel = code(&fs::read_to_string(crate_dir("ui").join("src/artifacts.rs")).unwrap());
+    assert!(panel.contains("watchdog_curador::panel::evidence(") && panel.contains("watchdog_curador::panel::reveal("));
+    let plugin = code(&fs::read_to_string(crate_dir("ui").join("src/plugin_panel.rs")).unwrap());
+    assert!(plugin.contains("link::leader_binding(") && plugin.contains("link::canonical_stem("));
+}

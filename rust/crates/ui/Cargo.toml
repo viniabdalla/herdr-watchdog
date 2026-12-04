@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+watchdog-curador = { path = "../curador" }
 watchdog-todo = { path = "../todo" }
 watchdog-despacho = { path = "../despacho" }
 watchdog-entrega = { path = "../entrega" }
@@ -12,3 +13,4 @@ watchdog-identidade = { path = "../identidade" }
 watchdog-base = { path = "../base" }
 serde_json = { version = "1", features = ["preserve_order"] }
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
+unicode-width = "0.2"
