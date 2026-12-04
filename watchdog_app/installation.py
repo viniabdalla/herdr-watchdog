@@ -56,7 +56,14 @@ def install_skill(target, python):
     (target/OWNER).write_text(json.dumps({'root':str(ROOT)}))
 
 
-def launcher_text(python, *, windows=False):
+def launcher_text(python, *, binary=None, windows=False):
+    if binary is not None:
+        if windows:
+            return ('@echo off\r\nrem watchdog-owned: '+str(ROOT)+'\r\nsetlocal\r\n'
+                    'set "WATCHDOG_PYTHON='+str(python)+'"\r\n"'+str(binary)+'" %*\r\n')
+        return ('#!/bin/sh\n# watchdog-owned: '+str(ROOT)+'\n'
+                'export WATCHDOG_PYTHON='+shlex.quote(str(python))+'\n'
+                'exec '+shlex.quote(str(binary))+' "$@"\n')
     if windows:
         return '@echo off\r\nrem watchdog-owned: '+str(ROOT)+'\r\n"'+str(python)+'" "'+str(ROOT/'watchdog')+'" %*\r\n'
     return '#!/bin/sh\n# watchdog-owned: '+str(ROOT)+'\nexec '+shlex.join([str(python),str(ROOT/'watchdog')])+' "$@"\n'

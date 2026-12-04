@@ -59,9 +59,14 @@ class PlatformCompatTests(unittest.TestCase):
             python.write_text('#!'+sys.executable+'\nimport os,sys\nos.environ["WATCHDOG_TEST_RUNTIME"]="installed"\nos.execv(sys.executable,[sys.executable,*sys.argv[1:]])\n')
             python.chmod(0o755)
             (root/'watchdog').write_text('import json,os,sys\nprint(json.dumps(dict(args=sys.argv[1:],runtime=os.environ.get("WATCHDOG_TEST_RUNTIME"))))\n')
+            native = root / 'rust/target/release/watchdog'
+            native.parent.mkdir(parents=True)
+            native.write_text('#!'+sys.executable+'\nimport json,sys\nprint(json.dumps(dict(args=sys.argv[1:],runtime="native")))\n')
+            native.chmod(0o755)
             env=dict(os.environ,WATCHDOG_TEST_RUNTIME='',CODEX_HOME=str(account),WATCHDOG_STATE_DIR=str(root/'state'),XDG_STATE_HOME=str(root/'xdg'))
             with contextlib.redirect_stdout(io.StringIO()),patch.dict(os.environ,env),patch.object(installation,'ROOT',root), \
                  patch.object(installation,'runtime_python',return_value=python), \
+                 patch('watchdog_app.binary_install.build_binary',return_value=native), \
                  patch.object(installation.subprocess,'run'):
                 # Execute the manifest's installation entry; unrelated builds may coexist.
                 builds=[b for b in manifest['build'] if 'install.py' in b['command']]
@@ -74,15 +79,13 @@ class PlatformCompatTests(unittest.TestCase):
             self.assertTrue((account/'skills/religar/SKILL.md').is_file())
             launch=subprocess.run([str(bindir/'watchdog'),'religar','reference'],env=env,text=True,capture_output=True)
             self.assertEqual(launch.returncode,0,launch.stderr)
-            self.assertEqual(json.loads(launch.stdout),dict(args=['religar','reference'],runtime='installed'))
-            native = root / 'rust/target/release/watchdog'
-            native.parent.mkdir(parents=True)
-            native.write_text('#!'+sys.executable+'\nimport json,sys\nprint(json.dumps(dict(args=sys.argv[1:],runtime="native")))\n')
-            native.chmod(0o755)
+            self.assertEqual(json.loads(launch.stdout),dict(args=['religar','reference'],runtime='native'))
             for entry,expected in entries:
                 with self.subTest(entry=entry['id']):
                     command=entry['command']
-                    result=subprocess.run([str(root/command[0]),*command[1:],'--repo',str(root/'project space')],
+                    argv = ([sys.executable, str(root/command[1]), *command[2:]]
+                            if command[0] == 'python' else [str(root/command[0]), *command[1:]])
+                    result=subprocess.run([*argv,'--repo',str(root/'project space')],
                                           cwd=root,env=env,text=True,capture_output=True)
                     self.assertEqual(result.returncode,0,result.stderr)
                     self.assertEqual(json.loads(result.stdout),dict(args=[*expected,'--repo',str(root/'project space')],runtime='native'))

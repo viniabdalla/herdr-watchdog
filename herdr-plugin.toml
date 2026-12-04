@@ -6,37 +6,36 @@ platforms = ["linux", "macos", "windows"]
 description = "Verified conversation layouts and project monitoring panels"
 
 [[build]]
-command = ["cargo", "build", "--manifest-path", "rust/Cargo.toml", "--workspace", "--release"]
-
-[[build]]
 command = ["python", "install.py", "--plugin-build"]
 
+# Bootstrap selects watchdog.exe on Windows and watchdog on Linux/macOS,
+# and passes .watchdog-runtime to the native binary for Python fallbacks.
 [[actions]]
 id = "open"
 title = "Watchdog: choose a layout"
 contexts = ["workspace", "pane"]
-command = ["rust/target/release/watchdog", "open"]
+command = ["python", "plugin-boot.py", "open"]
 
 [[panes]]
 id = "picker"
 title = "Watchdog: choose layout"
 placement = "split"
-command = ["rust/target/release/watchdog", "pick"]
+command = ["python", "plugin-boot.py", "pick"]
 
 [[panes]]
 id = "tasks"
 title = "Watchdog Tasks"
 placement = "split"
-command = ["rust/target/release/watchdog", "plugin-panel", "tasks"]
+command = ["python", "plugin-boot.py", "plugin-panel", "tasks"]
 
 [[panes]]
 id = "progress"
 title = "Watchdog Progress"
 placement = "split"
-command = ["rust/target/release/watchdog", "plugin-panel", "progress"]
+command = ["python", "plugin-boot.py", "plugin-panel", "progress"]
 
 [[panes]]
 id = "artifacts"
 title = "Watchdog Artifacts"
 placement = "split"
-command = ["rust/target/release/watchdog", "plugin-panel", "artifacts"]
+command = ["python", "plugin-boot.py", "plugin-panel", "artifacts"]

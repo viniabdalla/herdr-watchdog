@@ -10,7 +10,7 @@
 //!  2. senao, sobe a partir do executavel (e do diretorio atual) procurando uma
 //!     pasta que tenha `watchdog` ao lado de `watchdog_app/`;
 //!  3. senao, a raiz do repo onde o binario foi compilado.
-//! O interpretador e `WATCHDOG_PYTHON` ou `python3`.
+//! The interpreter is `WATCHDOG_PYTHON`, the adjacent `.watchdog-runtime`, or `python3`.
 mod routes;
 mod template_digest;
 mod template_guard;
@@ -50,10 +50,17 @@ fn find_entry(vars: &HashMap<String, String>) -> Option<PathBuf> {
     None
 }
 
-/// O interpretador dos paineis: `WATCHDOG_PYTHON`, senao o `python3` do PATH (caminho completo), senao `python3`.
-fn panel_python(vars: &HashMap<String, String>) -> String {
+/// Resolve the explicit interpreter, adjacent installed runtime, then Python on PATH.
+fn panel_python(vars: &HashMap<String, String>, entry: Option<&Path>) -> String {
     if let Some(p) = vars.get("WATCHDOG_PYTHON").filter(|v| !v.is_empty()) {
         return p.clone();
+    }
+    if let Some(root) = entry.and_then(Path::parent) {
+        let relative = if cfg!(windows) { "Scripts/python.exe" } else { "bin/python" };
+        let runtime = root.join(".watchdog-runtime").join(relative);
+        if runtime.is_file() {
+            return runtime.to_string_lossy().into_owned();
+        }
     }
     let found = vars.get("PATH").and_then(|path| std::env::split_paths(path).map(|dir| dir.join("python3")).find(|c| c.is_file()));
     found.map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| "python3".into())
@@ -80,7 +87,7 @@ fn main() -> ExitCode {
         .and_then(|a| Path::new(&a).file_name().map(|n| n.to_string_lossy().into_owned()))
         .unwrap_or_else(|| "watchdog".into());
     let entry = find_entry(&vars);
-    let forward_python = vars.get("WATCHDOG_PYTHON").cloned().unwrap_or_else(|| "python3".into());
+    let forward_python = panel_python(&vars, entry.as_deref());
     let process = Process {
         env: Env::new(
             vars.clone(),
@@ -90,7 +97,7 @@ fn main() -> ExitCode {
         prog,
         exe: std::env::current_exe().ok(),
         root: entry.as_deref().and_then(Path::parent).map(|dir| dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf())),
-        python: panel_python(&vars),
+        python: forward_python.clone(),
     };
     if template_guard::refuses(&args, process.root.as_deref()) {
         return ExitCode::from(1);

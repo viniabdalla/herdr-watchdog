@@ -208,6 +208,36 @@ Runtime state and locks live under ~/.local/state/herdr-watchdog. Override with
 WATCHDOG_STATE_DIR for tests. WATCHDOG_LEFT_UNDONE_ROOT can locate an engine
 checkout when the left-undone command is not in PATH. No Git repo is required.
 
+## Build and installed runtime
+
+`python3 install.py` builds the native release executable with
+`cargo build --locked --manifest-path rust/Cargo.toml --workspace --release`.
+Install Python 3, Rust/Cargo and the platform C linker first. The installer keeps
+its Herdr, Yazi and herdr-pane-ids offers and creates `.watchdog-runtime` with
+the Python dependencies required by commands still forwarded to Python.
+`--no-plugin` prepares the executable, launcher and skill without linking Herdr;
+`--tools-only` keeps the existing launcher and offers only the optional tools.
+
+The installed `watchdog` launcher invokes `rust/target/release/watchdog`
+(`watchdog.exe` on Windows) and sets `WATCHDOG_PYTHON` to the prepared runtime.
+Herdr actions and panes use `plugin-boot.py` to select the same platform binary
+and runtime. The bootstrap reports a missing runtime or binary with an installer
+hint. Direct native launches also look for `.watchdog-runtime` beside the Python
+entry, after an explicit `WATCHDOG_PYTHON` override.
+
+Platform verification on Linux (install the targets with `rustup target add`):
+
+```bash
+cargo build --locked --manifest-path rust/Cargo.toml --workspace --release
+cargo check --locked --manifest-path rust/Cargo.toml --workspace --target x86_64-apple-darwin
+cargo check --locked --manifest-path rust/Cargo.toml --workspace --target x86_64-pc-windows-gnu
+```
+
+The macOS cross-target check passes. Windows executable selection and runtime
+selection are covered by tests, but the Windows build is currently blocked by
+existing Unix-only APIs in the Rust crates; it is not yet a supported native build.
+Cross-target checks type-check source; they do not replace a native linked build.
+
 ## Port para Rust (rack de gavetas)
 
 O port (spec #49, `DRAWERS.md`) vive em `rust/`, um workspace Cargo com um crate por gaveta
