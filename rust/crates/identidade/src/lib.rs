@@ -48,8 +48,10 @@ pub fn discover(
     engine: &engine::Engine,
     repo: &Path,
 ) -> Result<(Vec<Binding>, Vec<String>), IdentityError> {
-    let (candidates, errors) = engine.candidates()?;
-    Ok((repository::repository_sessions(candidates, repo, engine.context)?, errors))
+    let (candidates, mut errors) = engine.candidates()?;
+    let (selected, compared) = repository::repository_sessions_with_paths(candidates, repo, engine.context)?;
+    errors.extend(compared);
+    Ok((selected, errors))
 }
 
 /// `bindings.verify`: a conversa continua a mesma? Erro do motor ganha a mensagem do Watchdog.

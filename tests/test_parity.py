@@ -340,15 +340,75 @@ class ListStatusParityTests(unittest.TestCase):
         self.assertEqual(opens[0][opens[0].index('--target-pane') + 1], 'wT29:x1')
         self.assertNotIn('agent get', self.verbs(seen))
 
-    def test_no_candidate_names_the_native_registry(self):
+    def test_no_candidate_names_the_compared_project_paths(self):
+        # #96 lines 18-19: explain the project comparison, not Left Undone commands.
         box = self.box()
-        box.agent('claude', 'wT29:c1', 'c1111111-aaaa')
-        for args in (['--session', 'nope'], ['--pane', 'wT29:none']):
-            seen = self.both(box, ['status', '--repo', '{repo}'] + args)
-            self.assertEqual(seen['code'], 1)
-            self.assertIn("Watchdog: No verified conversation matches. Check Herdr native registration with "
-                          "`left-undone list`", seen['stderr'])
-            self.assertNotIn('plugin pane', self.verbs(seen))
+        other = box.root / 'elsewhere'
+        other.mkdir()
+        box.agent('claude', 'wT29:c1', 'c1111111-aaaa', cwd_in_transcript=other)
+        seen = self.both(box, ['status', '--repo', '{repo}', '--pane', 'wT29:c1'])
+        self.assertEqual(seen['code'], 1)
+        self.assertIn('No verified conversation matches', seen['stderr'])
+        self.assertIn('<SANDBOX>/repo', seen['stderr'])
+        self.assertIn('<SANDBOX>/elsewhere', seen['stderr'])
+        self.assertNotIn('left-undone list', seen['stderr'])
+
+    def test_bind_mount_alias_finds_the_verified_leader_from_either_path(self):
+        # #96 lines 18, 23, 29: real same-device/inode alias, still verify the pane.
+        if not shutil.which('unshare') or not shutil.which('mount'):
+            self.skipTest('bind mount test requires unshare and mount')
+        if not os.environ.get('WATCHDOG_TEST_BIND_NAMESPACE'):
+            probe = subprocess.run(['unshare', '-Urnm', 'true'], capture_output=True)
+            if probe.returncode:
+                self.skipTest('user/mount namespaces unavailable')
+            child_env = dict(os.environ, WATCHDOG_TEST_BIND_NAMESPACE='1')
+            result = subprocess.run(
+                ['unshare', '-Urnm', sys.executable, '-m', 'unittest', 'discover',
+                 '-s', 'tests', '-p', 'test_parity.py', '-k',
+                 'test_bind_mount_alias_finds_the_verified_leader_from_either_path'],
+                capture_output=True, text=True, env=child_env, cwd=ROOT, timeout=120)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return
+        box = self.box()
+        subprocess.run(['git', 'init', '-q', str(box.repo)], check=True)
+        alias = box.root / 'alias'
+        alias.mkdir()
+        subprocess.run(['mount', '--bind', str(box.repo), str(alias)], check=True)
+        self.addCleanup(lambda: subprocess.run(['umount', str(alias)], check=True))
+        other = box.root / 'elsewhere'
+        other.mkdir()
+        agent = box.agent('claude', 'wT29:c1', 'c1111111-aaaa')
+        box.agent('codex', 'wT29:x1', 'x2222222-bbbb', cwd_in_transcript=other)
+        for cwd, requested, registry in ((box.repo, alias, False), (alias, box.repo, False),
+                                         (box.repo, alias, True), (alias, box.repo, True)):
+            agent.history.write_text(json.dumps({'sessionId': agent.session, 'cwd': str(cwd)}) + '\n')
+            db = box.root / 'lu-state' / 'state.db'
+            if registry:
+                # The registry wins over a conflicting transcript, without being rewritten.
+                agent.history.write_text(json.dumps({'sessionId': agent.session, 'cwd': str(other)}) + '\n')
+                key = hashlib.sha256(('claude\0' + str(agent.account.resolve()) + '\0' + agent.session).encode()).hexdigest()
+                with sqlite3.connect(db) as connection:
+                    connection.execute('CREATE TABLE IF NOT EXISTS project_sessions (session TEXT PRIMARY KEY, project TEXT)')
+                    connection.execute('INSERT OR REPLACE INTO project_sessions VALUES (?, ?)', (key, str(cwd)))
+                before = db.read_bytes()
+            for command in ('list', 'status'):
+                observed = []
+                for binary in (REFERENCE, SUBJECT):
+                    box.herdr.clear_calls()
+                    result = box.run(binary, [command, '--repo', str(requested)]
+                                     + (['--pane', 'wT29:c1'] if command == 'status' else []))
+                    observed.append(box.observe(result))
+                self.assertEqual(observed[0], observed[1])
+                seen = observed[0]
+                self.assertEqual(seen['code'], 0, seen['stderr'])
+                data = json.loads(seen['stdout'])
+                if command == 'list':
+                    self.assertEqual([b['pane'] for b in data['sessions']], ['wT29:c1'])
+                else:
+                    self.assertEqual(data['binding']['pane'], 'wT29:c1')
+                    self.assertIn('pane process-info', self.verbs(seen))
+                if registry:
+                    self.assertEqual(db.read_bytes(), before)
 
     def test_status_refuses_when_the_verified_process_left_the_pane(self):
         box = self.box()

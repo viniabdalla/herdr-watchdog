@@ -47,10 +47,14 @@ fn list_is_served_without_python_and_reports_why_a_pane_is_unavailable() {
 }
 
 #[test]
-fn status_without_a_matching_conversation_names_the_native_registry() {
+// #96 line 19: the failure names the project path being compared.
+fn status_without_a_matching_conversation_names_the_project_path() {
     let (out, dir) = run(&["status", "--session", "nenhuma"], &[]);
     assert_eq!(out.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&out.stderr).starts_with("Watchdog: No verified conversation matches. Check Herdr native registration"));
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(error.starts_with("Watchdog: No verified conversation matches."));
+    assert!(error.contains(&dir.join("project").display().to_string()), "{error}");
+    assert!(!error.contains("left-undone list"), "{error}");
     std::fs::remove_dir_all(dir).ok();
 }
 

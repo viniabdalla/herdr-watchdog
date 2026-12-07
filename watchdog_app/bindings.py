@@ -13,7 +13,7 @@ class ChoiceRequired(RuntimeError):
         self.choices = choices
 
 
-def select(candidates, *, pane=None, session=None, thread=None):
+def select(candidates, *, pane=None, session=None, thread=None, repo=None, errors=()):
     selected = list(candidates)
     if pane:
         selected = [b for b in selected if b.pane == pane]
@@ -21,8 +21,10 @@ def select(candidates, *, pane=None, session=None, thread=None):
     if identity:
         selected = [b for b in selected if b.session == identity]
     if not selected:
-        raise RuntimeError('No verified conversation matches. Check Herdr native registration with '
-                           '`left-undone list`; recover the current conversation if needed.')
+        detail = f' Project paths compared: requested {repo}.' if repo is not None else ''
+        if errors:
+            detail += ' ' + '; '.join(errors)
+        raise RuntimeError('No verified conversation matches.' + detail)
     if len(selected) != 1:
         raise ChoiceRequired(selected)
     return selected[0]
@@ -59,9 +61,30 @@ def discover(repo):
     candidates, errors = runtime.candidates()
     if runtime.__name__ == 'watchdog_app.portable_runtime':
         root = runtime.project_root(repo)
-        return [b for b in candidates if runtime.binding_project(b) == root], errors
-    repository = importlib.import_module('left_undone.repository')
-    return repository.repository_sessions(candidates, repo, lu_state()), errors
+        project_for_candidate = runtime.binding_project
+    else:
+        repository = importlib.import_module('left_undone.repository')
+        root = repository.project_root(repo)
+        project_for_candidate = lambda b: repository.binding_project(b, lu_state())
+    selected, compared = [], []
+    for binding in candidates:
+        project = project_for_candidate(binding)
+        if project is not None:
+            compared.append(str(project))
+            if same_project(project, root):
+                selected.append(binding)
+    if candidates and not selected:
+        errors = list(errors) + ['Project paths compared: requested ' + str(root)
+                                 + '; conversations ' + ', '.join(compared or ['unknown']) + '.']
+    return selected, errors
+
+
+def same_project(left, right):
+    """Compare directory identity, including bind mounts; retain unavailable path equality."""
+    try:
+        return Path(left).samefile(right)
+    except OSError:
+        return Path(left).resolve() == Path(right).resolve()
 
 
 def project_for(binding):

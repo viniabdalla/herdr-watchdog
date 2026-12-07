@@ -26,7 +26,8 @@ class BindingTests(unittest.TestCase):
         self.assertEqual(caught.exception.choices, [self.old, self.current])
 
     def test_no_candidate_is_an_actionable_error(self):
-        with self.assertRaisesRegex(RuntimeError, 'native'):
+        # #96 line 19: no Left Undone command is suggested for a project mismatch.
+        with self.assertRaisesRegex(RuntimeError, 'No verified conversation matches'):
             select([])
 
 

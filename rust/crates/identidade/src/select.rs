@@ -27,10 +27,24 @@ pub fn select(
     }
     match chosen.len() {
         0 => Err(runtime(
-            "No verified conversation matches. Check Herdr native registration with \
-             `left-undone list`; recover the current conversation if needed.",
+            "No verified conversation matches.",
         )),
         1 => Ok(Selection::One(chosen.remove(0))),
         _ => Ok(Selection::ChoiceRequired(chosen)),
     }
+}
+
+/// Add project comparison evidence without changing pane/session selection rules.
+pub fn select_project(
+    candidates: &[Binding], pane: Option<&str>, session: Option<&str>, thread: Option<&str>,
+    repo: &std::path::Path, errors: &[String],
+) -> Result<Selection, IdentityError> {
+    select(candidates, pane, session, thread).map_err(|_| {
+        let mut detail = format!("No verified conversation matches. Project paths compared: requested {}.", repo.display());
+        if !errors.is_empty() {
+            detail.push(' ');
+            detail.push_str(&errors.join("; "));
+        }
+        runtime(detail)
+    })
 }

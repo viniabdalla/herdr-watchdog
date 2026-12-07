@@ -143,7 +143,7 @@ def main(argv=None):
                 return 0
         file = args.binding_file
         if file is None:
-            candidates, _ = bindings.discover(repo)
+            candidates, errors = bindings.discover(repo)
             binding = None
             # The link is the leader's pane (spec #66): `--pane`, else the pane this command runs in.
             pane = args.pane or (None if args.session else os.environ.get('HERDR_PANE_ID'))
@@ -156,7 +156,7 @@ def main(argv=None):
             if binding is None:
                 try:
                     binding = bindings.select(candidates, pane=args.pane, session=args.session,
-                                              thread=os.environ.get('CODEX_THREAD_ID'))
+                                              thread=os.environ.get('CODEX_THREAD_ID'), repo=repo, errors=errors)
                 except bindings.ChoiceRequired as choice:
                     if not tty:
                         raise RuntimeError('Informe --pane e --session para escolher a conversa')

@@ -25,7 +25,7 @@ use watchdog_identidade::{
     discover, engine,
     link::{self, LeaderError},
     pathx,
-    select::{select, Selection},
+    select::{select_project, Selection},
     Binding, Context, IdentityError,
 };
 
@@ -414,11 +414,11 @@ pub fn run(argv: &[String], env: &Env, settings: &Settings, out: &mut dyn Write,
         return fail(err, format!("Project folder does not exist: {}", repo.display()));
     }
     let result = (|| -> Result<Answer, String> {
-        let (candidates, _errors) = discover(&motor, &repo).map_err(identity)?;
+        let (candidates, errors) = discover(&motor, &repo).map_err(identity)?;
         let leader = pane_leader(&herdr, &candidates, &args, pane.as_deref(), session.as_deref(), env)?;
         let selected = match leader {
             Some(binding) => Selection::One(binding),
-            None => select(&candidates, pane.as_deref(), session.as_deref(), env.raw("CODEX_THREAD_ID")).map_err(identity)?,
+            None => select_project(&candidates, pane.as_deref(), session.as_deref(), env.raw("CODEX_THREAD_ID"), &repo, &errors).map_err(identity)?,
         };
         let binding = match selected {
             Selection::One(binding) => binding,
