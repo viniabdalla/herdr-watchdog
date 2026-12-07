@@ -21,6 +21,17 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'tools/watchdog-preview.py'
 
 class Terminal:
     def __init__(self, argv, env):
+        # #94 FIX2 Change 3: never publish test panels in the inherited runtime.
+        self.runtime = None
+        env = dict(env)
+        if env.get('XDG_RUNTIME_DIR') == os.environ.get('XDG_RUNTIME_DIR'):
+            state = env.get('WATCHDOG_STATE_DIR')
+            if state:
+                env['XDG_RUNTIME_DIR'] = state + '-runtime'
+                Path(env['XDG_RUNTIME_DIR']).mkdir(parents=True, exist_ok=True, mode=0o700)
+            else:
+                self.runtime = tempfile.TemporaryDirectory(prefix='watchdog-test-runtime-')
+                env['XDG_RUNTIME_DIR'] = self.runtime.name
         self.master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 30, 120, 0, 0))
         self.process = subprocess.Popen(argv, stdin=slave, stdout=slave,
@@ -52,6 +63,8 @@ class Terminal:
                 self.process.wait()
         os.close(self.master)
         self.master = None
+        if self.runtime is not None:
+            self.runtime.cleanup()
 
 
 @unittest.skipUnless(shutil.which('yazi') and shutil.which('ya'), 'requires Yazi and ya')

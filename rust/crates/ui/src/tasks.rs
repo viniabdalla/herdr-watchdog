@@ -79,6 +79,8 @@ pub fn handle(args: &[String], process: &Process) -> Answer {
 struct Tasks {
     loaded_revision: Option<LoadedRevision>,
     progress_hint: &'static str,
+    presence: watchdog_base::panel_presence::ProgressHint,
+    todo_reader: watchdog_todo::snapshot::SnapshotReader,
     revision_status: Option<(&'static str, u64)>,
     context: Context,
     snapshot: Option<Snapshot>,
@@ -108,6 +110,8 @@ impl Tasks {
             loaded_revision,
             revision_status: None,
             progress_hint: "",
+            presence: Default::default(),
+            todo_reader: Default::default(),
             context,
             snapshot: None,
             selected: BTreeSet::new(),
@@ -131,13 +135,13 @@ impl Tasks {
         ui
     }
     fn refresh(&mut self) {
-        self.progress_hint = watchdog_base::panel_presence::progress_hint(&self.context.process, &self.context.repo, self.context.binding_file.as_deref(), self.loaded_revision.as_ref());
+        self.progress_hint = self.presence.read(&self.context.process, &self.context.repo, self.context.binding_file.as_deref(), self.loaded_revision.as_ref());
         self.revision_status = self.loaded_revision.as_ref().and_then(LoadedRevision::status);
         if let Some(notice) = crate::tasks_actions::poll(&mut self.action) {
             self.notice = notice;
         }
         if self.preview.is_none() {
-            match Snapshot::read(&self.context.repo) {
+            match self.todo_reader.read(&self.context.repo).cloned() {
                 Ok(snapshot) => {
                     self.selected.retain(|id| snapshot.tasks.iter().any(|t| &t.id == id));
                     self.cursor = self.cursor.min(snapshot.tasks.len().saturating_sub(1));
@@ -243,7 +247,10 @@ impl Tasks {
             if !event::poll(Duration::from_millis(100)).map_err(|e| e.to_string())? {
                 continue;
             }
-            let Event::Key(key) = event::read().map_err(|e| e.to_string())? else {
+            let input = event::read().map_err(|e| e.to_string())?;
+            self.presence.invalidate();
+            self.progress_hint = self.presence.read(&self.context.process, &self.context.repo, self.context.binding_file.as_deref(), self.loaded_revision.as_ref());
+            let Event::Key(key) = input else {
                 continue;
             };
             if key.kind == KeyEventKind::Release {

@@ -1,5 +1,6 @@
 """Interactive project tasks, explicit routing and confirmed Codex suggestions."""
 import curses
+from functools import lru_cache
 import os
 from pathlib import Path
 from dataclasses import asdict
@@ -16,11 +17,17 @@ from .clean_sessions import SETTLED, defaults as clean_defaults
 from .clean_sessions_ui import Controller, Setup, confirmation_rows
 from .checkpoint import pending, describe, conflicted, commit
 from .installation import LoadedRevision
-from .panel_presence import progress_hint
+from .panel_presence import ProgressHint
 
 
 def safe(text):
-    return ''.join(c if c.isprintable() else ' ' for c in str(text))
+    text = str(text)
+    return text if text.isprintable() else ''.join(c if c.isprintable() else ' ' for c in text)
+
+
+@lru_cache(maxsize=2048)
+def wrapped(text, width, indent):
+    return tuple(textwrap.wrap(safe(text), width, subsequent_indent=' ' * indent) or [''])
 
 
 def release_flow_control(fd):
@@ -154,7 +161,10 @@ class TasksUI:
         self.palette = colors()
         self.clean = Controller(self.repo)
         self.binding_file = binding_file
-        self.progress_hint = progress_hint(self.repo, binding_file, self.loaded_revision)
+        self.presence = ProgressHint()
+        self.progress_hint = ''
+        from .todo import SnapshotReader
+        self.todo_reader = SnapshotReader()
         self.next_reconnect = 0
         self.next_leader_check = 0
         self.leader_problem = ''
@@ -252,7 +262,7 @@ class TasksUI:
 
     def refresh(self):
         self.revision_status = self.loaded_revision.status() if self.loaded_revision else None
-        self.progress_hint = progress_hint(self.repo, self.binding_file, self.loaded_revision)
+        self.progress_hint = self.presence.read(self.repo, self.binding_file, self.loaded_revision)
         self.refresh_deliveries()
         if self.mode == 'relink_wait':
             try:
@@ -307,7 +317,7 @@ class TasksUI:
                 if self.mode == 'tasks':
                     self.notice = str(error)
         try:
-            snapshot = Snapshot.read(self.repo)
+            snapshot = self.todo_reader.read(self.repo)
             if self.snapshot and snapshot.digest != self.snapshot.digest:
                 if self.snapshot.format_version == snapshot.format_version == 1:
                     self.expanded.intersection_update(t.id for t in (*snapshot.tasks, *snapshot.triage))
@@ -678,7 +688,7 @@ class TasksUI:
             indent = max(2, len(text) - len(text.lstrip()))
             if self.mode == 'tasks' and identity is not None:
                 indent = 6
-            for part in textwrap.wrap(safe(text), max(4, w - 2), subsequent_indent=' ' * indent) or ['']:
+            for part in wrapped(text, max(4, w - 2), indent):
                 rows.append((part, section, identity))
         identifiers = list(dict.fromkeys(identity for _, _, identity in rows if identity is not None))
         self.cursor = min(self.cursor, max(0, len(identifiers) - 1))
@@ -884,6 +894,8 @@ class TasksUI:
         return True
 
     def handle(self, key):
+        if hasattr(self, 'presence'):
+            self.presence.invalidate()
         if self.session.binding and getattr(self.session, 'link', False):
             self.session.refresh_leader(force=True)
         if self.mode == 'quit_confirm':
@@ -1281,6 +1293,7 @@ class TasksUI:
                     raw = screen.get_wch()
                 except curses.error:
                     continue
+                self.presence.invalidate()  # Includes clicks on empty space.
                 key = self.mouse() if raw == curses.KEY_MOUSE else keys.get(raw, raw)
                 if key is None:
                     continue
@@ -1295,6 +1308,7 @@ class TasksUI:
         finally:
             restore_tty()
             self.job.close()
+            self.presence.close()
 
 
 def run(repo, binding_file=None):

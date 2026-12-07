@@ -92,15 +92,41 @@ pub(crate) fn fence_match(line: &str) -> Option<(String, &str)> {
     Some((c.to_string().repeat(n), &rest[n..]))
 }
 
+fn read_raw(repo: &Path) -> Result<Vec<u8>> {
+    let path = repo.join("TODO.md");
+    if disk::is_symlink(&path) {
+        return Err(Error::new("TODO.md is a symlink; edit the real project file instead"));
+    }
+    disk::read_regular(&path, disk::MAX_READ).map_err(|e| Error::os(&e, Some(&path)))
+}
+
+/// Read-only panel cache; mutations continue to validate the current bytes.
+#[derive(Default)]
+pub struct SnapshotReader {
+    cached: Option<(PathBuf, std::time::SystemTime, u64, Snapshot)>,
+}
+impl SnapshotReader {
+    pub fn read(&mut self, repo: &Path) -> Result<&Snapshot> {
+        let repo = disk::resolve(repo);
+        let path = repo.join("TODO.md");
+        let metadata = std::fs::symlink_metadata(&path).map_err(|e| Error::os(&e, Some(&path)))?;
+        if metadata.file_type().is_symlink() {
+            return Err(Error::new("TODO.md is a symlink; edit the real project file instead"));
+        }
+        let modified = metadata.modified().map_err(|e| Error::os(&e, Some(&path)))?;
+        let size = metadata.len();
+        if self.cached.as_ref().is_none_or(|(p, m, n, _)| p != &repo || *m != modified || *n != size) {
+            let snapshot = Snapshot::read(&repo)?;
+            self.cached = Some((repo, modified, size, snapshot));
+        }
+        Ok(&self.cached.as_ref().unwrap().3)
+    }
+}
+
 impl Snapshot {
     pub fn read(repo: &Path) -> Result<Snapshot> {
         let repo = disk::resolve(repo);
-        let path = repo.join("TODO.md");
-        if disk::is_symlink(&path) {
-            return Err(Error::new("TODO.md is a symlink; edit the real project file instead"));
-        }
-        let raw = disk::read_regular(&path, disk::MAX_READ).map_err(|e| Error::os(&e, Some(&path)))?;
-        Snapshot::parse(&repo, &raw)
+        Snapshot::parse(&repo, &read_raw(&repo)?)
     }
 
     pub fn parse(repo: &Path, raw: &[u8]) -> Result<Snapshot> {
@@ -253,11 +279,11 @@ impl Snapshot {
 
     /// Le o arquivo de novo e recusa se mudou desde a foto.
     pub fn assert_current(&self) -> Result<Snapshot> {
-        let current = Snapshot::read(&self.repo)?;
-        if current.digest != self.digest {
+        // Validate bytes on every edit/observation without parsing identical content.
+        if sha256_hex(&read_raw(&self.repo)?) != self.digest {
             return Err(Error::new("Task list changed; review and select the tasks again"));
         }
-        Ok(current)
+        Ok(self.clone())
     }
 
     pub fn text(&self) -> &str {
@@ -302,4 +328,35 @@ pub fn locked(repo: &Path, root: &StateRoot) -> Result<Locked> {
     disk::mkdir_private(root.path()).map_err(|e| Error::os(&e, Some(root.path())))?;
     let path = root.join(format!("todo-{}.lock", StateRoot::key_for(repo))).map_err(|e| Error::os(&e, None))?;
     Ok(Locked { _lock: disk::lock_exclusive(&path).map_err(|e| Error::os(&e, Some(&path)))? })
+}
+
+#[cfg(test)]
+mod panel_cache_tests {
+    use super::*;
+    #[test]
+    fn unchanged_panel_reads_reuse_snapshot_and_changes_are_visible() {
+        // #94 FIX2 Change 4: panels only parse again when mtime/size changes.
+        let root = std::env::temp_dir().join(format!("todo-panel-cache-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("TODO.md");
+        std::fs::write(&path, "## Next\n- [ ] First\n").unwrap();
+        let mut reader = SnapshotReader::default();
+        assert_eq!(reader.read(&root).unwrap().tasks[0].title, "First");
+        // An unchanged mtime and size must avoid reading/parsing the bytes again.
+        let metadata = std::fs::metadata(&path).unwrap();
+        let modified = metadata.modified().unwrap();
+        std::fs::write(&path, vec![0xff; metadata.len() as usize]).unwrap();
+        std::fs::File::options().write(true).open(&path).unwrap()
+            .set_times(std::fs::FileTimes::new().set_modified(modified)).unwrap();
+        for _ in 0..20 {
+            assert_eq!(reader.read(&root).unwrap().tasks[0].title, "First");
+        }
+        std::fs::write(&path, "## Done\n- [x] Second\n").unwrap();
+        assert!(reader.read(&root).unwrap().tasks[0].done);
+        std::fs::remove_file(&path).unwrap();
+        assert!(reader.read(&root).is_err());
+        std::os::unix::fs::symlink(root.join("missing"), &path).unwrap();
+        assert!(reader.read(&root).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }
