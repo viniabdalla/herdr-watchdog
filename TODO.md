@@ -195,16 +195,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Aceite:
     a definir na triagem
 
-- [ ] T67 (#94) Preview panes stop rescanning every process when the leader is not recognised
-  ID: fa9ca608-7f48-4852-914b-f3b1db3a8979
-  Resumo:
-    19 idle Watchdog panes use 2.7 CPU cores: Session.leader() reruns bindings.discover on every check when the leader is not recognised. Remember the answer per (kind, session, pane, terminal) and recheck only on change, every 60 s, or on a key/click/send.
-  Origem: pedido-humano
-  Referência: issue #94 (docs/issues/94-t67-preview-panes-stop-rescanning.md); opened by the herdr-master leader (wR:p1) at Vini's request on 2026-12-04; analysis in the Fable session wR:p11
-  Execução:
-    Bloqueado por: decisão do Vini sobre despachar.
-  Aceite:
-    The criteria of issue #94 (sum of the 19 panes below 0.3 core, no pane above 3%).
 - [ ] [Bug] versions update-test stops a panel and reports "Pane ocupado após encerrar" without starting the new one
   ID: 685a5897-8b52-45b4-a56b-54184a885234
   Resumo:
@@ -227,6 +217,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Pode começar já.
   Aceite:
     The criteria of issue #95.
+- [ ] T67 (#94) Preview panes stop rescanning every process when the leader is not recognised
+  ID: fa9ca608-7f48-4852-914b-f3b1db3a8979
+  Resumo:
+    19 idle Watchdog panes use 2.7 CPU cores: Session.leader() reruns bindings.discover on every check when the leader is not recognised. Remember the answer per (kind, session, pane, terminal) and recheck only on change, every 60 s, or on a key/click/send.
+  Origem: pedido-humano
+  Referência: issue #94 (docs/issues/94-t67-preview-panes-stop-rescanning.md); opened by the herdr-master leader (wR:p1) at Vini's request on 2026-12-04; analysis in the Fable session wR:p11; accepted from Triagem by Vini on 2026-12-07
+  Execução:
+    Pode começar já.
+  Aceite:
+    The criteria of issue #94 (sum of the 19 panes below 0.3 core, no pane above 3%).
 - [ ] [Feature] Progress read-only tests are missing from the drawer card that T62 touched
   ID: d8e202b0-4668-48b0-b8c3-dca3997428a6
   Resumo:
