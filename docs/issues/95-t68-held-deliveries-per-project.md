@@ -24,11 +24,13 @@ Behavior wanted:
 - Deliveries of other projects are not shown, not counted and not offered to `x` (discard oldest).
 - An "uncertain" delivery is listed with its own state word and its release hint.
 - Each line still names the target pane and the release action.
+- The block never pushes the task list off screen: at most 3 deliveries are drawn, then `+N more` (on 2026-12-07, 8 held deliveries of another project filled the whole Tasks pane in wA).
 
 ## Acceptance criteria
 
 - [ ] With held records for two projects in one pane-locks folder, Tasks and Progress of project A list only A's records (test with the fake Herdr).
 - [ ] An uncertain record of the project is listed with its release hint (test).
+- [ ] With 8 held deliveries, Tasks still shows its task list (test).
 - [ ] `x` never discards another project's delivery (test).
 - [ ] Python and Rust return the same lines (parity suite).
 - [ ] The executor tests of the Dispatch section pass.

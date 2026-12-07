@@ -205,6 +205,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     The check right after the old process exits sees a short-lived foreground process (likely the shell's prompt hook); wait until only the shell is in the foreground, within the deadline, before refusing.
   Aceite:
     a definir na triagem
+- [ ] [Bug] Rust Tasks panel drops the leader line and lets held deliveries fill the pane
+  ID: 3f54b784-23bb-4999-9632-c5c7be9fcd39
+  Resumo:
+    `watchdog panel tasks` served by Rust (dev release binary, 2026-12-07 on wA:p3) prints the full repo path instead of "worktree · leader pane · harness · session", has no Codex line, Triagem or Próximo on screen because every held delivery is drawn, and differs from the Python Tasks. The leader put wA:p3 back on the Python preview.
+  Origem: sugestao-agente
+  Referência: rust/crates/ui/src/tasks.rs:192 (draw); T38 (#62)
+  Execução:
+    Bring the Rust draw to parity with watchdog_app/tasks_ui.py, or keep `panel tasks` forwarded to Python until it is.
+  Aceite:
+    a definir na triagem
 ## Em andamento
 ## Próximo
 - [ ] T68 (#95) ENTREGAS PARADAS shows only the panel's own project, uncertain deliveries included
@@ -227,6 +237,26 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Pode começar já.
   Aceite:
     The criteria of issue #94 (sum of the 19 panes below 0.3 core, no pane above 3%).
+- [ ] T69 (#96) A project reached by two paths still finds its leader
+  ID: 87f51c8c-b897-4dd7-9714-31e4e9cc44a8
+  Resumo:
+    herdr-master's leader started under /run/media/.../KINGSTON240/nextcloud and Watchdog looks under /mnt/nextcloud (same folder): compare projects by device and inode, Python and Rust.
+  Origem: pedido-humano
+  Referência: issue #96 (docs/issues/96-t69-project-two-paths.md); Vini's screenshot of wR:p4 on 2026-12-07
+  Execução:
+    Pode começar já.
+  Aceite:
+    The criteria of issue #96.
+- [ ] T70 (#97) Watchdog identifies conversations without Left Undone
+  ID: bf94a225-62fe-4400-9e26-59e7baaea52c
+  Resumo:
+    Watchdog's own engine verifies Claude and Codex; no import, state read, send or companion panel from left-undone-herdr.
+  Origem: pedido-humano
+  Referência: issue #97 (docs/issues/97-t70-identity-without-left-undone.md); Vini on 2026-12-07
+  Execução:
+    Bloqueado por: T69 (#96).
+  Aceite:
+    The criteria of issue #97.
 - [ ] [Feature] Progress read-only tests are missing from the drawer card that T62 touched
   ID: d8e202b0-4668-48b0-b8c3-dca3997428a6
   Resumo:
