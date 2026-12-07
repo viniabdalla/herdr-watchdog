@@ -205,7 +205,61 @@ falha até antes da leva: é o ambiente de lá, não código.
   rodar o teste read-only do Progress
   (item em Próximo)
 
+## 🟢 Manhã 07/12 · performance e Left Undone
+
+### Feito
+- 🟢 workspaces renomeados: w2 → herdr-watchdog
+  (era "git-todo"), wA → watchdog-dev
+- 🟢 painéis do watchdog-dev (wA:p3, wA:p4) de
+  volta na dev, em Python (o Tasks em Rust está
+  incompleto: item na Triagem)
+- 🟢 T67 (#94) aceito: CPU dos painéis
+- 🟢 T68 (#95) entregas paradas só do próprio
+  projeto, no máximo 3 na tela
+- 🟢 T69 (#96) projeto por dois caminhos: causa
+  do "No verified conversation matches" no
+  herdr-master (/run/media/… vs /mnt/nextcloud)
+- 🟢 T70 (#97) Watchdog sem Left Undone (o
+  left-undone-herdr; o mod do Claude não entra)
+- 🟡 Triagem: versions update-test (fica para
+  depois) e o Tasks em Rust
+- 🟡 w13 (tropico-homologacoes) ainda roda a dev
+
+### Ordem
+1. Leva 1, em paralelo: T69, T67, T68
+2. integrar, suíte completa, medir CPU
+   (< 0,3 núcleo no total, nenhum painel > 3%)
+3. ok do Vini → merge na main e push
+4. Leva 2: T70 (depois do T69 e do T67)
+5. integrar, suíte completa, ok → merge e push
+
+### Prompt para o líder
+```
+Você é o líder do herdr-watchdog na worktree dev
+(/home/tropico/.herdr/worktrees/herdr-watchdog/drawers, branch drawers).
+Leia AGENTS.md, docs/dispatch.md e docs/notes/session-notes.md.
+
+Leva 1, em paralelo: T69 (#96), T67 (#94) e T68 (#95), pelo dispatch padrão.
+Ao terminar: integre a leva junta, rode os testes da integração uma vez e meça a
+CPU dos painéis do Watchdog por 10 min (meta do #94: soma < 0,3 núcleo, nenhum
+painel > 3%). Confira à mão que `watchdog` no wR:p4 reconhece o líder wR:p1.
+Registre no ledger e atualize TODO.md e as Session Notes.
+Peça o ok do Vini para o merge na main e o push (nas e origin).
+
+Leva 2: T70 (#97), só depois do T69 e do T67 integrados. Mesmo fechamento,
+com a checagem do aceite: sem `left-undone` no PATH, os painéis reconhecem um
+líder Claude e um Codex.
+
+Fica de fora: o bug do versions update-test e o Tasks em Rust (Triagem).
+Não mexa no Left Undone nem no mod do Claude.
+```
+
 ## 🔴 Falta você
-- 🔴 terminar de testar os painéis trocados
+- 🔴 liberar as 8 entregas paradas no w13:p1
+  (esvaziar o compositor ou Enter)
+- 🔴 colar o prompt acima no líder para começar
+  a leva 1
 - 🔴 ok para merge da dev na main e push,
   depois de cada leva integrada
+- 🔴 terminar de testar os painéis trocados
+- 🔴 decidir: w13 volta para a main? (hoje na dev)
