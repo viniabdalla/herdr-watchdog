@@ -1,7 +1,7 @@
 ---
 number: 95
 title: "T68: ENTREGAS PARADAS shows only the panel's own project, uncertain deliveries included"
-state: open
+state: closed
 labels: ["bug", "ready-for-agent"]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/95
 blocked_by: []
@@ -40,3 +40,10 @@ Behavior wanted:
 How deliveries are sent, held, released or recorded; the two-minute stall rule; other blocks of Tasks and Progress.
 
 Drawer: Entrega (held list and filter); Painéis UI only draws.
+
+
+## Comentários
+
+### 2026-12-07T18:32:00Z · viniabdalla
+
+T68 concluído: commit a08558e (merge 13a9a80) + correção FIX-L1 da1d96c (sem chamada ao Herdr quando não há entrega parada; descoberta de workspaces em cache), testes: cargo build/test OK; gate Python da leva verde salvo 1 falha anterior à leva (test_artifacts_plugin_port); 5 suítes FULL_CONTROLS OK, incluindo test_held_delivery_panels. Filtro por líder, registro de executores e workspaces do mesmo repo; entregas incertas com dica de liberação; no máximo 3 desenhadas e +N more; x não descarta entrega de outro projeto; paridade Python/Rust.

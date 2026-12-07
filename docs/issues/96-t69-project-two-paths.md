@@ -1,7 +1,7 @@
 ---
 number: 96
 title: "T69: A project reached by two paths still finds its leader"
-state: open
+state: closed
 labels: ["bug", "ready-for-agent"]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/96
 blocked_by: []
@@ -29,3 +29,10 @@ Behavior wanted:
 Session verification itself (pane, terminal, harness, session id), and the per-project filters of other commands.
 
 Drawer: Identidade.
+
+
+## Comentários
+
+### 2026-12-07T18:31:55Z · viniabdalla
+
+T69 concluído: commit c99c137 (merge 75d961b em drawers), testes: cargo build/test OK; gate Python da leva verde salvo 1 falha anterior à leva (test_artifacts_plugin_port); 5 suítes FULL_CONTROLS OK. Comparação de projeto por device/inode em Python e Rust; teste com bind mount privado nos dois sentidos. Checagem manual: `watchdog list` da dev a partir do wR:p4 (caminho /mnt/nextcloud) reconhece o líder wR:p1 (Claude), em Python e Rust; a main instalada não reconhecia.
