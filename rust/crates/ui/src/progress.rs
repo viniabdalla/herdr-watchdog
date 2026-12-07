@@ -2,7 +2,7 @@
 use ratatui::{
     crossterm::{
         event::{
-            self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind,
+            self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers,
             MouseEventKind,
         },
         execute,
@@ -33,7 +33,7 @@ use watchdog_identidade::{
 };
 use watchdog_todo::{
     dispatch_preview, long_run,
-    snapshot::{Snapshot, Task},
+    snapshot::Task,
 };
 
 #[derive(Clone, Default)]
@@ -141,6 +141,7 @@ struct Monitor {
     repo: PathBuf,
     file: Option<PathBuf>,
     activity: HashMap<String, Progress>,
+    todo_reader: watchdog_todo::snapshot::SnapshotReader,
     toggles: HashMap<String, bool>,
     collapsed: HashMap<String, bool>,
 }
@@ -161,7 +162,7 @@ impl Monitor {
                     .collect()
             })
             .unwrap_or_default();
-        let snapshot = Snapshot::read(&self.repo);
+        let snapshot = self.todo_reader.read(&self.repo).cloned();
         let mut tasks: Vec<&Task> = vec![];
         if let Ok(snap) = &snapshot {
             let total = snap.tasks.len();
@@ -697,7 +698,10 @@ pub fn run(argv: &[String], process: &Process) -> Answer {
         return Answer::NotMine;
     }
     let loaded = process.root.as_deref().and_then(watchdog_base::revision::LoadedRevision::capture);
-    watchdog_base::panel_presence::register(process, &repo, file.as_deref(), loaded.as_ref());
+    let presence = match watchdog_base::panel_presence::ProgressPresence::new(process, &repo, file.as_deref(), loaded.as_ref()) {
+        Ok(presence) => presence,
+        Err(error) => return Answer::Done { code: 1, stdout: vec![], stderr: format!("Progress: {error}\n").into_bytes() },
+    };
     let (request_tx, request_rx) = mpsc::channel::<(usize, Option<String>)>();
     let (result_tx, result_rx) = mpsc::channel();
     let mut monitor = Monitor {
@@ -705,6 +709,7 @@ pub fn run(argv: &[String], process: &Process) -> Answer {
         repo: repo.clone(),
         file,
         activity: HashMap::new(),
+        todo_reader: Default::default(),
         toggles: HashMap::new(),
         collapsed: HashMap::new(),
     };
@@ -745,7 +750,7 @@ pub fn run(argv: &[String], process: &Process) -> Answer {
     let mut busy = false;
     let mut width = 0;
     let mut last_request = Instant::now();
-    loop {
+    while !presence.should_exit() {
         while let Ok(next) = result_rx.try_recv() {
             screen = next;
         }
@@ -864,7 +869,10 @@ pub fn run(argv: &[String], process: &Process) -> Answer {
         let Ok(ev) = event::read() else { break };
         let mut action = None;
         let key = match ev {
-            Event::Key(k) if k.kind != KeyEventKind::Release => k.code,
+            Event::Key(k) if k.kind != KeyEventKind::Release => {
+                if k.code == KeyCode::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL) { break; }
+                k.code
+            },
             Event::Mouse(m) => {
                 match m.kind {
                     MouseEventKind::ScrollUp => {

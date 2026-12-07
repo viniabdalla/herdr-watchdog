@@ -59,10 +59,14 @@ class Snapshot:
     @classmethod
     def read(cls, repo):
         repo = Path(repo).resolve()
-        path = repo / 'TODO.md'
+        return cls.parse(repo, cls._read_raw(repo))
+
+    @staticmethod
+    def _read_raw(repo):
+        path = Path(repo) / 'TODO.md'
         if path.is_symlink():
             raise RuntimeError('TODO.md is a symlink; edit the real project file instead')
-        return cls.parse(repo, path.read_bytes())
+        return path.read_bytes()
 
     @classmethod
     def parse(cls, repo, raw):
@@ -159,10 +163,27 @@ class Snapshot:
         return chosen
 
     def assert_current(self):
-        current = Snapshot.read(self.repo)
-        if current.digest != self.digest:
+        # The bytes still gate every edit/observation; identical bytes need no reparse.
+        if hashlib.sha256(self._read_raw(self.repo)).hexdigest() != self.digest:
             raise RuntimeError('Task list changed; review and select the tasks again')
-        return current
+        return self
+
+
+class SnapshotReader:
+    """Read-only panel cache. Writes still validate the snapshot against current bytes."""
+    def __init__(self):
+        self.key = self.snapshot = None
+
+    def read(self, repo):
+        repo = Path(repo).resolve()
+        metadata = (repo / 'TODO.md').lstat()
+        if stat.S_ISLNK(metadata.st_mode):
+            raise RuntimeError('TODO.md is a symlink; edit the real project file instead')
+        key = (repo, metadata.st_mtime_ns, metadata.st_size)
+        if key != self.key:
+            snapshot = Snapshot.read(repo)
+            self.key, self.snapshot = key, snapshot
+        return self.snapshot
 
 
 def single_line(value, label='Task'):

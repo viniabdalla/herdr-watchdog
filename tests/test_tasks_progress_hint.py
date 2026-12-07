@@ -2,6 +2,7 @@
 import time
 import os
 import subprocess
+import signal
 import sys
 import unittest
 from test_parity import ROOT
@@ -50,7 +51,8 @@ time.sleep(60)
         self.assertNotIn('Progress fechado', screen)
         self.assertNotIn('Progress em outra versão', tasks.read(.2))
         progress.terminate(); progress.communicate(timeout=5)
-        self.assertIn('Progress fechado', tasks.wait_text('Progress fechado'))
+        # #94 FIX2 Change 1: liveness expires within 10 s even without input.
+        self.assertIn('Progress fechado', tasks.wait_text('Progress fechado', timeout=12))
 
     def test_old_revision_at_same_path_is_not_current(self):
         # #89 L17,25,27: compare loaded hashes, never just launcher paths.
@@ -77,8 +79,8 @@ time.sleep(60)
         self.assertNotIn('Progress fechado', screen)
         self.assertNotIn('Progress em outra versão', screen)
 
-    def test_live_progress_without_revision_record_counts_as_another_version(self):
-        # #89 L17,19,25: a panel started before revision reporting is still open.
+    def test_pre_protocol_progress_without_record_does_not_count_as_open(self):
+        # #94 leader update: pre-protocol /proc discovery was explicitly removed.
         box = self.box()
         process = subprocess.Popen([sys.executable, '-c', 'import time;time.sleep(60)',
             'panel', 'progress', '--repo', str(box.repo), '--binding-file', str(box.root / 'binding.json')], env=box.env)
@@ -87,10 +89,10 @@ time.sleep(60)
             process.wait(timeout=5)
         self.addCleanup(close)
         tasks = self.panel(box)
-        self.assertIn('Progress em outra versão', tasks.wait_text('Progress em outra versão'))
+        self.assertIn('Progress fechado', tasks.wait_text('Progress fechado'))
 
-    def test_legacy_preview_without_revision_record_is_open(self):
-        # #89 L19,25: the launcher also reuses the legacy preview command.
+    def test_legacy_preview_without_record_does_not_count_as_open(self):
+        # #94 leader update: even a legacy launcher needs a presence record.
         box = self.box()
         process = subprocess.Popen([sys.executable, '-c', 'import time;time.sleep(60)',
             str(ROOT / 'tools/watchdog-preview.py'), 'progress', '--repo', str(box.repo),
@@ -100,7 +102,7 @@ time.sleep(60)
             process.wait(timeout=5)
         self.addCleanup(close)
         tasks = self.panel(box)
-        self.assertIn('Progress em outra versão', tasks.wait_text('Progress em outra versão'))
+        self.assertIn('Progress fechado', tasks.wait_text('Progress fechado'))
 
     def test_runtime_presence_keeps_watchdog_state_read_only_with_or_without_xdg(self):
         # #49 L54–55 and leader ruling: liveness is runtime, not Watchdog state.
@@ -114,7 +116,7 @@ time.sleep(60)
                     box.env['TMPDIR'] = str(box.root / 'tmp')
                     directory = box.root / ('tmp/herdr-watchdog-' + str(os.getuid())) / 'panel-presence'
                 before = box.files()
-                progress = task_support.Panel(box, role='progress')
+                progress = task_support.Panel(box, role='progress', controlling=True)
                 self.addCleanup(progress.close)
                 self.assertIsNone(progress.process.poll())
                 self.assertTrue((directory / (str(progress.process.pid) + '.json')).is_file())
@@ -125,3 +127,19 @@ time.sleep(60)
                 screen = tasks.read(1)
                 self.assertNotIn('Progress fechado', screen)
                 self.assertNotIn('Progress em outra versão', screen)
+
+    def test_progress_removes_own_record_on_each_normal_exit(self):
+        # #94 leader update: q, Ctrl+C, SIGINT, SIGTERM and SIGHUP publish closure.
+        for action in ('q', 'ctrl-c', signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(action=action):
+                box = self.box()
+                progress = task_support.Panel(box, role='progress', controlling=True)
+                self.addCleanup(progress.close)
+                record = box.root / 'xdg-runtime/herdr-watchdog/panel-presence' / f'{progress.process.pid}.json'
+                self.assertTrue(record.exists())
+                if isinstance(action, str):
+                    os.write(progress.master, b'q' if action == 'q' else b'\x03')
+                else:
+                    progress.process.send_signal(action)
+                self.assertEqual(progress.process.wait(timeout=5), 0)
+                self.assertFalse(record.exists())

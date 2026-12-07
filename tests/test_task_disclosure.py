@@ -28,7 +28,7 @@ class DisclosureTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.repo = Path(self.temp.name)
-        p = patch.dict(os.environ, WATCHDOG_STATE_DIR=str(self.repo / 'state'), XDG_STATE_HOME=str(self.repo / 'xdg'))
+        p = patch.dict(os.environ, WATCHDOG_STATE_DIR=str(self.repo / 'state'), XDG_STATE_HOME=str(self.repo / 'xdg'), XDG_RUNTIME_DIR=str(self.repo / 'runtime'))
         p.start(); self.addCleanup(p.stop)
         self.path = self.repo / 'TODO.md'
         self.path.write_text(TEXT)

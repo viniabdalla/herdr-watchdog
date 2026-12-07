@@ -18,6 +18,8 @@ class CleanSessionsUITests(unittest.TestCase):
         controls.start()
         self.addCleanup(controls.stop)
         self.f=fixture.CleanSessionsTests();self.f.setUp();self.addCleanup(self.f.doCleanups)
+        runtime = patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.f.repo/'runtime'))
+        runtime.start(); self.addCleanup(runtime.stop)
         agents=pane_agents(self.f.old,self.f.new);agents.start();self.addCleanup(agents.stop)
         with patch.object(tasks_ui,'colors',return_value={}):
             self.ui=tasks_ui.TasksUI(Screen(),self.f.repo,self.f.file)

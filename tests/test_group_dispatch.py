@@ -41,7 +41,7 @@ class GroupDispatchTests(unittest.TestCase):
         herdr.write_text(IDLE_SCRIPT)
         herdr.chmod(0o755)
         self.env = dict(os.environ, TERM='xterm-256color', WATCHDOG_STATE_DIR=str(self.repo/'state'),
-                        HERDR_BIN_PATH=str(herdr), XDG_STATE_HOME=str(self.repo/'xdg'))
+                        HERDR_BIN_PATH=str(herdr), XDG_STATE_HOME=str(self.repo/'xdg'), XDG_RUNTIME_DIR=str(self.repo/'runtime'))
         self.env.pop('WATCHDOG_FULL_CONTROLS', None)
         self.binding = binding
 

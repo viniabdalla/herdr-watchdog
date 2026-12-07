@@ -28,7 +28,7 @@ class Fixture(unittest.TestCase):
         self.home = Path(self.temp.name)
         self.herdr = HerdrDouble(self.home / 'herdr')
         patcher = patch.dict(os.environ, self.herdr.env(dict(os.environ,
-            XDG_STATE_HOME=str(self.home / 'state'), WATCHDOG_STATE_DIR=str(self.home / 'wstate'))))
+            XDG_RUNTIME_DIR=str(self.home / 'runtime'), XDG_STATE_HOME=str(self.home / 'state'), WATCHDOG_STATE_DIR=str(self.home / 'wstate'))))
         patcher.start()
         self.addCleanup(patcher.stop)
         self.repo = self.home / 'repo'

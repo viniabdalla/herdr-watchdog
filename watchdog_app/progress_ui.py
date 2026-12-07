@@ -1,5 +1,6 @@
 """Live run progress and independent project TODO counts."""
 import curses
+import signal
 from datetime import datetime
 from pathlib import Path
 import textwrap
@@ -9,7 +10,7 @@ from .mission import RunStore, task_view, run_status, close, FINISHED
 from .mission_scope import explain
 from .mission_launch import open_run
 from .tasks_ui import put, safe
-from .todo import Snapshot
+from .todo import SnapshotReader
 from .session_progress import Progress
 from .actions import Session
 from .clean_sessions_ui import Controller
@@ -159,9 +160,12 @@ def progress_bar(done, total, width):
 
 
 def rows(repo, store=None, *, progress=None, width=80, agents=None, session=None):
+    from .progress_agents import Agents
+    agents = agents or Agents(repo)
+    reader = getattr(agents, 'todo_reader', None) or SnapshotReader()
     result, history_rows = [], []
     try:
-        snapshot = Snapshot.read(repo)
+        snapshot = reader.read(repo)
         done = sum(task.done for task in snapshot.tasks)
         total = len(snapshot.tasks)
         count_label = 'concluída' if total == 1 else 'concluídas'
@@ -203,8 +207,6 @@ def rows(repo, store=None, *, progress=None, width=80, agents=None, session=None
             result.extend([(lines[0], 'blocked', None)] + [(line, 'blocked', None) for line in lines[1:]] + [('', None, None)])
     except (OSError, ValueError, KeyError, TypeError) as error:
         result.append(('Entregas · ' + str(error), 'blocked', None))
-    from .progress_agents import Agents
-    agents = agents or Agents(repo)
     progress = progress or Progress(repo)
     result.extend(agents.poll(session=session) if session is not None else agents.poll())
     result.extend(session_rows(progress.poll(session=session) if session is not None else progress.poll(), width))
@@ -217,8 +219,15 @@ def rows(repo, store=None, *, progress=None, width=80, agents=None, session=None
 
 def panel(screen, repo, binding_file=None):
     from .installation import LoadedRevision
-    from .panel_presence import register
+    from .panel_presence import register, unregister
     register(repo, binding_file, LoadedRevision.capture())
+    try:
+        return _panel(screen, repo, binding_file)
+    finally:
+        unregister()
+
+
+def _panel(screen, repo, binding_file=None):
     try:curses.curs_set(0)
     except curses.error:pass
     screen.keypad(True);screen.timeout(1000);curses.mousemask(curses.ALL_MOUSE_EVENTS)
@@ -294,7 +303,7 @@ def panel(screen, repo, binding_file=None):
             else:notice='Fechamento cancelado'
             continue
         if key!=-1 and key!=ord('x'):notice=''
-        if key in (ord('q'),27):return
+        if key in (ord('q'), 27, 3):return
         current=rendered[min(selected,len(rendered)-1)][2] if rendered else None
         action=None;mouse=None
         if key==curses.KEY_MOUSE:
@@ -366,4 +375,17 @@ def panel(screen, repo, binding_file=None):
 
 
 def run(repo, binding_file=None):
-    curses.wrapper(panel,Path(repo).resolve(),binding_file)
+    def stop(*_):
+        raise KeyboardInterrupt
+    previous = {}
+    for name in ('SIGINT', 'SIGTERM', 'SIGHUP'):
+        if hasattr(signal, name):
+            number = getattr(signal, name)
+            previous[number] = signal.signal(number, stop)
+    try:
+        curses.wrapper(panel, Path(repo).resolve(), binding_file)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, handler)

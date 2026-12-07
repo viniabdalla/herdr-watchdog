@@ -58,7 +58,7 @@ class LeaderLinkTests(unittest.TestCase):
         herdr.write_text(IDLE_SCRIPT)
         herdr.chmod(0o755)
         self.env = dict(os.environ, TERM='xterm-256color', WATCHDOG_STATE_DIR=str(self.store.root),
-                        XDG_STATE_HOME=str(self.repo/'xdg'), HERDR_BIN_PATH=str(herdr))
+                        XDG_RUNTIME_DIR=str(self.repo/'runtime'), XDG_STATE_HOME=str(self.repo/'xdg'), HERDR_BIN_PATH=str(herdr))
         self.env.pop('WATCHDOG_FULL_CONTROLS', None)
         for kind, prefix in [('claude','.claude'),('codex','.agents')]:
             folder=self.repo/prefix/'skills/to-spec'; folder.mkdir(parents=True)

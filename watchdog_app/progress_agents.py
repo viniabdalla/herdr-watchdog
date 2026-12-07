@@ -16,7 +16,7 @@ from .agents_ui import describe
 from .agent_usage import abbreviate
 from .dispatch_preview import classify
 from .herdr import Herdr
-from .todo import Snapshot
+from .todo import SnapshotReader
 from .session_progress import Progress
 
 LABELS = {'blocked': 'Bloqueado', 'working': 'Trabalhando', 'done': 'Feito', 'idle': 'Ocioso'}
@@ -91,6 +91,7 @@ def registry_sources(repo):
 class Agents:
     def __init__(self, repo, binding_file=None):
         self.repo = Path(repo)
+        self.todo_reader = SnapshotReader()
         self.binding_file = binding_file
         self.cache = {}
         self.activities = {}
@@ -123,7 +124,7 @@ class Agents:
             except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
                 result.append((f'Registro de agentes · {source} · {error}', 'unavailable', None))
         try:
-            snapshot = Snapshot.read(self.repo)
+            snapshot = self.todo_reader.read(self.repo)
             tasks = [t for t in long_run.members(snapshot, group.get('members', [])) if t]
         except (OSError, RuntimeError, ValueError, KeyError, TypeError):
             snapshot, tasks = None, []
