@@ -235,6 +235,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Reproduce alone under flock; check whether the Tasks plugin preview waits for a marker the current draw no longer prints.
   Aceite:
     a definir na triagem
+- [ ] [Feature] Reorganize button in the Watchdog panel: label tabs and panes by role, close finished workers
+  ID: bc893aa3-d1d0-4177-b5a8-c7a79ceeebea
+  Resumo:
+    A "Reorganize" action Vini presses in the panel, like Despachar / Implementar aqui, that makes the leader's Herdr workspace readable: who is in each tab, finished workers gone.
+  Origem: pedido-humano
+  Referência: Vini's request relayed by the tropico-homologacoes leader (w13:p1) on 2026-12-07; behaviour spec /mnt/nextcloud/00-workspaces/01-projects/tropico-homologacoes/docs/skills/watchdog-reorganize/SKILL.md
+  Execução:
+    Follow the skill's five steps: map the workspace (tabs, panes, `kit listar` executors); close panes of workers whose ticket is integrated and issue closed, or whose attempt was replaced (worktree kept); rename tabs by role (leader tab "Líder + Watchdog + Auditor", one tab per worker "<ticket> <short subject>", retries "(tentativa N)", stale tabs "(antigo)"); rename panes with the same words (Líder, Auditor, Watchdog Tasks, Watchdog Progress, worker label); then show who is where. Short subjects come from the TODO ticket titles; labels in Portuguese. Leave running, blocked and not-yet-reviewed workers open. Not to be implemented until Vini asks.
+  Aceite:
+    Pressing the button in a workspace with a leader, the Watchdog panels and live plus integrated workers (fake Herdr test) closes only the integrated/replaced worker panes, gives every tab and pane its role label, and shows a tab → who table; a second press changes nothing.
 ## Em andamento
 - [ ] T67 (#94) Preview panes stop rescanning every process when the leader is not recognised
   ID: fa9ca608-7f48-4852-914b-f3b1db3a8979
