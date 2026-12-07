@@ -215,18 +215,27 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bring the Rust draw to parity with watchdog_app/tasks_ui.py, or keep `panel tasks` forwarded to Python until it is.
   Aceite:
     a definir na triagem
-## Em andamento
-## Próximo
-- [ ] T68 (#95) ENTREGAS PARADAS shows only the panel's own project, uncertain deliveries included
-  ID: 63548b7f-e4d9-4f8e-808d-2ed1693b846d
+- [ ] [Bug] Contract delivery waits forever on a Codex composer drawn without background
+  ID: 1852102f-0d87-4848-a761-527fa18721bf
   Resumo:
-    Tasks and Progress list every project's held deliveries from the shared pane-locks folder and skip uncertain ones. Filter by the project's panes (leader, executors, workspaces of this repo) and list uncertain ones with their release hint.
+    On 2026-12-07 `kit abrir` for FIX-L1 (wA:p23) and T70 (wA:p24) left the contract "waiting": composer.state() returned `unknown` because the new Codex composer had no background colour (tab never shown, tiny terminal). The leader discarded the delivery and pasted the contract by hand; Codex needed 2-3 Enters to submit.
   Origem: sugestao-agente
-  Referência: issue #95 (docs/issues/95-t68-held-deliveries-per-project.md); accepted from Triagem by Vini on 2026-12-07 as the next task
+  Referência: watchdog_app/composer.py:56 (closed = bg is not None); .watchdog/run/2026-12-07/
   Execução:
-    Pode começar já.
+    Recognise Codex's empty composer without a background (dim placeholder on the marker row plus Codex footer), or size the pane before pasting.
   Aceite:
-    The criteria of issue #95.
+    a definir na triagem
+- [ ] [Bug] test_artifacts_plugin_port fails on drawers before leva 1
+  ID: cca8ab25-5e4a-4678-95e8-5f77c18fb671
+  Resumo:
+    test_plugin_tasks_and_progress_store_the_same_link fails at bcf3972 (before T67 T68 T69) and still fails after; the only failure left in the leva 1 integration gate.
+  Origem: sugestao-agente
+  Referência: tests/test_artifacts_plugin_port.py:122; .watchdog/run/2026-12-07/leva1-bisect.log
+  Execução:
+    Reproduce alone under flock; check whether the Tasks plugin preview waits for a marker the current draw no longer prints.
+  Aceite:
+    a definir na triagem
+## Em andamento
 - [ ] T67 (#94) Preview panes stop rescanning every process when the leader is not recognised
   ID: fa9ca608-7f48-4852-914b-f3b1db3a8979
   Resumo:
@@ -234,19 +243,10 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Origem: pedido-humano
   Referência: issue #94 (docs/issues/94-t67-preview-panes-stop-rescanning.md); opened by the herdr-master leader (wR:p1) at Vini's request on 2026-12-04; analysis in the Fable session wR:p11; accepted from Triagem by Vini on 2026-12-07
   Execução:
-    Pode começar já.
+    Integrated 2026-12-07 (branch 6b30736, merge a72370a) plus FIX-L1 (da1d96c). Integration gate green except the pre-existing test_artifacts_plugin_port failure (.watchdog/run/2026-12-07/leva1-integracao-2.log).
+    Left: restart the 6 real panels on the integrated code and measure CPU for 10 min (needs Vini ok); close the issue.
   Aceite:
     The criteria of issue #94 (sum of the 19 panes below 0.3 core, no pane above 3%).
-- [ ] T69 (#96) A project reached by two paths still finds its leader
-  ID: 87f51c8c-b897-4dd7-9714-31e4e9cc44a8
-  Resumo:
-    herdr-master's leader started under /run/media/.../KINGSTON240/nextcloud and Watchdog looks under /mnt/nextcloud (same folder): compare projects by device and inode, Python and Rust.
-  Origem: pedido-humano
-  Referência: issue #96 (docs/issues/96-t69-project-two-paths.md); Vini's screenshot of wR:p4 on 2026-12-07
-  Execução:
-    Pode começar já.
-  Aceite:
-    The criteria of issue #96.
 - [ ] T70 (#97) Watchdog identifies conversations without Left Undone
   ID: bf94a225-62fe-4400-9e26-59e7baaea52c
   Resumo:
@@ -254,9 +254,10 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Origem: pedido-humano
   Referência: issue #97 (docs/issues/97-t70-identity-without-left-undone.md); Vini on 2026-12-07
   Execução:
-    Bloqueado por: T69 (#96).
+    Dispatched 2026-12-07 (group leva2-t70, executor wA:p24, worktree .worktrees/T70). T69 and T67 are integrated.
   Aceite:
     The criteria of issue #97.
+## Próximo
 - [ ] [Feature] Progress read-only tests are missing from the drawer card that T62 touched
   ID: d8e202b0-4668-48b0-b8c3-dca3997428a6
   Resumo:
@@ -359,6 +360,26 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-07 T69 (#96) A project reached by two paths still finds its leader
+  ID: 87f51c8c-b897-4dd7-9714-31e4e9cc44a8
+  Resumo:
+    herdr-master's leader started under /run/media/.../KINGSTON240/nextcloud and Watchdog looks under /mnt/nextcloud (same folder): compare projects by device and inode, Python and Rust.
+  Origem: pedido-humano
+  Referência: issue #96 (docs/issues/96-t69-project-two-paths.md); Vini's screenshot of wR:p4 on 2026-12-07
+  Execução:
+    Integrated 2026-12-07 (branch c99c137, merge 75d961b). Checked by hand: dev `list` from wR:p4 (/mnt path) finds the leader wR:p1, Python and Rust; installed main does not. Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #96.
+- [x] 2026-12-07 T68 (#95) ENTREGAS PARADAS shows only the panel's own project, uncertain deliveries included
+  ID: 63548b7f-e4d9-4f8e-808d-2ed1693b846d
+  Resumo:
+    Tasks and Progress list every project's held deliveries from the shared pane-locks folder and skip uncertain ones. Filter by the project's panes (leader, executors, workspaces of this repo) and list uncertain ones with their release hint.
+  Origem: sugestao-agente
+  Referência: issue #95 (docs/issues/95-t68-held-deliveries-per-project.md); accepted from Triagem by Vini on 2026-12-07 as the next task
+  Execução:
+    Integrated 2026-12-07 (branch a08558e, merge 13a9a80) plus fix round FIX-L1 (da1d96c): no Herdr call without held records, cached workspace discovery. Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #95.
 - [x] 2026-12-04 T63 (#90) Update one test workspace first, then promote to the rest
   ID: 0e89adf0-6644-459f-8cdd-ad53b5d0b4d6
   Resumo:

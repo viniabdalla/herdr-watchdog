@@ -32,6 +32,14 @@ Legenda: 🟢 feito · 🟡 em andamento · 🔴 precisa de você
   (T67), entregas só do projeto (T68),
   herdr-master sem líder (T69), Watchdog sem
   Left Undone (T70)
+- 🟢 07/12 tarde · leva 1 juntada na dev:
+  herdr-master volta a achar o líder (T69),
+  painéis param de varrer tudo (T67), Tasks
+  mostra só as entregas do projeto (T68)
+- 🟢 07/12 tarde · testes quebraram ao juntar;
+  uma rodada de correção consertou
+- 🟡 07/12 tarde · T70 (sem Left Undone)
+  em andamento
 
 ## ▶ Próximo run do líder
 Leva 1, as três juntas:
@@ -72,7 +80,9 @@ Não mexa no Left Undone nem no mod do Claude.
 ## 🔴 Precisa de você
 1. 🔴 Apertar Enter no líder do
    tropico-homologacoes: 8 avisos parados.
-2. 🔴 Colar o prompt acima numa sessão nova
+2. 🟢 Colar o prompt acima numa sessão nova
    do líder.
 3. 🔴 Dar ok para juntar na main e enviar,
    quando a leva terminar.
+4. 🔴 Deixar o líder reiniciar os 6 painéis
+   (wA, w3, w13) para medir a CPU do T67.
