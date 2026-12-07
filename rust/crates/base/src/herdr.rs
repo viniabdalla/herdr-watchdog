@@ -246,6 +246,11 @@ impl Herdr {
         self.call(["pane", "get", pane])
     }
 
+    /// Workspace metadata, including its associated worktree.
+    pub fn workspace_list(&self) -> Result<Value, HerdrError> {
+        self.call(["workspace", "list"])
+    }
+
     /// `pane list` de um workspace: o resultado traz `panes`.
     pub fn pane_list(&self, workspace: &str) -> Result<Value, HerdrError> {
         self.call(["pane", "list", "--workspace", workspace])

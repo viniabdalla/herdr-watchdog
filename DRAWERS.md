@@ -30,11 +30,11 @@ Vão para Rust 7.955 linhas. Ficam no Python 5.939.
 
 Módulos por gaveta, depois das mudanças:
 
-- **Base**: herdr, compat, store, accounts, installation, install_tools, pane_ids_install, mais os utilitários git, comando e boot_id, que descem da geração 1.
+- **Base**: git, herdr, compat, store, accounts, installation, install_tools, pane_ids_install, mais os utilitários git, comando e boot_id, que descem da geração 1.
 - **TODO**: todo_format, todo, todo_migrate, todo_cli, long_run, project_history, dispatch_preview, project_instructions, project_plans.
 - **Identidade**: bindings, relink, portable_runtime, transcripts, session_progress, agent_usage, pane_link (o vínculo pelo pane, T45), a conversa verificada (hoje em actions), leader_link e o estado verificado de um agente (hoje em agents_ui).
 - **Entrega**: pane_delivery e composer (o que cada harness mostra no compositor, num lugar só).
-- **Despacho**: leader_kit, dispatch (com o despacho que hoje está em actions), progress_notices, notice, matt_skills, o envio do Religar (hoje em relink_delivery) e checkpoint.
+- **Despacho**: project_deliveries, leader_kit, dispatch (com o despacho que hoje está em actions), progress_notices, notice, matt_skills, o envio do Religar (hoje em relink_delivery) e checkpoint.
 - **Curador**: curate, artifacts.
 - **Painéis UI**: app, picker, layouts, panes, plugin_panel, tasks_ui, progress_ui, progress_agents.
 - **Congelada**: audit, audit_ui, clean_sessions, clean_sessions_ui, agents_ui, panel_transfer (posse e redirecionamento do vínculo, só com `WATCHDOG_FULL_CONTROLS=1`; o caminho normal não nomeia esses estados: `tests/test_panel_transfer_boundary.py`).
@@ -48,7 +48,7 @@ Os arquivos de teste ficam em `Arquivos` da gaveta que eles exercitam. Um teste 
 ## L0 — Base
 
 ### Base
-- Arquivos: `watchdog_app/herdr.py`, `watchdog_app/compat.py`, `watchdog_app/store.py`, `watchdog_app/accounts.py`, `watchdog_app/installation.py`, `watchdog_app/install_tools.py`, `watchdog_app/pane_ids_install.py`, `install.py`, `install-skills.py`, `uninstall.py`, `rust/crates/base/`, `tests/support/fake_psutil/`, `tests/support/herdr_double/`, `tests/test_herdr_double.py`, `tests/test_install_tools.py`, `tests/test_tab_cleanup_install.py`
+- Arquivos: `watchdog_app/git.py`, `watchdog_app/herdr.py`, `watchdog_app/compat.py`, `watchdog_app/store.py`, `watchdog_app/accounts.py`, `watchdog_app/installation.py`, `watchdog_app/install_tools.py`, `watchdog_app/pane_ids_install.py`, `install.py`, `install-skills.py`, `uninstall.py`, `rust/crates/base/`, `tests/support/fake_psutil/`, `tests/support/herdr_double/`, `tests/test_herdr_double.py`, `tests/test_install_tools.py`, `tests/test_tab_cleanup_install.py`
 - Segredo: como falar com Herdr, disco, git, processos e o sistema; gravação atômica e travas por pane iguais às do Python. Só a Base escreve a lista de argumentos do Herdr.
 - Frente: operações com nome: `pane: ler tela`, `pane: listar`, `pane: agente`, `pane: colar`, `pane: teclar`, `pane: dividir`, `pane: mover`, `aba: criar`, `git: ponta da branch`, `trava: segurar pane`, `estado: gravar`; e `Answer`, a resposta única de um subcomando (`Exit`, `Done` ou `NotMine`)
 - Ideal: muda
@@ -163,7 +163,7 @@ Os arquivos de teste ficam em `Arquivos` da gaveta que eles exercitam. Um teste 
 ## L3 — Despacho e Curador
 
 ### Despacho
-- Arquivos: `watchdog_app/leader_kit.py`, `watchdog_app/dispatch.py`, `watchdog_app/actions.py`, `watchdog_app/progress_notices.py`, `watchdog_app/notice.py`, `watchdog_app/matt_skills.py`, `watchdog_app/relink_delivery.py`, `watchdog_app/checkpoint.py`, `rust/crates/despacho/`, `tests/test_actions.py`, `tests/test_implement_here.py`, `tests/test_leader_kit.py`, `tests/test_leader_link.py`, `tests/test_matt_skills.py`, `tests/test_merge_danger.py`, `tests/test_notice_recovery.py`, `tests/test_pane_notice.py`, `tests/test_relink_delivery.py`, `tests/test_relink_project.py`, `tests/test_store.py`
+- Arquivos: `watchdog_app/project_deliveries.py`, `watchdog_app/leader_kit.py`, `watchdog_app/dispatch.py`, `watchdog_app/actions.py`, `watchdog_app/progress_notices.py`, `watchdog_app/notice.py`, `watchdog_app/matt_skills.py`, `watchdog_app/relink_delivery.py`, `watchdog_app/checkpoint.py`, `rust/crates/despacho/`, `tests/test_actions.py`, `tests/test_implement_here.py`, `tests/test_leader_kit.py`, `tests/test_leader_link.py`, `tests/test_matt_skills.py`, `tests/test_merge_danger.py`, `tests/test_notice_recovery.py`, `tests/test_pane_notice.py`, `tests/test_relink_delivery.py`, `tests/test_relink_project.py`, `tests/test_store.py`
 - Segredo: o protocolo com o líder e os executores: meta, contratos, registro `.watchdog/executors.json` v1 e avisos; o despacho vai ao pane do líder sem conferir mais nada.
 - Frente: `watchdog kit abrir|listar|fechar|checar|perguntar|responder|encerrar|desbloquear`, `watchdog aviso`, `watchdog religar`
 - Ideal: muda
@@ -222,7 +222,7 @@ Os arquivos de teste ficam em `Arquivos` da gaveta que eles exercitam. Um teste 
 ## L4 — Painéis UI
 
 ### Painéis UI
-- Arquivos: `watchdog_app/app.py`, `watchdog_app/picker.py`, `watchdog_app/layouts.py`, `watchdog_app/panes.py`, `watchdog_app/plugin_panel.py`, `watchdog_app/tasks_ui.py`, `watchdog_app/progress_ui.py`, `watchdog_app/progress_agents.py`, `rust/crates/ui/`, `rust/crates/watchdog/`, `watchdog`, `plugin-boot.py`, `tools/watchdog-preview.py`, `tests/test_cli.py`, `tests/test_companion.py`, `tests/test_curate.py`, `tests/test_curate_validation.py`, `tests/test_group_dispatch.py`, `tests/test_held_delivery_panels.py`, `tests/test_layouts.py`, `tests/test_long_run.py`, `tests/test_panes.py`, `tests/test_parity.py`, `tests/test_picker_accounts.py`, `tests/test_platform_compat.py`, `tests/test_portable_relink.py`, `tests/test_progress_agents.py`, `tests/test_progress_board.py`, `tests/test_progress_data.py`, `tests/test_progress_notices.py`, `tests/test_tasks_port_parity.py`, `tests/test_tasks_monitor.py`, `tests/test_tasks_quit.py`, `tests/test_tasks_relink.py`, `tests/test_tasks_ui.py`, `tests/test_todo_cli.py`, `tests/test_relink.py`
+- Arquivos: `watchdog_app/app.py`, `watchdog_app/picker.py`, `watchdog_app/layouts.py`, `watchdog_app/panes.py`, `watchdog_app/plugin_panel.py`, `watchdog_app/tasks_ui.py`, `watchdog_app/progress_ui.py`, `watchdog_app/progress_agents.py`, `rust/crates/ui/`, `rust/crates/watchdog/`, `watchdog`, `plugin-boot.py`, `tools/watchdog-preview.py`, `tests/test_cli.py`, `tests/test_companion.py`, `tests/test_curate.py`, `tests/test_curate_validation.py`, `tests/test_group_dispatch.py`, `tests/test_project_held_deliveries.py`, `tests/test_held_delivery_panels.py`, `tests/test_layouts.py`, `tests/test_long_run.py`, `tests/test_panes.py`, `tests/test_parity.py`, `tests/test_picker_accounts.py`, `tests/test_platform_compat.py`, `tests/test_portable_relink.py`, `tests/test_progress_agents.py`, `tests/test_progress_board.py`, `tests/test_progress_data.py`, `tests/test_progress_notices.py`, `tests/test_tasks_port_parity.py`, `tests/test_tasks_monitor.py`, `tests/test_tasks_quit.py`, `tests/test_tasks_relink.py`, `tests/test_tasks_ui.py`, `tests/test_todo_cli.py`, `tests/test_relink.py`
 - Segredo: como cada tela se desenha e o que cada tecla pede; o que vai para o Rust e o que é encaminhado ao Python (só o binário sabe que existe um Python).
 - Frente: `watchdog` (aberto dentro de um pane com agente, esse pane é o vínculo; `--pane ID` escolhe; `--session` é aceito e não é exigido), `watchdog layout N`, `watchdog panel …`, Tasks, Progress e Artifacts
 - Ideal: muda

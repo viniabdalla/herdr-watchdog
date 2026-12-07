@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from test_artifacts_yazi import Terminal, SCRIPT
+from support.herdr_double import HerdrDouble
 from watchdog_app import pane_delivery
 
 TEXT = 'Meta do grupo 3a24a036: implementar T44 e T45'
@@ -25,11 +26,16 @@ class Fixture(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.home = Path(self.temp.name)
-        patcher = patch.dict(os.environ, XDG_STATE_HOME=str(self.home / 'state'), HERDR_SOCKET_PATH=str(self.home / 's.sock'))
+        self.herdr = HerdrDouble(self.home / 'herdr')
+        patcher = patch.dict(os.environ, self.herdr.env(dict(os.environ,
+            XDG_STATE_HOME=str(self.home / 'state'), WATCHDOG_STATE_DIR=str(self.home / 'wstate'))))
         patcher.start()
         self.addCleanup(patcher.stop)
         self.repo = self.home / 'repo'
         self.repo.mkdir()
+        (self.repo / '.watchdog').mkdir()
+        (self.repo / '.watchdog/executors.json').write_text(json.dumps(
+            dict(version=1, project=str(self.repo), executors=[dict(pane='w1:p1')])))
         (self.repo / 'TODO.md').write_text('## In progress\n\n## Next\n- [ ] Add task colors\n## Blocked\n## Done\n')
 
     def save(self, delivery_id, phase='held', age=300, queued=None, pane='w1:p1', text=TEXT):

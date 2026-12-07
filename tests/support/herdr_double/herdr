@@ -193,6 +193,8 @@ def cli(args):
         if delay:  # simulate a Herdr that does not answer in time
             time.sleep(delay)
         g, v, rest = args[0], args[1] if len(args) > 1 else '', args[2:]
+        if (g, v) == ('workspace', 'list'):
+            return json.dumps({'result': {'workspaces': state.get('workspaces', [])}}), 0, ''
         if (g, v) == ('pane', 'list'):
             panes = state['panes']
             if '--workspace' in rest:

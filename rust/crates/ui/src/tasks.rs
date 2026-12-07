@@ -169,7 +169,8 @@ impl Tasks {
                 }
             }
         }
-        self.held = panel_deliveries(&Entrega::from_process(&self.context.process));
+        let panes = watchdog_despacho::project_deliveries::project_panes(&self.context.process, &self.context.repo, self.context.binding_file.as_deref());
+        self.held = panel_deliveries(&Entrega::from_process(&self.context.process), &panes);
         if let Some(receiver) = &self.sending {
             match receiver.try_recv() {
                 Ok(result) => {
@@ -195,8 +196,8 @@ impl Tasks {
         if !self.progress_hint.is_empty() {
             lines.push(Line::from(self.progress_hint));
         }
-        for held in &self.held {
-            lines.push(Line::from(crate::picker::printable(&held.line)));
+        for line in watchdog_entrega::held::panel_lines(&self.held) {
+            lines.push(Line::from(crate::picker::printable(&line)));
         }
         if !self.held.is_empty() {
             lines.push(Line::from("x descarta a entrega mais antiga · não toca no pane"));

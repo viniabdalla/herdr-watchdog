@@ -236,9 +236,9 @@ class TasksUI:
         if not force and time.monotonic() < self.next_deliveries:
             return
         self.next_deliveries = time.monotonic() + 1
-        from .pane_delivery import held_deliveries
+        from .project_deliveries import held_deliveries
         try:
-            self.deliveries = held_deliveries()
+            self.deliveries = held_deliveries(self.repo, self.binding_file)
         except (OSError, ValueError, KeyError, TypeError):
             self.deliveries = []
 

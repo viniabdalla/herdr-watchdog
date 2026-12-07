@@ -196,8 +196,9 @@ def rows(repo, store=None, *, progress=None, width=80, agents=None):
     except (OSError, RuntimeError, ValueError) as error:
         result.append(('PROJECT · '+str(error),'blocked',None))
     try:
-        from .pane_delivery import held_deliveries, panel_lines
-        lines = panel_lines(held_deliveries())
+        from .pane_delivery import panel_lines
+        from .project_deliveries import held_deliveries
+        lines = panel_lines(held_deliveries(repo, getattr(agents, 'binding_file', None) or getattr(progress, 'binding_file', None)))
         if lines:  # spec #66: a delivery waiting or held for two minutes shows up here until it closes
             result.extend([(lines[0], 'blocked', None)] + [(line, 'blocked', None) for line in lines[1:]] + [('', None, None)])
     except (OSError, ValueError, KeyError, TypeError) as error:

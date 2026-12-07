@@ -106,53 +106,22 @@ mod tests {
     }
 }
 
-/// Read-only panel view. A vanished or malformed record is skipped; no watcher or notification starts.
-pub fn panel_lines(root: &Path) -> Vec<String> {
-    use watchdog_base::disk::{read_regular, MAX_READ};
-    let mut found = Vec::new();
-    for path in watchdog_base::disk::directory_entries(root) {
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        if !(name.ends_with(".pending.json")
-            || (name.contains(".queued.") && name.ends_with(".json")))
-        {
-            continue;
-        }
-        let Some(job) = read_regular(&path, MAX_READ)
-            .ok()
-            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-            .and_then(|v| v.as_object().cloned())
-        else {
-            continue;
-        };
-        if !stalled(&job) {
-            continue;
-        }
-        let (Some(pane), Some(text)) = (
-            job.get("pane").and_then(Value::as_str),
-            job.get("text").and_then(Value::as_str),
-        ) else {
-            continue;
-        };
-        let phase = if job.get("phase").and_then(Value::as_str) == Some("held") {
-            "parada"
-        } else {
-            "aguardando o compositor"
-        };
-        found.push((
-            stalled_since(&job).unwrap_or_default(),
-            format!("{pane} · {phase} · {}", excerpt(text)),
-            format!("  libera: {}", release_text(pane)),
-        ));
+/// Shared bounded view for Tasks and Progress (#95 lines 25–27).
+pub fn panel_lines(items: &[HeldDelivery]) -> Vec<String> {
+    if items.is_empty() { return vec![]; }
+    let mut lines = vec![format!("ENTREGAS PARADAS ({})", items.len())];
+    for item in items.iter().take(3) {
+        lines.push(item.line.clone());
+        lines.push(format!("  libera: {}", release_text(&item.pane)));
     }
-    found.sort_by(|a, b| a.0.total_cmp(&b.0));
-    if found.is_empty() {
-        return vec![];
-    }
-    let mut lines = vec![format!("ENTREGAS PARADAS ({})", found.len())];
-    for (_, title, release) in found {
-        lines.extend([title, release]);
-    }
+    if items.len() > 3 { lines.push(format!("+{} more", items.len()-3)); }
     lines
+}
+
+fn panel_since(job: &Job) -> Option<f64> {
+    if job.get("phase").and_then(Value::as_str) == Some("uncertain") {
+        stamp(job, "last_progress_at").or_else(|| stamp(job, "created_at"))
+    } else { stalled_since(job) }
 }
 
 /// Read-only panel projection. Never acquires a delivery lock: the watcher may
@@ -166,7 +135,7 @@ pub struct HeldDelivery {
     pub since: f64,
 }
 
-pub fn panel_deliveries(entrega: &crate::Entrega) -> Vec<HeldDelivery> {
+pub fn panel_deliveries(entrega: &crate::Entrega, panes: &std::collections::HashSet<String>) -> Vec<HeldDelivery> {
     let mut result = vec![];
     let Ok(entries) = std::fs::read_dir(entrega.locks.root()) else { return result };
     for entry in entries.flatten() {
@@ -174,12 +143,13 @@ pub fn panel_deliveries(entrega: &crate::Entrega) -> Vec<HeldDelivery> {
         let name = entry.file_name().to_string_lossy().into_owned();
         if !(name.ends_with(".pending.json") || (name.contains(".queued.") && name.ends_with(".json"))) { continue; }
         let Ok(job) = load_job(&path) else { continue };
-        if !stalled(&job) { continue; }
-        let Some(since) = stalled_since(&job) else { continue };
-        let pane = job.get("pane").and_then(Value::as_str).unwrap_or("").to_string();
-        let phase = if job.get("phase").and_then(Value::as_str) == Some("held") { "parada" } else { "aguardando o compositor" };
-        let text = job.get("text").and_then(Value::as_str).unwrap_or("");
-        let line = format!("Entrega {phase} · {pane} · {} · {}", excerpt(text), release_text(&pane));
+        let Some(since) = panel_since(&job) else { continue };
+        if now() - since < STALL_AFTER { continue; }
+        let (Some(pane), Some(text)) = (job.get("pane").and_then(Value::as_str), job.get("text").and_then(Value::as_str)) else { continue };
+        let pane = pane.to_string();
+        if !panes.contains(&pane) { continue; }
+        let phase = match job.get("phase").and_then(Value::as_str) { Some("held") => "parada", Some("uncertain") => "incerta", _ => "aguardando o compositor" };
+        let line = format!("{pane} · {phase} · {}", excerpt(text));
         result.push(HeldDelivery { id: crate::recovery::delivery_id(&job, &path_str(&path)), pane,
             session: job.get("session").and_then(Value::as_str).map(str::to_string), line, since });
     }
