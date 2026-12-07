@@ -33,19 +33,13 @@ Legenda: 🟢 feito · 🟡 em andamento · 🔴 precisa de você
   herdr-master sem líder (T69), Watchdog sem
   Left Undone (T70)
 
-## 🔴 Precisa de você
-1. 🔴 Apertar Enter no líder do
-   tropico-homologacoes: 8 avisos parados.
-2. 🔴 Colar o prompt abaixo numa sessão nova
-   do líder.
-3. 🔴 Dar ok para juntar na main e enviar,
-   quando a leva terminar.
-
-## ▶ Próxima tarefa do líder
-Leva 1, três tarefas juntas: herdr-master volta
-a achar o líder (T69), painéis param de gastar
-CPU (T67) e o Tasks mostra só as entregas do
-projeto (T68). Depois vem o T70.
+## ▶ Próximo run do líder
+Leva 1, as três juntas:
+- T69 · herdr-master volta a achar o líder
+- T67 · painéis param de gastar CPU
+- T68 · Tasks mostra só as entregas do projeto
+Depois, sozinha:
+- T70 · Watchdog sem Left Undone
 
 ```
 Você é o líder do herdr-watchdog na worktree dev
@@ -74,3 +68,11 @@ vez, sob o `flock` do AGENTS.md.
 Fica de fora: o bug do versions update-test e o Tasks em Rust (Triagem).
 Não mexa no Left Undone nem no mod do Claude.
 ```
+
+## 🔴 Precisa de você
+1. 🔴 Apertar Enter no líder do
+   tropico-homologacoes: 8 avisos parados.
+2. 🔴 Colar o prompt acima numa sessão nova
+   do líder.
+3. 🔴 Dar ok para juntar na main e enviar,
+   quando a leva terminar.
