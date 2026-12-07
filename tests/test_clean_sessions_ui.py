@@ -103,19 +103,31 @@ class CleanSessionsUITests(unittest.TestCase):
         self.assertEqual(self.ui.clean_setup.policy['owned_paths'],['TODO.md','owned.py'])
 
     def test_real_curses_action_confirmation_and_queue_remain_pending(self):
+        # #97 L27 and spec #1 L153: exercise Watchdog delivery from the real
+        # curses child against an isolated Herdr, rather than the old engine queue.
         import os
         from test_artifacts_yazi import Terminal
         from test_tasks_ui import BOUND_SCRIPT,ROOT
+        from support.herdr_double import HerdrDouble
+        herdr=HerdrDouble(self.f.root/'clean-ui-herdr');self.addCleanup(herdr.close)
+        herdr.add_pane(self.f.old.pane,terminal_id=self.f.old.terminal,
+                       workspace_id=self.f.old.workspace,agent=self.f.old.kind,
+                       session=self.f.old.session,cwd=str(self.f.repo))
         script=BOUND_SCRIPT.replace('from test_actions import FakeBinding,NativeBusy', 'from test_actions import NativeBusy\nfrom test_clean_sessions import Binding as FakeBinding').replace('from watchdog_app.tasks_ui import run',
             'bindings.discover=lambda r:([FakeBinding(**json.loads(Path(sys.argv[2]).read_text())["binding"])],[])\nfrom watchdog_app import clean_sessions\nclean_sessions.defaults=lambda s:json.loads(sys.argv[4])\nfrom watchdog_app.tasks_ui import run')
         terminal=Terminal(['python3','-c',script,str(self.f.repo),str(self.f.file),str(ROOT/'tests'),json.dumps(self.f.policy)],
-            dict(os.environ,TERM='xterm-256color',WATCHDOG_STATE_DIR=str(self.f.store.root)))
+            herdr.env(dict(os.environ,TERM='xterm-256color',WATCHDOG_STATE_DIR=str(self.f.store.root),
+                           XDG_STATE_HOME=str(self.f.root/'xdg'))))
         self.addCleanup(terminal.close)
         self.terminal=terminal
         self.assertTrue(terminal.wait_for('Mostrar ações'))
         os.write(terminal.master,b'c');self.assertTrue(terminal.wait_for('Clean sessions pending'),terminal.output.decode(errors='replace'))
-        delivery=json.loads((self.f.repo/'delivery.json').read_text())
-        self.assertEqual(delivery['session'],self.f.old.session);self.assertIn('memory_handoff_begin',delivery['text'])
+        sent=[call['args'] for call in herdr.calls() if call['args'][:2]==['pane','send-text']]
+        keys=[call['args'] for call in herdr.calls() if call['args'][:2]==['pane','send-keys']]
+        self.assertEqual(len(sent),1);self.assertEqual(sent[0][2],self.f.old.pane)
+        self.assertIn('memory_handoff_begin',sent[0][3])
+        self.assertEqual(keys,[['pane','send-keys',self.f.old.pane,'Enter']])
+        self.assertFalse((self.f.repo/'delivery.json').exists(),'the obsolete engine queue was not used')
 
     def test_one_click_transfers_leadership_and_orchestrate_after_concurrent_commit(self):
         with patch.object(tasks_ui,'clean_defaults',return_value=self.f.policy):
