@@ -43,3 +43,16 @@ What each pane shows, keys and buttons, the rhythm of Entregas / long_run / TODO
 - A new conversation whose transcript appears after the first answer takes up to 60 s to show usage/context.
 - Separate question (possibly another ticket): why the herdr-master leader wR:p1 is "not recognised" — maybe `discover`'s repository filter (`repository_sessions`) when the conversation started in another folder.
 
+
+## Leader note, 2026-12-07: second cause and Vini's decision
+
+After T67 was integrated, the 6 real panels measured 1.05 core over 10 min (Progress 3-6%, Tasks 27-36%).
+Profiling an idle Tasks: ~2 refreshes/s, ~85% of each spent in `panel_presence.progress_hint`
+(the "Progress fechado / em outra versão" hint, T62): it read every presence record (~900, all but 7
+left dead by tests) and walked every `/proc/*/cmdline`. TODO.md was also reparsed on every refresh.
+Vini's decision: the hint becomes event-driven. Progress removes its own record on exit; Tasks
+recomputes only when the presence folder changes (inotify, else folder mtime), checks only the shown
+Progress pid for crashes, and the full `/proc` walk is removed. Dead records are pruned, tests stop
+writing to the real folder, TODO.md is reparsed only when it changes. Done in fix round FIX2-L1
+(.watchdog/run/2026-12-07/leva1-correcoes-2.md); the 10-min measurement on the real panels decides
+the acceptance.
