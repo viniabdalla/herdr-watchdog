@@ -63,7 +63,7 @@ impl Rig {
         Rig {
             entrega: Entrega { locks, herdr_bin: wrapper.clone().into_os_string(), watcher: None },
             herdr: Herdr::new(wrapper, None),
-            context: Context { home, left_undone_state: dir.join("lu-state") },
+            context: Context { home },
             proc_root,
             dir,
         }

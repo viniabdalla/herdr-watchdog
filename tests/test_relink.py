@@ -201,23 +201,10 @@ class Process:
  def name(self):return 'codex'
  def cwd(self):return str(Path(os.environ['FIXTURE_ROOT'])/'source with spaces')
 ''')
-        (fixture/'left_undone').mkdir();(fixture/'left_undone/__init__.py').write_text('')
-        (fixture/'left_undone/runtime.py').write_text('''import os
-from pathlib import Path
-from dataclasses import dataclass
-import hashlib
-@dataclass
-class Binding:
- kind:str;session:str;account:str;pane:str;terminal:str;workspace:str;history:str;pid:int;started:str
- @property
- def key(self):return hashlib.sha256((self.kind+'\\0'+self.account+'\\0'+self.session).encode()).hexdigest()
-def resolve_history(*a):return Path(os.environ['FIXTURE_ROOT'])/'B.jsonl'
-def process_info(pid):return dict(pid=123,started='456',kind='codex',pane='project:p4',account=os.environ['FIXTURE_ACCOUNT'])
-def verify(b):return {}
-''')
+        (fixture/'sitecustomize.py').write_text("import os\nfrom pathlib import Path\nfrom watchdog_app import portable_runtime as runtime\nruntime.resolve_history=lambda *a:Path(os.environ['FIXTURE_ROOT'])/'B.jsonl'\nruntime.process_info=lambda pid:dict(pid=123,started='456',kind='codex',pane='project:p4',account=os.environ['FIXTURE_ACCOUNT'])\nruntime.verify=lambda b:{}\n")
         # Resolve via normal state dir while running from an unrelated cwd.
         env=dict(os.environ,HERDR_BIN_PATH=str(binary),FIXTURE_ROOT=str(self.repo),
-                 FIXTURE_ACCOUNT=self.old.account,FIXTURE_REF=self.ref,WATCHDOG_LEFT_UNDONE_ROOT=str(fixture),
+                 FIXTURE_ACCOUNT=self.old.account,FIXTURE_REF=self.ref,
                  PYTHONPATH=os.pathsep.join([str(fixture),str(Path(__file__).resolve().parents[1])]),
                  HERDR_PANE_ID='wH:pG')
         from watchdog_app.store import atomic

@@ -263,7 +263,7 @@ def request(session, snapshot, ids, *, confirmed=False, store=None, checkpoint=N
                    + ('Produce a plan only, no source edits or commits. Prefer the strongest suitable planning model and high effort.\n'
                       if purpose == 'plan' else 'Execution: choose the weakest suitable model and effort that reliably meets this contract.\n')
                    + ('Handle all selected IDs TOGETHER as one logical task.\n' if grouping == 'together' else '')
-                   + ('Provider: choose kind codex or claude with its explicit executable and account; no Left Undone commands or state.\n' if provisioning == 'fresh' else '')
+                   + ('Provider: choose kind codex or claude with its explicit executable and account; Watchdog-owned commands and state.\n' if provisioning == 'fresh' else '')
                    + ('Approved proposal from the preceding planning dispatch:\n' + '\n'.join(prior_plans) + '\n' if prior_plans else '')
                    + '\n'.join(f"{t.id}: {t.text}" for t in tasks))
         if _defer:

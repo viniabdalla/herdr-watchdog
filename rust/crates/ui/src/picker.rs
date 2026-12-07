@@ -114,7 +114,7 @@ fn draw_layout(frame: &mut Frame, selected: i64) {
         frame.render_widget(Paragraph::new(Text::from(drawing.lines().map(Line::from).collect::<Vec<_>>())), Rect::new(split, 3, area.width - split, area.height.saturating_sub(3)));
     }
     if area.height >= 3 {
-        frame.render_widget(Paragraph::new("Optional Left Undone stays beside Files."), Rect::new(0, area.height - 3, area.width, 1));
+        frame.render_widget(Paragraph::new("Choose the Watchdog panel layout."), Rect::new(0, area.height - 3, area.width, 1));
         frame.render_widget(Paragraph::new("Arrows / j k: choose   Enter: apply   Esc: cancel"), Rect::new(0, area.height - 2, area.width, 1));
     }
 }

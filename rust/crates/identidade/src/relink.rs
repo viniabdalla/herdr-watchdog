@@ -5,7 +5,6 @@
 //!
 //! Nunca faz: digitar em pane (quem envia o comando e o Despacho, pela Entrega; aqui so ha leituras
 //! do Herdr e a unica mutacao e `pane report-agent-session`, que anuncia a sessao ja provada, nao
-//! digita); confirmar sem o marcador; tratar o pane herdado como prova; gravar no estado do Left Undone.
 //!
 //! Os registros em `<estado>/relink/` e o vinculo sao os mesmos do Python, campo a campo: um Religar
 //! aberto por um lado pode ser confirmado pelo outro.

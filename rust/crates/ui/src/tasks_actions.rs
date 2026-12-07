@@ -28,7 +28,6 @@ impl Drop for Job {
 fn identity(context: &Context) -> watchdog_identidade::Context {
     watchdog_identidade::Context {
         home: context.process.env.home(),
-        left_undone_state: watchdog_identidade::roots::lu_state(&context.process.env, &context.process.env.home()),
     }
 }
 fn source(context: &Context) -> Result<watchdog_identidade::Binding, String> {
@@ -245,7 +244,6 @@ pub fn key(mut action: Action, key: KeyEvent, context: &Context) -> Result<(Opti
                 let api = api(context);
                 let identity = watchdog_identidade::Context {
                     home: context.process.env.home(),
-                    left_undone_state: watchdog_identidade::roots::lu_state(&context.process.env, &context.process.env.home()),
                 };
                 let engine = watchdog_identidade::engine::Engine::new(&api, &identity);
                 let candidates = watchdog_identidade::discover(&engine, &context.repo).map(|(v, _)| v).unwrap_or_default();

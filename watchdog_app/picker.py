@@ -36,7 +36,7 @@ def choose_layout(screen, default=2):
                  curses.A_REVERSE if number == selected else 0)
         for index, line in enumerate(PRESETS[selected][1].splitlines()):
             text(screen, 3 + index, split, line)
-        text(screen, h - 3, 0, 'Optional Left Undone stays beside Files.')
+        text(screen, h - 3, 0, 'Choose the Watchdog panel layout.')
         text(screen, h - 2, 0, 'Arrows / j k: choose   Enter: apply   Esc: cancel')
         screen.refresh()
         key = screen.getch()

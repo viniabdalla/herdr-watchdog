@@ -227,8 +227,6 @@ class Session:
             snapshot.assert_current()
             tasks = snapshot.selected(ids)
             live = self.verify()
-            if self.binding.kind != 'codex':
-                raise RuntimeError('Claude task delivery needs a thread-addressed transport; sending is unavailable')
             if not queued and live.get('agent_status') == 'working':
                 raise Busy(True)
             if live.get('agent_status') not in ('working', 'idle', 'done'):
@@ -238,9 +236,8 @@ class Session:
                        '\n\nReport what is completed and any concrete blockers. '
                        'Sending this request does not mark the tasks complete.')
             try:
-                # Native queue targets the full thread UUID in its own account.
-                # A pane prompt could switch sessions after verification.
-                return self.runtime.queue(self.binding, message)
+                from .pane_delivery import send
+                return send(self.binding.pane, message)
             except RuntimeError as error:
-                raise RuntimeError('Delivery was not confirmed. Check the Codex queue before retrying; '
+                raise RuntimeError('Delivery was not confirmed. Inspect the Watchdog pane delivery before retrying; '
                                    'nothing was resent automatically.') from error

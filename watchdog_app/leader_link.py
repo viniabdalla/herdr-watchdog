@@ -1,4 +1,4 @@
-"""Verified leader transitions owned by Watchdog, without modifying Left Undone."""
+"""Verified leader transitions owned by Watchdog, from current pane evidence."""
 from pathlib import Path
 import uuid
 

@@ -1,4 +1,4 @@
-"""Launch-time briefs adapted from Left Undone dispatch; all state belongs to Watchdog."""
+"""Launch-time briefs; all state belongs to Watchdog."""
 import json
 import os
 import time
@@ -123,7 +123,7 @@ def leader_ready(session):
 
 
 def send_to_leader(session, message, *, receipt_required=False):
-    """LU's idle Claude delivery; Codex continues using its exact-thread queue."""
+    """Watchdog's idle Claude delivery; Codex continues using its exact-thread queue."""
     if session.binding.kind == 'claude':
         leader_ready(session)
         session.runtime.send(session.binding, message)

@@ -1,7 +1,7 @@
-"""Watchdog's local adaptation of the Left Undone agents monitor.
+"""Watchdog agents monitor.
 
 Only native actors recorded for this exact leader are shown; old runs stay history.
-No dispatches, reviews, task updates or Left Undone database writes occur here.
+No dispatches, reviews or task updates occur here.
 """
 import curses
 from dataclasses import asdict

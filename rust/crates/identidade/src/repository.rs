@@ -1,8 +1,6 @@
-//! O filtro por projeto, so uma vista: nunca substitui a verificacao da
-//! sessao (porta de `left_undone/repository.py`). Le o banco do Left Undone
-//! somente leitura e, sem registro, o `cwd` inicial gravado no transcript.
+//! Conversation projects come only from their initial transcript cwd.
 use crate::error::{os_error, IdentityError};
-use crate::{pathx, sqlite, Binding, Context};
+use crate::{pathx, Binding, Context};
 use serde_json::Value;
 use std::io::{BufRead, Read};
 use std::path::{Path, PathBuf};
@@ -77,15 +75,8 @@ pub fn session_project(binding: &Binding, context: &Context) -> Option<PathBuf> 
     None
 }
 
-/// Registro do Left Undone (`project_sessions`), sem abrir para escrita; senao o transcript.
+/// Project metadata from the exact session transcript; no external state.
 pub fn binding_project(binding: &Binding, context: &Context) -> Option<PathBuf> {
-    let db = context.left_undone_state.join("state.db");
-    if db.exists() {
-        let db = pathx::resolve(&db);
-        if let Some(project) = sqlite::query_text(&db, "SELECT project FROM project_sessions WHERE session=?", &binding.key()) {
-            return Some(PathBuf::from(project));
-        }
-    }
     session_project(binding, context)
 }
 

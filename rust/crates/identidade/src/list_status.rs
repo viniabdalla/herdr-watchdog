@@ -2,10 +2,7 @@
 //!
 //! Responde `NotMine`, sem ter escrito nada, ao que ainda nao e daqui: outros
 //! subcomandos, opcoes que o `argparse` trata (preset, `--layout`, abreviacoes,
-//! ajuda), fora do Herdr (`HERDR_ENV` != 1, o Python recupera o contexto pela
-//! sessao do Codex), motor portatil (sem Left Undone, so existe no Python) e a
-//! escolha em terminal interativo (curses).
-use crate::roots::{lu_roots, lu_state};
+//! ajuda), fora do Herdr (`HERDR_ENV` != 1) e a escolha em terminal interativo (curses).
 use crate::{
     discover, engine,
     select::{select_project, Selection},
@@ -84,9 +81,7 @@ pub fn run(argv: &[String], env: &Env, out: &mut dyn Write, err: &mut dyn Write)
     let pane = args.pane.clone().or_else(|| env.raw("WATCHDOG_PANE").map(String::from));
     let session = args.session.clone().or_else(|| env.raw("WATCHDOG_SESSION").map(String::from));
 
-    let Some(lu_root) = engine::locate(&lu_roots(env, &home)) else { return Answer::NotMine };
-    let _ = lu_root;
-    let context = Context { home: home.clone(), left_undone_state: lu_state(env, &home) };
+    let context = Context { home: home.clone() };
     let herdr = Herdr::new(env.get("HERDR_BIN_PATH").unwrap_or("herdr"), None);
     let motor = engine::Engine::new(&herdr, &context);
 

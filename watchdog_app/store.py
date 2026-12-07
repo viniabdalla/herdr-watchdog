@@ -1,4 +1,4 @@
-"""Watchdog-owned state and locks; no writes to Left Undone's folder."""
+"""Watchdog-owned state and locks."""
 from contextlib import contextmanager
 from dataclasses import asdict
 from .compat import fcntl, fsync_directory
@@ -30,6 +30,13 @@ def atomic(path, value):
         temporary.unlink(missing_ok=True)
 
 
+PANEL_ROLES = frozenset(('tasks', 'progress', 'artifacts', 'files', 'agents'))
+
+
+def owned_panels(panes):
+    return {role: pane for role, pane in panes.items() if role in PANEL_ROLES}
+
+
 class Store:
     def __init__(self, root=None):
         self.root = Path(root) if root is not None else state_root()
@@ -52,6 +59,7 @@ class Store:
             # A link is the pane (spec #66): the conversation in it changes without changing the link.
             if not link and any(state['binding'][k] != getattr(binding, k) for k in ('kind', 'session', 'account')):
                 raise RuntimeError('Stored conversation identity differs; state was not reused')
+            state['panes'] = owned_panels(state.get('panes', {}))
             state['binding'] = asdict(binding)
             return state
         state = {'version': 1, 'repo': str(repo.resolve()), 'binding': asdict(binding),
@@ -62,7 +70,7 @@ class Store:
             conversation = old.get('conversation', {})
             if (old.get('repo') == state['repo'] and conversation.get('pane_id') == binding.pane
                     and conversation.get('terminal_id') == binding.terminal):
-                state['panes'] = old.get('panes', {})
+                state['panes'] = owned_panels(old.get('panes', {}))
                 state['yazi_client_id'] = old.get('yazi_client_id', state['yazi_client_id'])
                 state['adopted_preview'] = True
         return state

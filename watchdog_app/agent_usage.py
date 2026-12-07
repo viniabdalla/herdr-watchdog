@@ -1,6 +1,4 @@
-"""Transcript usage readers and meter ported from Left Undone's agents.py.
-
-Kept locally so Watchdog does not import Left Undone's monitor or database.
+"""Watchdog transcript usage readers and meter.
 """
 import json
 

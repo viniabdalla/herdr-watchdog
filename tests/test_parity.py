@@ -58,13 +58,11 @@ class Sandbox:
         (self.root / 'xdg-runtime').mkdir(mode=0o700)
         self.env = env
         self.agents = []
-        if left_undone:
-            # The identity engine is a stand-in for Left Undone (never the real one, never its state).
-            env.update(WATCHDOG_LEFT_UNDONE_ROOT=str(FAKE_LEFT_UNDONE), LEFT_UNDONE_STATE_DIR=str(self.root / 'lu-state'))
-        else:
-            # No Left Undone anywhere on PATH: the Python uses its portable runtime, the binary forwards.
-            dirs = [d for d in env['PATH'].split(os.pathsep) if d and not (Path(d) / 'left-undone').exists()]
-            env['PATH'] = os.pathsep.join(dirs)
+        # #97 L25,29: no optional installation is available to either implementation.
+        dirs = [d for d in env['PATH'].split(os.pathsep) if d and not (Path(d) / 'left-undone').exists()]
+        env['PATH'] = os.pathsep.join(dirs)
+        env.pop('WATCHDOG_LEFT_UNDONE_ROOT', None)
+        env.pop('LEFT_UNDONE_STATE_DIR', None)
         (self.root / 'lu-state').mkdir()
 
     def agent(self, kind, pane, session, **options):
@@ -247,7 +245,7 @@ class ListStatusParityTests(unittest.TestCase):
         self.assertEqual(seen['code'], 1)
         self.assertIn('Watchdog: Project folder does not exist: <SANDBOX>/repo/missing', seen['stderr'])
 
-    def test_list_uses_the_left_undone_record_and_never_writes_to_it(self):
+    def test_external_record_cannot_override_transcript_project(self):
         # Spec #49 line 104 / Identidade "nunca grava no estado do Left Undone": byte-identical database.
         box = self.box()
         agent = box.agent('claude', 'wT29:c1', 'c1111111-aaaa', cwd_in_transcript=box.root / 'elsewhere')
@@ -260,8 +258,8 @@ class ListStatusParityTests(unittest.TestCase):
         connection.close()
         before = (db.read_bytes(), sorted(p.name for p in db.parent.iterdir()))
         seen = self.both(box, ['list', '--repo', '{repo}'])
-        # The transcript says another folder; only the registry puts the pane in this project.
-        self.assertEqual([s['pane'] for s in json.loads(seen['stdout'])['sessions']], ['wT29:c1'])
+        # #97 L26: only the initial transcript cwd determines project membership.
+        self.assertEqual([s['pane'] for s in json.loads(seen['stdout'])['sessions']], [])
         self.assertEqual((db.read_bytes(), sorted(p.name for p in db.parent.iterdir())), before)
 
     def test_transcript_content_is_data_never_a_command(self):
@@ -384,12 +382,11 @@ class ListStatusParityTests(unittest.TestCase):
             agent.history.write_text(json.dumps({'sessionId': agent.session, 'cwd': str(cwd)}) + '\n')
             db = box.root / 'lu-state' / 'state.db'
             if registry:
-                # The registry wins over a conflicting transcript, without being rewritten.
-                agent.history.write_text(json.dumps({'sessionId': agent.session, 'cwd': str(other)}) + '\n')
+                # #97 L26: a conflicting external registry is ignored.
                 key = hashlib.sha256(('claude\0' + str(agent.account.resolve()) + '\0' + agent.session).encode()).hexdigest()
                 with sqlite3.connect(db) as connection:
                     connection.execute('CREATE TABLE IF NOT EXISTS project_sessions (session TEXT PRIMARY KEY, project TEXT)')
-                    connection.execute('INSERT OR REPLACE INTO project_sessions VALUES (?, ?)', (key, str(cwd)))
+                    connection.execute('INSERT OR REPLACE INTO project_sessions VALUES (?, ?)', (key, str(other)))
                 before = db.read_bytes()
             for command in ('list', 'status'):
                 observed = []
@@ -417,7 +414,7 @@ class ListStatusParityTests(unittest.TestCase):
         seen = self.both(box, ['status', '--repo', '{repo}', '--pane', 'wT29:c1'])
         self.assertEqual(seen['code'], 1)
         self.assertIn('Conversation identity changed or is unavailable. Reopen Watchdog and select the conversation '
-                      'again. Left Undone detail: The verified process no longer occupies the pane', seen['stderr'])
+                      'again. Watchdog identity detail: The verified process no longer occupies the pane', seen['stderr'])
         self.assertEqual(self.verbs(seen), ['agent list', 'agent get', 'pane process-info'])
 
     def test_status_never_types_into_a_pane(self):
@@ -2391,6 +2388,22 @@ class LauncherParityTests(unittest.TestCase):
         self.assertEqual(sum('--new-tab' in m for m in moves), 1, 'only the staging tab is new')
         self.assertEqual(sum('--label' in m and 'Watchdog files' in m for m in moves), 0)
 
+    def test_old_companion_slot_is_ignored_when_opening_panels(self):
+        # #97 L28,36: old binding files still open their Watchdog panels.
+        box = self.box()
+        def reopen(box, binary):
+            file = next(p for p in (box.root/'wstate').glob('*.json') if p.name != 'preferences.json')
+            state = json.loads(file.read_text())
+            state['panes']['left_undone'] = {'pane_id':'foreign-never-touch', 'terminal_id':'foreign'}
+            file.write_text(json.dumps(state))
+            return box.run(binary, ['layout', '4', '--repo', '{repo}'])
+        seen = self.both(box, ['layout', '2', '--repo', '{repo}'], then=reopen)
+        self.assertEqual(seen['code'], 0, seen['stderr'])
+        self.assertFalse(any('foreign-never-touch' in call['args'] for call in seen['herdr']))
+        state = json.loads(next(v for k,v in seen['files'].items()
+            if k.startswith('wstate/') and k.endswith('.json') and 'preferences' not in k))
+        self.assertNotIn('left_undone', state['panes'])
+
     def test_layout_4_leaves_existing_artifacts_and_files_untouched(self):
         box = self.box()
         results = []
@@ -2644,8 +2657,8 @@ class LauncherParityTests(unittest.TestCase):
             self.assertEqual((run.returncode, json.loads(record.read_text())['argv']), (7, args))
 
     @unittest.skipIf(SUBJECT == REFERENCE, 'forwarding is a property of the Rust binary')
-    def test_a_conversation_with_a_left_undone_panel_is_left_to_python_without_writing(self):
-        # The proof that panel is alive is Left Undone code: the binary forwards before writing anything.
+    def test_external_panel_state_cannot_redirect_the_native_launcher(self):
+        # #97 L28: external companion files cannot change the Watchdog launch path.
         box = self.box()
         script, record = self.stub(box)
         box.env.update(WATCHDOG_PY_ENTRY=str(script))
@@ -2657,10 +2670,9 @@ class LauncherParityTests(unittest.TestCase):
         (box.root / 'lu-state' / (key + '.pane.json')).write_text('{}')
         box.herdr.clear_calls()
         run = box.run(SUBJECT, ['layout', '2', '--repo', '{repo}'])
-        self.assertEqual(run.returncode, 7, run.stderr)
-        self.assertEqual(json.loads(record.read_text())['argv'], ['layout', '2', '--repo', str(box.repo)])
-        self.assertEqual(self.mutations({'herdr': box.herdr.calls()}), [])
-        self.assertFalse(list((box.root / 'wstate').glob('*')), 'nothing written')
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertFalse(record.exists(), 'native launch does not use an external companion check')
+        self.assertTrue(list((box.root / 'wstate').glob('*.json')))
 
 
 if __name__ == '__main__':

@@ -137,7 +137,9 @@ class TasksUITests(unittest.TestCase):
             'payload': {'type': 'task_complete', 'turn_id': 'turn', 'last_agent_message': 'Add task colors is complete.'}})+'\n' if with_reply else '')
         binding = self.repo / 'binding.json'
         binding.write_text(json.dumps({'repo':str(self.repo),'binding':asdict(FakeBinding(history=str(history)))}))
-        script = BOUND_SCRIPT
+        # #97 L27: only the legacy send action uses this delivery double.
+        # Dispatch tests import BOUND_SCRIPT and exercise the real transport against fake Herdr.
+        script = BOUND_SCRIPT.replace('from watchdog_app.tasks_ui import run', "from watchdog_app import pane_delivery\npane_delivery.send=lambda pane,text:deliver(FakeBinding(**json.loads(Path(sys.argv[2]).read_text())['binding']),text)\nfrom watchdog_app.tasks_ui import run")
         if with_audit:
             script = script.replace('from watchdog_app.tasks_ui import run', """from watchdog_app import audit
 from dataclasses import asdict
@@ -165,7 +167,7 @@ from watchdog_app.tasks_ui import run""")
         self.assertTrue(terminal.wait_for('Cancelled'))
         self.assertFalse((self.repo/'delivery.json').exists())
         os.write(terminal.master,b'sy')
-        self.assertTrue(terminal.wait_for('Queued selected tasks to this Codex thread'),terminal.output.decode(errors='replace'))
+        self.assertTrue(terminal.wait_for('Sent selected tasks to the leader pane'),terminal.output.decode(errors='replace'))
         delivered=json.loads((self.repo/'delivery.json').read_text())
         self.assertEqual(delivered['session'],'current-session')
         self.assertEqual(delivered['pane'],'project:p4')

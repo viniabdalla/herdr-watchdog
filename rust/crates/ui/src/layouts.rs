@@ -128,6 +128,7 @@ pub fn arrange(
     preset_number: i64,
     save: &mut dyn FnMut(&Panes, &Value) -> Result<(), String>,
 ) -> Result<String, String> {
+    panes.retain(|role, _| watchdog_base::store::panel_role(role));
     if preset(preset_number).is_none() {
         return Err("Choose layout 1, 2, 3 or 4".into());
     }
@@ -235,11 +236,6 @@ pub fn arrange(
         let tab = field(&panes["tasks"], "tab_id")?;
         let progress = field(&panes["progress"], "pane_id")?;
         mv!("agents", Some(&tab), Some(&progress), "down", 0.5, None);
-    }
-    if has(panes, "left_undone") {
-        let neighbor = if has(panes, "files") { panes["files"].clone() } else { panes["artifacts"].clone() };
-        let (tab, pane) = (field(&neighbor, "tab_id")?, field(&neighbor, "pane_id")?);
-        mv!("left_undone", Some(&tab), Some(&pane), "right", 0.62, None);
     }
     for pane in panes.values() {
         checked(herdr, pane)?;

@@ -76,6 +76,8 @@ class CleanSessionsTests(unittest.TestCase):
         self.file.parent.mkdir();self.file.write_text(json.dumps(self.state))
         for p in (patch.object(bindings,'engine',return_value=self.runtime),patch.object(bindings,'project_for',return_value=self.repo),patch.object(bindings,'discover',side_effect=lambda repo:self.runtime.candidates())):
             p.start();self.addCleanup(p.stop)
+        delivery = patch('watchdog_app.pane_delivery.send', side_effect=lambda pane, text: self.runtime.queue(next(b for b in (self.old, self.new) if b.pane == pane), text))
+        delivery.start();self.addCleanup(delivery.stop)
         self.session=Session(self.file,self.repo)
         self.policy={'remote':'origin','branch':'main','owned_paths':['TODO.md','owned.py'],'integrate':[],
                      'executable':'/usr/bin/true','model':'gpt-6.1-sol','effort':'medium'}

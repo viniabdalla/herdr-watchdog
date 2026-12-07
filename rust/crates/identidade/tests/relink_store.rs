@@ -64,18 +64,18 @@ impl Drop for Rig {
 fn the_panels_follow_the_leader_to_the_new_conversation_and_the_old_owner_is_sealed() {
     let rig = Rig::new("follow");
     let (old, new) = (binding("s-old", "T1"), binding("s-new", "T1"));
-    let source = rig.open(&old, json!({"tasks": {"pane_id": "w1:p9", "terminal_id": "T9", "tab_id": "t1"}, "left_undone": {"pane_id": "w1:p5"}}));
+    let source = rig.open(&old, json!({"tasks": {"pane_id": "w1:p9", "terminal_id": "T9", "tab_id": "t1"}, "obsolete_panel": {"pane_id": "w1:p5"}}));
     let target = rig.store.transfer(&source, &old, &new, &rig.repo, "op-1", &rig.herdr).unwrap();
     assert_eq!(target, rig.store.file(&new).to_string_lossy());
     let sealed = Rig::read(&source);
     assert_eq!((sealed["ownership"].as_str(), sealed["outgoing_transfer_operation"].as_str()), (Some("released"), Some("op-1")));
     assert_eq!(sealed["successor_binding_file"], target.as_str());
-    assert_eq!(sealed["panes"], json!({"left_undone": {"pane_id": "w1:p5"}}), "only the Left Undone pane stays with its owner");
+    assert_eq!(sealed["panes"], json!({}), "obsolete panel resources are ignored");
     let active = Rig::read(Path::new(&target));
     assert_eq!((active["ownership"].as_str(), active["binding"].clone()), (Some("active"), new.to_json()));
     // a panel restored by Herdr under a new terminal id is refreshed, not refused
     assert_eq!(active["panes"]["tasks"], json!({"pane_id": "w1:p9", "terminal_id": "T9b", "tab_id": "t1", "restored_from": "T9"}));
-    assert!(active["panes"].get("left_undone").is_none());
+    assert!(active["panes"].get("obsolete_panel").is_none());
     assert_eq!(active["predecessor_binding"], old.to_json());
 }
 

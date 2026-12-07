@@ -23,8 +23,6 @@ fn run(args: &[&str], extra: &[(&str, &str)]) -> (Output, PathBuf) {
         .env("HERDR_ENV", "1")
         .env("HERDR_BIN_PATH", &double)
         .env("HERDR_DOUBLE_DIR", &dir)
-        .env("WATCHDOG_LEFT_UNDONE_ROOT", repo_root().join("tests/support/fake_left_undone"))
-        .env("LEFT_UNDONE_STATE_DIR", dir.join("lu"))
         .env("HOME", &dir)
         .current_dir(dir.join("project"));
     for (k, v) in extra {
@@ -54,7 +52,6 @@ fn status_without_a_matching_conversation_names_the_project_path() {
     let error = String::from_utf8_lossy(&out.stderr);
     assert!(error.starts_with("Watchdog: No verified conversation matches."));
     assert!(error.contains(&dir.join("project").display().to_string()), "{error}");
-    assert!(!error.contains("left-undone list"), "{error}");
     std::fs::remove_dir_all(dir).ok();
 }
 

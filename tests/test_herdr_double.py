@@ -69,6 +69,18 @@ class HerdrDoubleTests(unittest.TestCase):
         self.assertEqual(calls[0]['args'], ['tab', 'focus', 't1'])
         self.assertEqual(calls[1]['args'], ['pane', 'run', 'w1:p1', 'ls'])
 
+    def test_scoped_context_queries_do_not_change_the_parent_environment(self):
+        # #97 L25: context recovery must prove a native session before adopting its environment.
+        import os
+        other = HerdrDouble()
+        self.addCleanup(other.close)
+        other.add_pane('other:p', terminal_id='other-terminal')
+        before = dict(os.environ)
+        api = Herdr(env=other.env())
+        self.assertEqual(api.call('pane','get','other:p')['pane']['terminal_id'], 'other-terminal')
+        self.assertEqual(dict(os.environ), before)
+        self.assertEqual(self.d.calls(), [], 'probing a different native context does not query this server')
+
     def test_socket_requests_are_recorded(self):
         self.d.start_socket()
         self.assertEqual(self.h.request('layout.export', {'tab_id': 't1'}), {'layout': {}})
