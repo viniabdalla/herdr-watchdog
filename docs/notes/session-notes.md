@@ -231,6 +231,14 @@ Leva 2: T70 (#97), só depois do T69 e do T67 integrados. Mesmo fechamento,
 com a checagem do aceite: sem `left-undone` no PATH, os painéis reconhecem um
 líder Claude e um Codex.
 
+Durante as duas levas, a cada 10 min e depois de cada build Rust ou suíte de testes,
+confira a carga da CPU (`uptime`, `ps -eo pid,etime,pcpu,args --sort=-pcpu | head`).
+Encerre, pelo PID e nunca com pkill por padrão, só o que sobrou de testes desta
+leva: processos de teste, painéis falsos, `cargo`/`rustc` órfãos e herdr de teste
+sem pai. Não pare executores vivos, painéis reais nem conversas. Se a carga
+seguir alta sem dono claro, pare e avise o Vini. Rode builds e suítes um de cada
+vez, sob o `flock` do AGENTS.md.
+
 Fica de fora: o bug do versions update-test e o Tasks em Rust (Triagem).
 Não mexa no Left Undone nem no mod do Claude.
 ```
