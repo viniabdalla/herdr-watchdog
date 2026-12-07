@@ -1,8 +1,7 @@
 //! A conversa de um painel, provada de novo a cada uso (porta do caminho feliz de
 //! `Session.for_panel` e `Session.verify`, `actions.py`).
 //!
-//! So le: o arquivo de vinculo, o Herdr e o registro do Left Undone. Tudo o que o
-//! Python resolveria gravando (seguir um lider que foi trocado, reabrir a mesma
+//! Um desvio que o Python resolveria gravando (seguir um lider que foi trocado, reabrir a mesma
 //! conversa em outro pane) volta como erro, e quem chama encaminha ao Python.
 use crate::{engine::Engine, error::{os_error, runtime, IdentityError}, pathx, repository, verify, Binding};
 use serde_json::Value;

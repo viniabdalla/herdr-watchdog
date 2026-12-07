@@ -9,8 +9,10 @@ import uuid
 
 
 class Herdr:
-    def __init__(self, session=None):
-        self.prefix = [os.environ.get('HERDR_BIN_PATH', 'herdr')]
+    def __init__(self, session=None, *, env=None):
+        self.environment = env
+        context = os.environ if env is None else env
+        self.prefix = [context.get('HERDR_BIN_PATH', 'herdr')]
         self.session = session
         if session:
             self.prefix += ['--session', session]
@@ -19,7 +21,8 @@ class Herdr:
         """Raw output, including ANSI snapshots used to inspect the composer."""
         try:
             result = subprocess.run(self.prefix + list(args), capture_output=True,
-                                    text=True, timeout=20)
+                                    text=True, timeout=20,
+                                    **({} if self.environment is None else {'env': self.environment}))
         except subprocess.TimeoutExpired as error:
             raise RuntimeError('Herdr request timed out; inspect the panes before retrying') from error
         if result.returncode:
@@ -76,10 +79,12 @@ class Herdr:
 
     def request(self, method, params):
         """Typed native methods without a direct CLI equivalent (e.g. pane.focus)."""
+        context = os.environ if self.environment is None else self.environment
+        home = Path(context.get('HOME', str(Path.home())))
         if self.session:
-            path = Path.home() / '.config/herdr/sessions' / self.session / 'herdr.sock'
+            path = home / '.config/herdr/sessions' / self.session / 'herdr.sock'
         else:
-            path = Path(os.environ.get('HERDR_SOCKET_PATH', str(Path.home() / '.config/herdr/herdr.sock')))
+            path = Path(context.get('HERDR_SOCKET_PATH', str(home / '.config/herdr/herdr.sock')))
         with socket.socket(socket.AF_UNIX) as connection:
             connection.settimeout(10)
             connection.connect(str(path))

@@ -842,7 +842,7 @@ class TasksUI:
                     self.notice = 'Nothing sent yet. Confirm queue or cancel.'
                     return
                 raise RuntimeError('The conversation is working; wait until idle. Selection kept.') from error
-            self.notice = 'Queued selected tasks to this Codex thread; they remain open.'
+            self.notice = 'Sent selected tasks to the leader pane; they remain open.'
         elif offer['kind'] == 'single':
             from .mission import request
             run = request(self.session, offer['snapshot'], offer['ids'], confirmed=True,

@@ -79,12 +79,11 @@ class CuratorTests(unittest.TestCase):
         pid_file = self.repo / 'child.pid'
         code = 'import os,time;from pathlib import Path;Path('+repr(str(pid_file))+').write_text(str(os.getpid()));time.sleep(30)'
         analyzer = SimpleNamespace(command=lambda *args: ([sys.executable, '-c', code], dict(os.environ)))
-        runtime = SimpleNamespace(Analyzer=lambda *args, **kwargs: analyzer)
         cancel = threading.Event();errors = []
         def work():
             try:ask_codex({'reply': 'test'}, cancel)
             except Exception as error:errors.append(error)
-        with patch('watchdog_app.curate.bindings.engine', return_value=runtime):
+        with patch('watchdog_app.curate.analyzer_command', side_effect=analyzer.command):
             thread = threading.Thread(target=work);thread.start()
             deadline = time.monotonic() + 5
             while not pid_file.exists() and time.monotonic() < deadline:time.sleep(.02)

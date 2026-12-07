@@ -17,7 +17,7 @@ class PortableRelinkTests(unittest.TestCase):
         # L24-26: no optional Linux identity engine needed on Codex path.
         from watchdog_app import bindings
         bindings.engine.cache_clear()
-        with patch.dict(os.environ, {'WATCHDOG_LEFT_UNDONE_ROOT': '/missing'}), patch.object(bindings.shutil, 'which', return_value=None):
+        with patch.dict(os.environ, {'WATCHDOG_LEFT_UNDONE_ROOT': '/missing'}), patch('shutil.which', return_value=None):
             self.assertEqual(bindings.engine().__name__, 'watchdog_app.portable_runtime')
         bindings.engine.cache_clear()
 
@@ -94,7 +94,7 @@ else:
             with patch.dict(os.environ,HERDR_BIN_PATH=str(binary),ANNOUNCED='B'),patch.object(runtime,'process_info',return_value=proc):
                 self.assertEqual(runtime.verify(binding)['agent_session']['value'],'B')
                 with patch.dict(os.environ,ANNOUNCED='A'):
-                    with self.assertRaisesRegex(RuntimeError,'identity changed'):runtime.verify(binding)
+                    with self.assertRaisesRegex(RuntimeError,'Link changed|identity changed'):runtime.verify(binding)
                 with patch.object(runtime,'process_info',return_value=dict(proc,started='124')):
                     with self.assertRaisesRegex(RuntimeError,'Process or account'):runtime.verify(binding)
 
@@ -135,7 +135,7 @@ class PortableProcessTests(unittest.TestCase):
             if args[:2]==('agent','list'):return {'agents':[{'pane_id':'w:p','agent':'codex'}]}
             return {'process_info':{'foreground_processes':[{'pid':42}]}}
         proc=dict(pid=42,started='123',kind='codex',pane='w:p',account='/account')
-        with patch.object(runtime,'herdr',side_effect=native),patch.object(runtime,'process_info',return_value=proc):
+        with patch.object(runtime, 'platform', 'darwin'),patch.object(runtime,'herdr',side_effect=native),patch.object(runtime,'process_info',return_value=proc):
             self.assertEqual(runtime.processes(),[proc])
 
 

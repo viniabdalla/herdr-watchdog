@@ -29,7 +29,7 @@ use watchdog_despacho::{progress as agents, registry::panel_records};
 use watchdog_identidade::{
     engine::Engine,
     progress::{Progress, View},
-    roots, Context,
+    Context,
 };
 use watchdog_todo::{
     dispatch_preview, long_run,
@@ -257,7 +257,6 @@ impl Monitor {
         let api = Herdr::new(self.process.herdr_bin(), None);
         let ctx = Context {
             home: self.process.env.home(),
-            left_undone_state: roots::lu_state(&self.process.env, &self.process.env.home()),
         };
         let motor = Engine::new(&api, &ctx);
         let candidates = motor.candidates().map(|c| c.0).unwrap_or_default();

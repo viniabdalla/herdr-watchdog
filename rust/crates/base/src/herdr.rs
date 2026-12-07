@@ -188,7 +188,6 @@ impl Herdr {
     }
 }
 
-/// Falha de uma leitura "crua" do motor de identidade (como `raw_herdr` do Left Undone): a mensagem
 /// vem so do stderr (700 caracteres), sem reaproveitar o stdout.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RawError {
@@ -368,7 +367,6 @@ impl Herdr {
         self.raw(["pane", "process-info", "--pane", pane])
     }
 
-    /// Como `raw_herdr` do Left Undone: erro de stderr (700 caracteres), JSON, `result`.
     fn raw<const N: usize>(&self, args: [&str; N]) -> Result<Value, RawError> {
         let out = self.exec(args).map_err(|e| match e {
             HerdrError::Timeout => RawError::Timeout,

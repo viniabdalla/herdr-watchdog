@@ -105,7 +105,7 @@ pub fn run_input(
             command.env_remove(key);
         }
     }
-    command.env("LEFT_UNDONE_ANALYZER", "1").env("CODEX_HOME", account);
+    command.env("WATCHDOG_ANALYZER", "1").env("CODEX_HOME", account);
     unsafe {
         command.pre_exec(|| {
             if libc::setsid() < 0 {

@@ -123,7 +123,6 @@ def transfer(self, source_file, old, new, repo, operation_id, *, api):
 
     A crash between writes leaves panels unavailable, never two active owners.
     Tasks/Progress follow the explicit redirect; no terminal process is killed.
-    Left Undone's files and companion panel are not transferred or written.
     """
     import copy
     from contextlib import ExitStack
@@ -178,8 +177,9 @@ def transfer(self, source_file, old, new, repo, operation_id, *, api):
         retired = None
         if new.key != old.key and target.exists():
             retired = retired_target(self, target, source_file, state, new, repo)
-        panes = {role: (pane if role == 'left_undone' else api.panel(pane, repo))
-                 for role, pane in state.get('panes', {}).items()}
+        from .store import owned_panels
+        panes = {role: api.panel(pane, repo)
+                 for role, pane in owned_panels(state.get('panes', {})).items()}
         conversation = api.checked({'pane_id':new.pane, 'terminal_id':new.terminal})
         if old.key == new.key:
             # Explicit Religar of the same conversation: refresh in place,
@@ -195,7 +195,6 @@ def transfer(self, source_file, old, new, repo, operation_id, *, api):
         successor['conversation'] = conversation
         successor.update(binding=asdict(new), binding_file=str(target), ownership='active',
                          transfer_operation=operation_id, predecessor_binding=asdict(old))
-        successor['panes'].pop('left_undone', None)
         successor.pop('accepted_incoming_transfers', None)
         successor.pop('reopened', None)
         if retired:
@@ -205,12 +204,9 @@ def transfer(self, source_file, old, new, repo, operation_id, *, api):
                                  'predecessor':retired['predecessor_binding']})
             successor['accepted_incoming_transfers'] = receipts
             successor['reopened'] = (retired.get('reopened', []) + [retired['binding']])[-5:]
-            if retired.get('panes', {}).get('left_undone'):
-                successor['panes']['left_undone'] = retired['panes']['left_undone']
         successor.pop('outgoing_transfer_operation', None)
         successor.pop('successor_binding_file', None)
-        # Preserve all other resource/layout/client fields exactly. LU stays
-        # with its original owner and is outside this product's write scope.
+        # Preserve all other resource/layout/client fields exactly.
         # transfer_operation/predecessor_binding describe the immutable
         # incoming hop. A later transfer has a separate outgoing seal so
         # panels launched with any earlier binding can still verify it.
@@ -218,7 +214,7 @@ def transfer(self, source_file, old, new, repo, operation_id, *, api):
                          'old': asdict(old), 'new': asdict(new), 'repo': str(repo.resolve()),
                          'successor': successor, 'previous_target': retired})
         state.update(ownership='transferring', outgoing_transfer_operation=operation_id)
-        state['panes'] = {k:v for k,v in state['panes'].items() if k=='left_undone'}
+        state['panes'] = {}
         atomic(source_file, state)
         self.save(new, successor)
         state.update(ownership='released', successor_binding_file=str(target))

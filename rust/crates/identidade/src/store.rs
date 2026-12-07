@@ -1,6 +1,5 @@
 //! Estado do vinculo do lider (porta de `watchdog_app/store.py`, so o que o Religar usa): a pasta
-//! `<chave>.json`/`<chave>.lock` do Watchdog, e a transferencia dos paineis de um vinculo para o
-//! seguinte. Nunca grava na pasta do Left Undone.
+//! `<chave>.json`/`<chave>.lock` do Watchdog, e a transferencia dos paineis para o vinculo seguinte.
 //!
 //! A transferencia primeiro abre mao (`transferring`), depois ativa o sucessor, depois sela o
 //! original (`released`): uma queda no meio deixa os paineis indisponiveis, nunca dois donos ativos.
@@ -239,7 +238,8 @@ impl Store {
         if let Some(existing) = state.get("panes") {
             let existing = existing.as_object().ok_or_else(|| "'panes'".to_string())?;
             for (role, pane) in existing {
-                let value = if role == "left_undone" { pane.clone() } else { api.panel(pane, repo).map_err(|e| e.to_string())? };
+                if !watchdog_base::store::panel_role(role) { continue; }
+                let value = api.panel(pane, repo).map_err(|e| e.to_string())?;
                 panes.insert(role.clone(), value);
             }
         }
@@ -268,9 +268,6 @@ impl Store {
             s.insert("ownership".into(), json!("active"));
             s.insert("transfer_operation".into(), json!(operation_id));
             s.insert("predecessor_binding".into(), old_json.clone());
-            if let Some(Value::Object(p)) = s.get_mut("panes") {
-                p.shift_remove("left_undone");
-            }
             s.shift_remove("accepted_incoming_transfers");
             s.shift_remove("reopened");
             if let Some(Value::Object(retired)) = &retired {
@@ -285,12 +282,6 @@ impl Store {
                 reopened.push(binding.clone());
                 let keep = reopened.len().saturating_sub(5);
                 s.insert("reopened".into(), Value::Array(reopened[keep..].to_vec()));
-                let left_undone = retired.get("panes").and_then(|p| p.get("left_undone")).filter(|v| truthy(Some(v)));
-                if let Some(pane) = left_undone {
-                    if let Some(Value::Object(p)) = s.get_mut("panes") {
-                        p.insert("left_undone".into(), pane.clone());
-                    }
-                }
             }
             s.shift_remove("outgoing_transfer_operation");
             s.shift_remove("successor_binding_file");
@@ -304,9 +295,7 @@ impl Store {
             let map = state.as_object_mut().expect("objeto");
             map.insert("ownership".into(), json!("transferring"));
             map.insert("outgoing_transfer_operation".into(), json!(operation_id));
-            let kept: Map<String, Value> = map.get("panes").and_then(Value::as_object).ok_or_else(|| "'panes'".to_string())?
-                .iter().filter(|(k, _)| *k == "left_undone").map(|(k, v)| (k.clone(), v.clone())).collect();
-            map.insert("panes".into(), Value::Object(kept));
+            map.insert("panes".into(), json!({}));
         }
         atomic(source_file, &state)?;
         self.save(new, &successor)?;

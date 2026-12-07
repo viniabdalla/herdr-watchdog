@@ -152,13 +152,6 @@ def ensure_panels(api, state, save, *, roles=('tasks', 'progress', 'artifacts', 
     return self_role
 
 
-def reconcile_companion(binding, api, state):
-    state['panes'].pop('left_undone', None)
-    companion = bindings.companion(binding, api)
-    if companion:
-        state['panes']['left_undone'] = companion
-
-
 def link_for(store, binding, repo):
     """The binding filed under its link: the file of this pane (an older version's, or a new one)."""
     from . import pane_link
@@ -174,8 +167,6 @@ def apply(binding, repo, preset):
         state['binding'] = asdict(binding)
         state['binding_file'] = str(store.root / (binding.key + '.json'))
         save = lambda: store.save(binding, state)
-        # Native LU can have replaced or closed its old panel since last time.
-        reconcile_companion(binding, api, state)
         # Ownership checks happen before creating or moving any terminal.
         roles = ('tasks', 'progress') if preset == 4 else ('tasks', 'progress', 'artifacts')
         if shutil.which('yazi') and preset != 4:
@@ -183,14 +174,11 @@ def apply(binding, repo, preset):
         for role, pane in list(state['panes'].items()):
             if role in ('artifacts', 'files') and role not in roles:
                 continue
-            if role == 'left_undone':
-                api.checked(pane)
+            live = api.live_panel(pane, repo)
+            if live is None:
+                del state['panes'][role]
             else:
-                live = api.live_panel(pane, repo)
-                if live is None:
-                    del state['panes'][role]  # closed by hand: ensure_panels opens it again
-                else:
-                    state['panes'][role] = live
+                state['panes'][role] = live
         conversation = api.call('pane', 'get', binding.pane)['pane']
         state['conversation'] = conversation
         save()

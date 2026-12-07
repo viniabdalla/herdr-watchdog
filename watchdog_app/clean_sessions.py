@@ -141,7 +141,9 @@ def queue(store,op,key,binding,message):
     if effect:raise RuntimeError('Existing '+key+' delivery intent requires inspection; no resend')
     bindings.verify(binding)
     op['effects'][key]={'state':'sending','recipient':asdict(binding)};save(store,op)
-    try:receipt=bindings.engine().queue(binding,message)
+    try:
+        from .pane_delivery import send
+        receipt=send(binding.pane,message)
     except Exception:
         op['effects'][key]['state']='uncertain';save(store,op);raise
     op['effects'][key].update(state='sent',queue_receipt=receipt);save(store,op)
@@ -544,7 +546,8 @@ def transfer(store,op,api):
     checkpoint_current(op);native_boundary(store,Path(op['repo']))
     state=handoff.read_json(op['binding_file'])
     for role,pane in state.get('panes',{}).items():
-        if role!='left_undone':api.panel(pane,op['repo'])
+        from .store import PANEL_ROLES
+        if role in PANEL_ROLES:api.panel(pane,op['repo'])
     api.checked(op['pane'])
     rs=RunStore(store.root/'runs');run=policy_run(store,op)
     with handoff.session_leases(rs,run,[op['source'],op['target']]) as slots:

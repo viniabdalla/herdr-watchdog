@@ -8,6 +8,16 @@ use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub fn panel_role(role: &str) -> bool {
+    matches!(role, "tasks" | "progress" | "artifacts" | "files" | "agents")
+}
+
+pub fn retain_panels(state: &mut Value) {
+    if let Some(panes) = state.get_mut("panes").and_then(Value::as_object_mut) {
+        panes.retain(|role, _| panel_role(role));
+    }
+}
+
 pub struct Store {
     root: StateRoot,
 }
@@ -57,6 +67,7 @@ impl Store {
                     return Err("Stored conversation identity differs; state was not reused".into());
                 }
             }
+            retain_panels(&mut state);
             state["binding"] = binding.clone();
             return Ok(state);
         }
@@ -81,6 +92,7 @@ impl Store {
                 state["adopted_preview"] = Value::Bool(true);
             }
         }
+        retain_panels(&mut state);
         Ok(state)
     }
 

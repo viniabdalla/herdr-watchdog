@@ -21,7 +21,7 @@ class LayoutTests(unittest.TestCase):
         self.other = self.api.call('pane', 'split', self.conversation['pane_id'],
                                    '--direction', 'right', '--no-focus')['pane']
         self.panes = {}
-        for name in ('tasks', 'progress', 'artifacts', 'files', 'left_undone'):
+        for name in ('tasks', 'progress', 'artifacts', 'files'):
             self.panes[name] = self.api.call('pane', 'split', self.other['pane_id'],
                                               '--direction', 'down', '--no-focus')['pane']
 
@@ -40,16 +40,13 @@ class LayoutTests(unittest.TestCase):
                 self.assertEqual(other['tab_id'], self.other['tab_id'])
                 convo = self.api.checked(self.conversation)
                 files = self.api.checked(self.panes['files'])
-                lu = self.api.checked(self.panes['left_undone'])
-                self.assertEqual(files['tab_id'], lu['tab_id'])
                 tree = self.api.export(convo['tab_id'])['root']
                 if preset == 2:
                     self.assertEqual(tree['direction'], 'down')
                     self.assertEqual(tree['first']['first']['pane_id'], convo['pane_id'])
                     self.assertEqual(tree['first']['second']['first']['pane_id'], self.panes['tasks']['pane_id'])
                     self.assertEqual(tree['second']['first']['pane_id'], self.panes['artifacts']['pane_id'])
-                    self.assertEqual(tree['second']['second']['first']['pane_id'], files['pane_id'])
-                    self.assertEqual(tree['second']['second']['second']['pane_id'], lu['pane_id'])
+                    self.assertEqual(tree['second']['second']['pane_id'], files['pane_id'])
                 elif preset == 1:
                     self.assertEqual(tree['direction'], 'right')
                     self.assertEqual(tree['first']['pane_id'], convo['pane_id'])
@@ -119,4 +116,5 @@ class LayoutWithoutYaziTests(unittest.TestCase):
                 api.call.side_effect = call
                 arrange(api, conversation, panes, preset)
                 moved = {args.args[2] for args in api.call.call_args_list if args.args[:2] == ('pane', 'move')}
-                self.assertEqual(moved, set(panes))
+                # #97 L28: old companion slots are ignored, never moved.
+                self.assertEqual(moved, set(panes) - {'left_undone'})

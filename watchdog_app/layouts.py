@@ -9,6 +9,8 @@ PRESETS = {
 
 
 def arrange(api, conversation, panes, preset, save=lambda: None):
+    from .store import owned_panels
+    panes = owned_panels(panes)
     if preset not in PRESETS:
         raise RuntimeError('Choose layout 1, 2, 3 or 4')
     if not ({'tasks', 'progress'} if preset == 4 else {'tasks', 'progress', 'artifacts'}) <= panes.keys():
@@ -89,9 +91,6 @@ def arrange(api, conversation, panes, preset, save=lambda: None):
     if 'agents' in panes:
         tasks = panes['tasks']
         move('agents', tasks['tab_id'], panes['progress']['pane_id'], 'down')
-    if 'left_undone' in panes:
-        neighbor = panes.get('files', panes['artifacts'])
-        move('left_undone', neighbor['tab_id'], neighbor['pane_id'], ratio=.62)
     for pane in panes.values():
         api.checked(pane)
     api.call('tab', 'focus', focus)

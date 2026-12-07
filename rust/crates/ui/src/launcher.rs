@@ -3,15 +3,13 @@
 //! sao movidos por `layouts` e o seletor e interativo so em terminal (`picker`).
 //!
 //! Encaminha ao Python, sem ter escrito nada: opcoes que so o `argparse` decide (erros de uso,
-//! abreviacoes, ajuda), `panel` (os paineis ainda nao portados abrem pelo Python), fora do Herdr, motor
-//! portatil, e uma conversa que tem painel do Left Undone ao lado (a prova de que ele esta vivo e codigo do Left Undone).
+//! abreviacoes, ajuda), `panel` (os paineis ainda nao portados abrem pelo Python), ou fora do Herdr.
 //!
 //! Nunca faz: mudar o layout antes do Enter final do seletor (Esc nao gera nenhuma chamada de mutacao);
 //! recriar um terminal que ja existe; reutilizar um terminal trocado.
 use watchdog_base::env::Env;
 use watchdog_base::route::Answer;
 use crate::layouts::{self, field, Panes};
-use watchdog_identidade::roots::{lu_roots, lu_state};
 use crate::picker;
 use serde_json::{json, Value};
 use std::io::Write;
@@ -291,8 +289,7 @@ fn apply(herdr: &Herdr, binding: &Binding, repo: &Path, preset: i64, env: &Env, 
     state["binding"] = binding.to_json();
     state["binding_file"] = json!(store.file(&key).display().to_string());
     let save = |state: &Value| store.save(&key, state);
-    // O painel do Left Undone ao lado nunca chega aqui: esse caso ja foi encaminhado ao Python.
-    state["panes"].as_object_mut().ok_or("'panes'")?.remove("left_undone");
+    watchdog_base::store::retain_panels(&mut state);
     let mut roles: Vec<&str> = if preset == 4 { vec!["tasks", "progress"] } else { vec!["tasks", "progress", "artifacts"] };
     if env.which("yazi").is_some() && preset != 4 {
         roles.push("files");
@@ -402,8 +399,7 @@ pub fn run(argv: &[String], env: &Env, settings: &Settings, out: &mut dyn Write,
     let repo = pathx::resolve(&pathx::expanduser(&repo_arg, &home));
     let pane = args.pane.clone().or_else(|| env.raw("WATCHDOG_PANE").map(String::from));
     let session = args.session.clone().or_else(|| env.raw("WATCHDOG_SESSION").map(String::from));
-    let Some(_) = engine::locate(&lu_roots(env, &home)) else { return Answer::NotMine };
-    let context = Context { home: home.clone(), left_undone_state: lu_state(env, &home) };
+    let context = Context { home: home.clone() };
     let herdr = Herdr::new(env.get("HERDR_BIN_PATH").unwrap_or("herdr"), None);
     let motor = engine::Engine::new(&herdr, &context);
     let fail = |err: &mut dyn Write, message: String| -> Answer {
@@ -437,11 +433,6 @@ pub fn run(argv: &[String], env: &Env, settings: &Settings, out: &mut dyn Write,
                 None => return Ok(Answer::Exit(0)),
             },
         };
-        // O painel do Left Undone ao lado desta conversa: a prova de que esta vivo e codigo dele.
-        let key = binding.key();
-        if context.left_undone_state.join(format!("{key}.binding.json")).exists() && context.left_undone_state.join(format!("{key}.pane.json")).exists() {
-            return Ok(Answer::NotMine);
-        }
         let preset = if preset.is_none() {
             let store = Store::new(settings.state.clone());
             let key = link::find_stem(store.root(), &repo, &binding.pane).unwrap_or_else(|| link::canonical_stem(&repo, &binding.pane));

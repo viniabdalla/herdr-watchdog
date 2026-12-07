@@ -5,13 +5,13 @@ use watchdog_base::{disk, herdr::Herdr, process::Process, route::Answer, store::
 use watchdog_identidade::{
     discover,
     engine::Engine,
-    link, pathx, roots,
+    link, pathx,
     select::{select_project, Selection},
     Context,
 };
 
 pub fn run(args: &[String], process: &Process) -> Answer {
-    if !process.env.tty || process.env.get("WATCHDOG_FULL_CONTROLS") == Some("1") {
+    if !cfg!(target_os = "linux") || !process.env.tty || process.env.get("WATCHDOG_FULL_CONTROLS") == Some("1") {
         return Answer::NotMine;
     }
     let Some(role @ ("tasks" | "progress" | "artifacts")) = args.get(1).map(String::as_str) else {
@@ -36,14 +36,10 @@ pub fn run(args: &[String], process: &Process) -> Answer {
         i += 2;
     }
     let home = process.env.home();
-    if watchdog_identidade::engine::locate(&roots::lu_roots(&process.env, &home)).is_none() {
-        return Answer::NotMine;
-    }
     let repo = disk::resolve(&pathx::expanduser(&repo, &home));
     let result = (|| -> Result<Option<PathBuf>, String> {
         let ctx = Context {
             home: home.clone(),
-            left_undone_state: roots::lu_state(&process.env, &home),
         };
         let api = Herdr::new(process.herdr_bin(), None);
         let motor = Engine::new(&api, &ctx);

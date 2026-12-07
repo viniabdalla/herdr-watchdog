@@ -3,7 +3,7 @@
 
 Run: python3 tools/watchdog-preview.py tasks|progress|artifacts --repo PATH
 Tasks uses confirmed TODO edits and review proposals; the other views are read-only.
-No panel writes Left Undone state.
+Panels use Watchdog-owned state.
 """
 import argparse
 import curses

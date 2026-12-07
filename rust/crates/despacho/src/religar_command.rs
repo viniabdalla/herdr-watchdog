@@ -1,17 +1,15 @@
 //! `watchdog religar <ref>` (porta de `relink.main`): confirma o Religar quando o marcador volta.
 //! O Despacho imprime; a prova e a Identidade, o envio do comando e o Despacho (`relink`).
 //!
-//! Responde `NotMine`, sem ter escrito nada, ao que o `argparse` trataria de outro jeito (outros
-//! argumentos, ajuda, abreviacoes) e o motor portatil (sem Left Undone, so existe no Python).
+//! Responde `NotMine` aos argumentos que pertencem ao parser Python.
 use std::ffi::OsStr;
 use std::io::Write;
 use watchdog_base::disk::StateRoot;
 use watchdog_base::herdr::Herdr;
 use watchdog_base::process::Process;
 use watchdog_base::route::Answer;
-use watchdog_identidade::engine::{locate, Engine};
+use watchdog_identidade::engine::Engine;
 use watchdog_identidade::relink::Relink;
-use watchdog_identidade::roots::{lu_roots, lu_state};
 use watchdog_identidade::Context;
 
 fn reference(args: &[String]) -> Option<&String> {
@@ -28,11 +26,8 @@ pub fn run(args: &[String], process: &Process) -> Answer {
     let Some(reference) = reference(args) else { return Answer::NotMine };
     let env = &process.env;
     let home = env.home();
-    if locate(&lu_roots(env, &home)).is_none() {
-        return Answer::NotMine;
-    }
     watchdog_base::disk::set_private_umask();
-    let context = Context { home: home.clone(), left_undone_state: lu_state(env, &home) };
+    let context = Context { home: home.clone() };
     let herdr = Herdr::new(env.get("HERDR_BIN_PATH").unwrap_or("herdr"), None);
     let engine = Engine::new(&herdr, &context);
     // O Religar sempre usou o HOME interpretado (`/` quando ausente) para a pasta de estado.

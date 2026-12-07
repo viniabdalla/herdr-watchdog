@@ -11,7 +11,6 @@ import subprocess
 import tempfile
 import threading
 import time
-from types import SimpleNamespace
 
 from . import bindings, long_run
 from .store import atomic, state_root
@@ -341,16 +340,30 @@ class Cancelled(RuntimeError):
     pass
 
 
+def analyzer_command(account, schema, answer):
+    """Watchdog's tool-free Codex reviewer, matching the native reviewer contract."""
+    argv = ['codex', 'exec', '--ignore-user-config', '--ephemeral', '--skip-git-repo-check',
+            '--sandbox', 'read-only', '--model', 'gpt-6-luna']
+    for config in ('model_reasoning_effort="low"', 'developer_instructions='+json.dumps(RULES),
+                   'features.shell_tool=false', 'features.unified_exec=false',
+                   'features.multi_agent=false', 'features.hooks=false',
+                   'features.skip_host_skill_discovery=true', 'web_search="disabled"'):
+        argv += ['-c', config]
+    argv += ['--output-schema', str(schema), '--output-last-message', str(answer), '-']
+    prefixes = ('HERDR_', 'CLAUDE_CODE_', 'CODEX_', 'AI_MEMORY_', 'OPENAI_', 'ANTHROPIC_')
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(prefixes) and key != 'CLAUDECODE'}
+    env.update(WATCHDOG_ANALYZER='1', CODEX_HOME=str(account))
+    return argv, env
+
+
 def ask_codex(payload, cancel):
     account = os.environ.get('WATCHDOG_CODEX_HOME') or os.environ.get('CODEX_HOME') or str(Path.home() / '.codex')
-    runtime = bindings.engine()
-    analyzer = runtime.Analyzer(SimpleNamespace(kind='codex', account=account),
-                                rules=RULES, schema=SCHEMA, effort='low')
     with tempfile.TemporaryDirectory(prefix='watchdog-review-') as folder:
         root = Path(folder)
         schema, answer = root / 'schema.json', root / 'answer.json'
         schema.write_text(json.dumps(SCHEMA))
-        argv, env = analyzer.command(root, schema, answer)
+        argv, env = analyzer_command(account, schema, answer)
         process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, text=True, cwd=root, env=env, start_new_session=True)
         deadline, first = time.monotonic() + 90, True

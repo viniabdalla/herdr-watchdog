@@ -1,11 +1,5 @@
-//! Motor de identidade do Left Undone, so leitura: pane, terminal, harness e
-//! sessao nativa se confirmam entre si (porta de `left_undone/runtime.py`).
-//!
-//! O Watchdog usa este motor quando encontra uma instalacao do Left Undone
-//! (`locate`); sem ela o Python usa o `portable_runtime`, caminho que ainda
-//! so existe no Python (`IdentityError::Unsupported`, o binario encaminha).
-//! Nada aqui digita em pane: so leituras do Herdr (`agent list|get`,
-//! `pane process-info`) e de /proc.
+//! Watchdog identity engine: pane, terminal, harness, native session and account transcript.
+//! Reads Herdr and the foreground process table; never sends into a pane.
 use crate::error::{os_error, runtime, IdentityError};
 use crate::pathx;
 use crate::{Binding, Context};
@@ -18,12 +12,6 @@ const DAEMON_CLIENT: &str = "Codex runs on its shared background server (daemon)
 conversation this pane shows. Start it with codex --no-daemon, or ask it to run marker recovery.";
 const DAEMON_ORIGIN: &str = "the Codex background server (daemon) was started from this pane and announces other \
 panes' conversations here. Stop or restart that daemon outside Herdr before using this pane.";
-
-/// Primeira raiz com `left_undone/runtime.py` (a ordem e a do Python:
-/// `WATCHDOG_LEFT_UNDONE_ROOT`, depois os pais do executavel `left-undone`).
-pub fn locate(roots: &[PathBuf]) -> Option<PathBuf> {
-    roots.iter().find(|r| r.join("left_undone/runtime.py").is_file()).cloned()
-}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProcInfo {
@@ -49,7 +37,7 @@ fn text(v: &Value) -> Option<&str> {
     v.as_str()
 }
 
-/// Mapeia a falha de uma leitura crua da Base (como `raw_herdr` do Left Undone) para o erro do motor.
+/// Mapeia a falha de uma leitura crua da Base (raw Herdr response) para o erro do motor.
 fn raw_error(error: RawError) -> IdentityError {
     match error {
         RawError::Timeout => runtime(HerdrError::Timeout.to_string()),
@@ -98,7 +86,7 @@ impl<'a> Engine<'a> {
         let env = self.environment(pid)?;
         let kind = self.read_text(pid, "comm")?.trim().to_string();
         if (kind != "codex" && kind != "claude")
-            || env.get("LEFT_UNDONE_ANALYZER").map_or(false, |v| !v.is_empty())
+            || env.get("WATCHDOG_ANALYZER").map_or(false, |v| !v.is_empty())
             || fields.get(4).map(String::as_str) == Some("0")
             || fields.get(2) != fields.get(5)
         {
@@ -142,7 +130,7 @@ impl<'a> Engine<'a> {
                 if env.get("HERDR_ENV").map(String::as_str) != Some("1")
                     || pane.is_empty()
                     || env.get("CODEX_THREAD_ID").map_or(false, |v| !v.is_empty())
-                    || env.get("LEFT_UNDONE_ANALYZER").map_or(false, |v| !v.is_empty())
+                    || env.get("WATCHDOG_ANALYZER").map_or(false, |v| !v.is_empty())
                 {
                     return Ok(None);
                 }

@@ -2,14 +2,13 @@
 use serde_json::Value;
 use std::{path::Path, process::Command, time::Duration};
 use watchdog_base::{disk, exec, herdr::Herdr, process::Process};
-use watchdog_identidade::{engine::Engine, link, roots, Context};
+use watchdog_identidade::{engine::Engine, link, Context};
 
 pub fn evidence(process: &Process, repo: &Path, file: &Path) -> Result<Value, String> {
     let api = Herdr::new(process.herdr_bin(), None);
     let home = process.env.home();
     let context = Context {
         home: home.clone(),
-        left_undone_state: roots::lu_state(&process.env, &home),
     };
     let motor = Engine::new(&api, &context);
     let mut binding = link::panel_leader(file, repo, &motor).map_err(|e| e.to_string())?;

@@ -17,7 +17,7 @@ fn main() {
     let env = |name: &str| std::env::var_os(name);
     let home = PathBuf::from(env("HOME").unwrap());
     let repo = pathx::resolve(std::path::Path::new(&args[0]));
-    let context = Context { home: home.clone(), left_undone_state: PathBuf::from(env("LEFT_UNDONE_STATE_DIR").unwrap()) };
+    let context = Context { home: home.clone() };
     let bin = env("HERDR_BIN_PATH").unwrap();
     let herdr = Herdr::new(bin.clone(), None);
     let engine = Engine::new(&herdr, &context);

@@ -2,8 +2,7 @@
 //! (DRAWERS.md, ficha da Identidade).
 //!
 //! Nunca faz: adivinhar a sessao por foco ou pasta; tratar o pane herdado por
-//! um comando como prova; gravar no estado do Left Undone (o banco so abre
-//! somente-leitura, ver `sqlite`); executar conteudo de um transcript (so e
+//! um comando como prova; ler estado de outro aplicativo; executar conteudo de um transcript (so e
 //! lido e interpretado como dado, ver `transcripts`); digitar em pane (nenhuma
 //! chamada de envio parte daqui, so leituras do Herdr; a unica mutacao e `report-agent-session`,
 //! que anuncia a sessao ja provada). O Religar mora em `relink`: aqui nasce o pedido e o texto do
@@ -21,10 +20,8 @@ pub mod progress;
 pub mod pathx;
 pub mod relink;
 pub mod repository;
-pub mod roots;
 pub mod select;
 pub mod serve;
-pub mod sqlite;
 pub mod store;
 pub mod transcripts;
 
@@ -37,8 +34,6 @@ use std::path::PathBuf;
 #[derive(Debug, Clone)]
 pub struct Context {
     pub home: PathBuf,
-    /// Estado do Left Undone (`lu_state()`), de onde so se le.
-    pub left_undone_state: PathBuf,
 }
 
 use std::path::Path;
@@ -60,7 +55,7 @@ pub fn verify(engine: &engine::Engine, binding: &Binding) -> Result<(), Identity
         Ok(_) => Ok(()),
         Err(IdentityError::Runtime(detail)) => Err(IdentityError::Runtime(format!(
             "Conversation identity changed or is unavailable. Reopen Watchdog and select the conversation again. \
-             Left Undone detail: {detail}"
+             Watchdog identity detail: {detail}"
         ))),
         Err(other) => Err(other),
     }

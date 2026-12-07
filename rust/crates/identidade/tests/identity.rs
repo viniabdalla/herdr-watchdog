@@ -37,12 +37,10 @@ fn two_candidates_on_the_same_pane_require_a_choice() {
     }
 }
 
-// #96 line 19: project mismatch diagnostics must not suggest Left Undone commands.
 #[test]
-fn no_candidate_does_not_recommend_left_undone_commands() {
+fn no_candidate_has_watchdog_diagnostics() {
     let error = select(&[binding("p1", "s1")], Some("p2"), None, None).unwrap_err().to_string();
     assert!(error.contains("No verified conversation matches"), "{error}");
-    assert!(!error.contains("left-undone list"), "{error}");
 }
 
 #[test]
@@ -62,7 +60,6 @@ fn binding_key_is_the_python_one() {
     assert_eq!(binding("p1", "s1").key(), "765a8443c2a3ebb971467b4d566b8ca0cddd8fdcb384a4e0dfcc2ffd92c4027e");
 }
 
-// ---- Left Undone: so leitura ---------------------------------------------------------------
 
 fn make_db(dir: &Path, key: &str, project: &str) -> PathBuf {
     let db = dir.join("state.db");
@@ -73,10 +70,13 @@ fn make_db(dir: &Path, key: &str, project: &str) -> PathBuf {
     db
 }
 
+// #97 L26: only transcript cwd establishes the project, never an external registry.
 #[test]
-fn the_left_undone_database_is_byte_identical_after_identity_calls() {
+fn external_database_cannot_override_transcript_project() {
     let dir = scratch("db");
-    let b = binding("p1", "s1");
+    let mut b = binding("p1", "s1");
+    b.history = dir.join("session.jsonl").display().to_string();
+    std::fs::write(&b.history, json!({"sessionId":"s1", "cwd": dir}).to_string()).unwrap();
     let db = make_db(&dir, &b.key(), "/projeto/x");
     let before = std::fs::read(&db).unwrap();
     let listing = |d: &Path| {
@@ -85,9 +85,9 @@ fn the_left_undone_database_is_byte_identical_after_identity_calls() {
         names
     };
     let files = listing(&dir);
-    let context = Context { home: dir.clone(), left_undone_state: dir.clone() };
+    let context = Context { home: dir.clone() };
     for _ in 0..3 {
-        assert_eq!(repository::binding_project(&b, &context), Some(PathBuf::from("/projeto/x")));
+        assert_eq!(repository::binding_project(&b, &context), Some(dir.clone()));
         // sessao sem registro: cai no transcript (inexistente) e nada e criado
         assert_eq!(repository::binding_project(&binding("p1", "outra"), &context), None);
     }
@@ -99,10 +99,10 @@ fn the_left_undone_database_is_byte_identical_after_identity_calls() {
 #[test]
 fn a_missing_or_foreign_database_is_just_no_record() {
     let dir = scratch("nodb");
-    let context = Context { home: dir.clone(), left_undone_state: dir.join("none") };
+    let context = Context { home: dir.clone() };
     assert_eq!(repository::binding_project(&binding("p", "s"), &context), None);
     std::fs::write(dir.join("state.db"), b"not a database").unwrap();
-    let context = Context { home: dir.clone(), left_undone_state: dir.clone() };
+    let context = Context { home: dir.clone() };
     assert_eq!(repository::binding_project(&binding("p", "s"), &context), None);
     assert_eq!(std::fs::read(dir.join("state.db")).unwrap(), b"not a database");
     std::fs::remove_dir_all(&dir).ok();
@@ -129,11 +129,11 @@ fn only_the_interactive_foreground_agent_counts() {
     fake_proc(&root, 10, "claude", "34816", "10", "10", &[("HERDR_PANE_ID", "p1"), ("CLAUDE_CONFIG_DIR", "/acc")]);
     fake_proc(&root, 11, "claude", "0", "11", "11", &[("HERDR_PANE_ID", "p2")]); // sem terminal
     fake_proc(&root, 12, "claude", "34816", "12", "99", &[("HERDR_PANE_ID", "p3")]); // segundo plano
-    fake_proc(&root, 13, "codex", "34816", "13", "13", &[("HERDR_PANE_ID", "p4"), ("LEFT_UNDONE_ANALYZER", "1")]);
+    fake_proc(&root, 13, "codex", "34816", "13", "13", &[("HERDR_PANE_ID", "p4"), ("WATCHDOG_ANALYZER", "1")]);
     fake_proc(&root, 14, "bash", "34816", "14", "14", &[("HERDR_PANE_ID", "p5")]);
     fake_proc(&root, 15, "codex", "34816", "15", "15", &[("HERDR_PANE_ID", "p6"), ("CODEX_HOME", "/cx")]);
     let herdr = watchdog_base::herdr::Herdr::new("herdr-que-nao-e-chamado", None);
-    let context = Context { home: PathBuf::from("/home/u"), left_undone_state: PathBuf::from("/x") };
+    let context = Context { home: PathBuf::from("/home/u") };
     let mut engine = Engine::new(&herdr, &context);
     engine.proc_root = root.clone();
     let mut found = engine.processes();

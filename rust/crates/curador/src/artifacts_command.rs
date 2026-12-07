@@ -7,7 +7,6 @@
 //! sao respondidas aqui, com as mesmas chamadas ao Herdr que o Python faz.
 use watchdog_base::env::Env;
 use watchdog_base::route::Answer;
-use watchdog_identidade::roots::{lu_roots, lu_state};
 use serde_json::Value;
 use std::io::Write;
 use std::path::PathBuf;
@@ -71,8 +70,7 @@ pub fn run(argv: &[String], env: &Env, out: &mut dyn Write, err: &mut dyn Write)
     }
     let Some((repo, target)) = parse(argv) else { return Answer::NotMine };
     let home = env.home();
-    let Some(_) = engine::locate(&lu_roots(env, &home)) else { return Answer::NotMine };
-    let context = Context { home: home.clone(), left_undone_state: lu_state(env, &home) };
+    let context = Context { home: home.clone() };
     let herdr = Herdr::new(env.get("HERDR_BIN_PATH").unwrap_or("herdr"), None);
     let motor = engine::Engine::new(&herdr, &context);
     let repo = pathx::resolve(&PathBuf::from(repo));
