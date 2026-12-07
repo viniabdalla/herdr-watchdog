@@ -380,9 +380,9 @@ Herdr.call = lambda self, *a: ({'panes': f.live} if a[:2] == ('pane', 'list') el
                                {'agent': next(p for p in f.live if p['pane_id'] == a[2])} if a[:2] == ('agent', 'get') else {})
 from watchdog_app import progress_agents
 slow = progress_agents.Agents.poll
-def poll(self):
+def poll(self, session=None):
     time.sleep(1.5)
-    return slow(self)
+    return slow(self, session=session)
 progress_agents.Agents.poll = poll
 import watchdog_app.progress_ui as ui
 try: curses.wrapper(ui.panel, f.repo, f.file)

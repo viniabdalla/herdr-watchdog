@@ -99,12 +99,13 @@ class Agents:
         self.collapsed = {}
         self.sent = set()
         self.leader_pane = None
+        self.session = None
         self.leader_problem = ''
         self.trusted = {}
         self.candidates = (float('-inf'), [])
 
     # -- reading -----------------------------------------------------------
-    def poll(self):
+    def poll(self, session=None):
         from .progress_notices import rows as notice_rows
         result = [RULE_ROW(1), ('AGENTES', 'ready', None)]
         group = long_run.record(self.repo) or {}
@@ -135,7 +136,8 @@ class Agents:
         self.leader_problem = ''
         try:
             if self.binding_file:
-                session = Session.for_panel(self.binding_file, self.repo, link=True)
+                session = session or Session.for_panel(self.binding_file, self.repo, link=True)
+                self.session = session
                 if self.binding_file != session.file:
                     self.progress = Progress(self.repo, session.file)
                 self.binding_file = session.file
@@ -190,7 +192,7 @@ class Agents:
 
         if leader:
             state, usage = describe({'binding': leader}, live.get(leader['pane']), self.cache, trusted=self.trusted)
-            view = self.progress.poll()
+            view = self.progress.poll(session=session)
             kind = 'working' if state == 'Trabalhando' else 'blocked' if state == 'Bloqueado' else 'idle'
             segments = [(f"Líder · {leader['pane']} · {state} · ", None)] + context(usage)
             result.append((''.join(s for s, _ in segments), None,
@@ -369,6 +371,8 @@ class Agents:
             return 'Unblock de ' + item.ticket + ' já enviado ao líder'
         if not self.leader_pane:
             raise RuntimeError('Líder indisponível; religue o painel')
+        if self.session is not None:
+            self.session.verify(force=True)  # #94: sending never waits for the passive cache.
         message = 'Unblock de ' + item.ticket + ' enviado ao líder'
         if send is None:
             from .pane_delivery import DeliveryPending, send as deliver

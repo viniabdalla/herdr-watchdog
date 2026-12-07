@@ -884,6 +884,8 @@ class TasksUI:
         return True
 
     def handle(self, key):
+        if self.session.binding and getattr(self.session, 'link', False):
+            self.session.refresh_leader(force=True)
         if self.mode == 'quit_confirm':
             return self.handle_quit(key)
         if key == '\x11':

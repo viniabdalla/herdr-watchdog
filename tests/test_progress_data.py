@@ -94,7 +94,8 @@ class ProgressTests(unittest.TestCase):
 
     def test_pty_refreshes_native_plan_and_new_turn_preserves_project_counts(self):
         terminal=Terminal(['python3','-B','-c',BOOT,str(self.repo),str(self.file),str(SCRIPT.parents[1]/'tests')],
-            dict(os.environ,TERM='xterm-256color',WATCHDOG_STATE_DIR=str(self.repo/'state')))
+            dict(os.environ,TERM='xterm-256color',WATCHDOG_STATE_DIR=str(self.repo/'state'),
+                 XDG_STATE_HOME=str(self.repo/'xdg')))
         self.addCleanup(terminal.close)
         # Spec #21 L43: without a checklist the SESSION section is hidden.
         self.assertTrue(terminal.wait_for('AGENTES'),terminal.output.decode(errors='replace'))

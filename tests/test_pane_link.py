@@ -105,7 +105,9 @@ class TasksLinkTests(unittest.TestCase):
         before = self.box.herdr.calls()
         os.write(terminal.master, b'\x1b')
         self.wait(terminal, 'Cancelled')
-        self.assertEqual(self.box.herdr.calls()[len(before):], [])
+        # #94: a key rechecks identity; cancelling still performs no mutation.
+        self.assertTrue(all(c['args'][:2] in (['agent', 'get'], ['agent', 'list'])
+                            for c in self.box.herdr.calls()[len(before):]))
         self.assertEqual(self.sent(), [])
         self.assertFalse(list((self.box.root / 'wstate').rglob('long-run*')) or list((self.box.root / 'state').rglob('*group*')))
 

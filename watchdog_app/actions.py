@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from dataclasses import asdict
 import json
+import time
 from pathlib import Path
 
 from . import bindings
@@ -24,12 +25,16 @@ class Session:
         self.runtime = None
         self.link = link
         self.problem = ''
+        self._candidate_key = None
+        self._candidate_checked = float('-inf')
         if self.file:
             data = json.loads(self.file.read_text())
             if Path(data['repo']).resolve() != self.repo:
                 raise RuntimeError('Binding belongs to another project')
             self.runtime = bindings.engine()
             self.binding = self.runtime.Binding(**data['binding'])
+            if self.binding.history:
+                self._candidate_key = (self.binding.kind, self.binding.session, self.binding.pane, self.binding.terminal)
             if link:
                 # The link is the pane (spec #66): nothing about the conversation is proved here.
                 self.refresh_leader()
@@ -55,7 +60,7 @@ class Session:
             return f'{self.binding.pane} · {self.binding.kind} · {self.binding.session[:8]}'
         return f'{self.binding.kind} · {self.binding.pane} · {self.binding.session[:8]}'
 
-    def leader(self, api=None):
+    def leader(self, api=None, *, force=False):
         """Who is in the leader's pane now (spec #66): the agent, or `LeaderGone` with one sentence.
 
         The only conditions are that the pane exists and hosts Claude or Codex. The binding follows
@@ -65,10 +70,12 @@ class Session:
         agent = pane_link.agent_in(api, self.binding.pane)
         previous = self.binding
         self.binding = pane_link.live_binding(previous, agent)
-        if self.binding is not previous or not self.binding.history:
-            # A new conversation, or one whose transcript the engine could not see yet (it appears with its
-            # first reply): ask again, so nothing about the session is remembered as a condition.
+        key = (self.binding.kind, self.binding.session, self.binding.pane, self.binding.terminal)
+        now = time.monotonic()
+        if force or key != self._candidate_key or (not self.binding.history and now - self._candidate_checked >= 60):
+            # #94: remember misses too; live pane identity is still read on every check.
             self.binding = self.known_candidate(self.binding) or self.binding
+            self._candidate_key, self._candidate_checked = key, now
         return agent
 
     def known_candidate(self, binding):
@@ -93,6 +100,8 @@ class Session:
         agent = pane_link.agent_in(api, pane)
         binding = pane_link.synthesized(session.runtime, api, pane, agent)
         session.binding = session.known_candidate(binding) or binding
+        session._candidate_key = (binding.kind, binding.session, binding.pane, binding.terminal)
+        session._candidate_checked = time.monotonic()
         return session
 
     def choose(self, pane, api=None):
@@ -112,18 +121,18 @@ class Session:
         self.binding, self.problem = binding, ''
         return binding
 
-    def refresh_leader(self):
+    def refresh_leader(self, *, force=False):
         """`leader()` for a panel that keeps running: the reason a send would be refused, never a crash."""
         try:
-            self.leader()
+            self.leader(force=force)
             self.problem = ''
         except RuntimeError as error:
             self.problem = str(error)
         return self.problem
 
-    def verify(self):
+    def verify(self, *, force=False):
         if self.link:
-            return self.leader()
+            return self.leader(force=force)
         if self.binding is None:
             raise RuntimeError('No conversation binding. Open this panel with watchdog first.')
         data = json.loads(self.file.read_text())
@@ -173,7 +182,7 @@ class Session:
         return True
 
     @classmethod
-    def for_panel(cls, file, repo, *, allow_unavailable=False, link=False):
+    def for_panel(cls, file, repo, *, allow_unavailable=False, link=False, previous=None, force=False):
         """Follow only correlated Watchdog redirects; the final identity is live verified.
 
         With `link`, the final file is read as the leader's pane (spec #66) and nothing is proved."""
@@ -182,6 +191,12 @@ class Session:
         if Path(data['repo']).resolve() != Path(repo).resolve():
             raise RuntimeError('Panel redirect belongs to another project')
         if link:
+            if previous is not None and previous.file == current:
+                stored = previous.runtime.Binding(**data['binding'])
+                if stored.pane != previous.binding.pane:
+                    previous.binding = stored
+                previous.refresh_leader(force=force)
+                return previous
             return cls(current, repo, link=True)
         return cls(current, repo, follow=True, allow_unavailable=allow_unavailable)
 
@@ -202,6 +217,8 @@ class Session:
             for operation in operations(store, self.repo):
                 if operation['state'] not in SETTLED:
                     raise RuntimeError('Clean sessions '+operation['state']+'; press c in Tasks to retry or close it before sending new work')
+            if self.link:
+                self.verify(force=True)  # #94: a send bypasses even a remembered discovery miss.
             yield
 
     def dispatch(self, snapshot, ids, queued=False):
