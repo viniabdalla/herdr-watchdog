@@ -255,3 +255,30 @@ class PanelPresenceCacheTests(unittest.TestCase):
         self.assertFalse(writer.is_alive())
         self.assertTrue(record.exists(), 'pruning must not unlink the new live record')
         self.assertEqual(panel_presence.progress_hint(self.repo, None, self.loaded), '')
+
+    def test_partial_tasks_refresh_lazily_creates_and_reuses_both_caches(self):
+        # #94 event-driven presence / cached TODO and #77 L37-39: partial Tasks views reload safely.
+        from test_triage import TriageUITests, TEXT
+        fixture = TriageUITests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        ui = fixture.ui
+        (ui.repo / 'TODO.md').write_text(TEXT)
+        ui.binding_file = None
+        ui.session.successor_file = lambda: None
+        ui.job.poll.return_value = None
+        ui.job.running = False
+        original = Path.glob
+        with patch.object(Path, 'glob', autospec=True, side_effect=original) as scan, \
+                patch.object(Snapshot, 'parse', wraps=Snapshot.parse) as parse:
+            for _ in range(20):
+                ui.refresh()
+            self.assertEqual(scan.call_count, 1)
+            self.assertEqual(parse.call_count, 1)
+            presence, reader = ui.presence, ui.todo_reader
+            ui.handle('down')
+            ui.refresh()
+            self.assertIs(ui.presence, presence)
+            self.assertIs(ui.todo_reader, reader)
+            self.assertEqual(scan.call_count, 2)
+            self.assertEqual(parse.call_count, 1)
