@@ -247,12 +247,16 @@ def _panel(screen, repo, binding_file=None):
     selected=offset=0;notice='';armed=None;closing=None
     from .progress_agents import Agents
     agents=Agents(repo,binding_file)
-    state=dict(binding_file=binding_file,progress=Progress(repo,binding_file),clean=Controller(repo),width=80,session=None,force=threading.Event())
+    state=dict(binding_file=binding_file,progress=Progress(repo,binding_file),clean=Controller(repo),width=80,session=None,force=threading.Event(),runs=RunStore(cache=True))
 
     def compute():
         session = None
         force = state['force'].is_set()
         state['force'].clear()
+        if force:
+            state['runs'].invalidate()
+            if hasattr(agents, 'invalidate'):
+                agents.invalidate()
         try:
             if state['binding_file']:
                 session=Session.for_panel(state['binding_file'],Path(repo),link=True,previous=state['session'],force=force)
@@ -264,7 +268,7 @@ def _panel(screen, repo, binding_file=None):
                             for text, color, _ in state['clean'].rows()]
         except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
             cleanup_rows = [('Session · ' + str(error), 'blocked', None)]
-        return rows(repo, progress=state['progress'], width=state['width'], agents=agents, session=session) + cleanup_rows
+        return rows(repo, store=state['runs'], progress=state['progress'], width=state['width'], agents=agents, session=session) + cleanup_rows
 
     refresher=Refresher(compute)
     refresher.start()

@@ -104,6 +104,54 @@ class Agents:
         self.leader_problem = ''
         self.trusted = {}
         self.candidates = (float('-inf'), [])
+        self.candidate_key = None
+        self.candidate_probed = float('-inf')
+
+    def invalidate(self):
+        self.candidate_key = None
+        self.trusted.clear()
+
+    def current_candidates(self, records, live):
+        needed = set()
+        for record in records:
+            pane = live.get(record.get('pane'))
+            if not pane or pane.get('terminal_id') != record.get('terminal'):
+                continue
+            native = pane.get('agent_session') or {}
+            sid = native.get('value') if native.get('kind') == 'id' else None
+            cwd = pane.get('foreground_cwd') or pane.get('cwd')
+            if (not sid or pane.get('agent') not in ('codex', 'claude') or not cwd
+                    or (record.get('session') and record['session'] != sid)):
+                continue
+            if Path(cwd).resolve().is_relative_to(Path(record['worktree']).resolve()):
+                needed.add((record['pane'], record['terminal'], pane['agent'], sid))
+        key = frozenset(needed)
+        taken, cached = self.candidates
+        known = {(b.pane, b.terminal, b.kind, b.session) for b in cached
+                 if b.history and Path(b.history).is_file()}
+        now = time.monotonic()
+        replaced = False
+        if key == self.candidate_key and needed and now - self.candidate_probed >= 10:
+            self.candidate_probed = now
+            probe = getattr(bindings.engine(), 'process_info', None)
+            if probe:
+                for actor in cached:
+                    if (actor.pane, actor.terminal, actor.kind, actor.session) not in needed:
+                        continue
+                    try:
+                        info = probe(actor.pid)
+                        replaced = (not info or any(info.get(field) != getattr(actor, field)
+                                                   for field in ('started', 'account', 'kind', 'pane')))
+                    except (OSError, RuntimeError, ValueError, TypeError):
+                        replaced = True
+                    if replaced:
+                        break
+        if key != self.candidate_key or replaced or (needed - known and now - taken >= 10):
+            cached, _ = bindings.engine().candidates() if needed else ([], [])
+            self.candidates = (now, cached)
+            self.candidate_key = key
+            self.candidate_probed = now
+        return cached
 
     # -- reading -----------------------------------------------------------
     def poll(self, session=None):
@@ -148,12 +196,7 @@ class Agents:
                 leader = asdict(session.binding)
                 live = {p['pane_id']: p for p in Herdr().call('pane', 'list', '--workspace', leader['workspace'])['panes']}
                 if records:
-                    # Spec #21 L43: the process scan is the costliest read; reuse it briefly.
-                    taken, cached = self.candidates
-                    if time.monotonic() - taken >= 10:
-                        cached, _ = bindings.engine().candidates()
-                        self.candidates = (time.monotonic(), cached)
-                    candidates = cached
+                    candidates = self.current_candidates(records, live)
         except (OSError, RuntimeError, ValueError, KeyError, TypeError):
             live = {}  # Hide stale usage when the leader's identity cannot be verified.
         if not live and records:
@@ -274,6 +317,10 @@ class Agents:
         usage = None
         if actor:
             _, usage = describe({'binding': actor}, pane, self.cache, on_verified=read_activity, trusted=self.trusted)
+            if not verified:
+                taken, cached = self.candidates
+                # Keep the failed lookup negative until the retry window, a pane change or input.
+                self.candidates = (taken, [b for b in cached if asdict(b) != actor])
         self.activities = {k: v for k, v in self.activities.items()
                            if k[0] != record.get('pane') or (verified and k == key)}
 

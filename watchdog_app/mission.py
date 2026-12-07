@@ -7,7 +7,7 @@ from pathlib import Path
 import time
 import uuid
 
-from .store import atomic, state_root
+from .store import atomic, state_root, file_stamp
 from .todo import locked
 from .mission_scope import capture, overlaps
 
@@ -140,8 +140,29 @@ class SupersededReview(RuntimeError):
 
 
 class RunStore:
-    def __init__(self, root=None):
+    def __init__(self, root=None, *, cache=False):
         self.root = Path(root) if root is not None else state_root() / 'runs'
+        # Panel-only read views; writers and ordinary callers keep fresh mutable loads.
+        self._cache = {} if cache else None
+        self._folder = None
+        self._paths = None
+
+    def invalidate(self):
+        if self._cache is not None:
+            self._cache.clear()
+
+    def _view(self, path):
+        stamp = file_stamp(path, follow_symlinks=True)
+        previous = self._cache.get(path)
+        if previous is None or previous[0] != stamp:
+            try:
+                value = json.loads(path.read_text())
+            except (OSError, ValueError) as error:
+                value = error
+            previous = self._cache[path] = (stamp, value)
+        if isinstance(previous[1], Exception):
+            raise previous[1].with_traceback(None)
+        return previous[1]
 
     def path(self, identity):
         if str(uuid.UUID(identity)) != identity:
@@ -156,9 +177,19 @@ class RunStore:
 
     def list(self, repo):
         result = []
-        for path in self.root.glob('*.json'):
-            run = json.loads(path.read_text())
-            if run['repo'] == str(Path(repo).resolve()):
+        project = str(Path(repo).resolve())
+        if self._cache is not None:
+            folder = file_stamp(self.root, follow_symlinks=True)
+            if self._paths is None or folder != self._folder:
+                self._paths = tuple(self.root.glob('*.json'))
+                self._folder = folder
+                self._cache = {p: value for p, value in self._cache.items() if p in self._paths}
+            paths = self._paths
+        else:
+            paths = self.root.glob('*.json')
+        for path in paths:
+            run = self._view(path) if self._cache is not None else json.loads(path.read_text())
+            if run['repo'] == project:
                 result.append(run)
         return sorted(result, key=lambda run: run['created'], reverse=True)
 

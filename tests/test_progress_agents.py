@@ -268,3 +268,50 @@ finally:f.doCleanups()
             '--ticket','T1','--etapa','2','--resumo','duplicate'])
         self.assertEqual(result,1)
         self.assertEqual(target.read_bytes(),before)
+
+    def test_idle_positive_candidates_reuse_live_pane_identity_and_input_forces(self):
+        # #94 round 3 item 4–5: no full process scan for unchanged known pane identities.
+        from watchdog_app import bindings
+        runtime = bindings.engine()
+        original = runtime.candidates
+        monitor = self.monitor()
+        with patch.object(runtime, 'candidates', side_effect=original) as scans:
+            for now in range(0, 200, 10):
+                with patch('watchdog_app.progress_agents.time.monotonic', return_value=now):
+                    monitor.poll()
+            self.assertEqual(scans.call_count, 1)
+            self.live[1]['agent_session'] = {'kind': 'id', 'value': 'replacement'}
+            monitor.poll()
+            self.assertEqual(scans.call_count, 2)
+            monitor.invalidate(); monitor.poll()
+            self.assertEqual(scans.call_count, 3)
+
+    def test_known_candidate_pid_replacement_is_seen_without_a_pane_session_change(self):
+        # #94 round 3 / Does not change: a resumed process in the same pane is still rediscovered.
+        from dataclasses import replace
+        from watchdog_app import bindings
+        runtime=bindings.engine()
+        current=self.worker
+        runtime.process_info=lambda pid:dict(started=current.started,account=current.account,
+                                              kind=current.kind,pane=current.pane)
+        with patch.object(runtime,'candidates',side_effect=lambda:([self.leader,current],[])) as scans:
+            monitor=self.monitor()
+            with patch('watchdog_app.progress_agents.time.monotonic',return_value=0):monitor.poll()
+            current=replace(current,pid=current.pid+1,started='replacement')
+            with patch('watchdog_app.progress_agents.time.monotonic',return_value=10):monitor.poll()
+            self.assertEqual(scans.call_count,2)
+            self.assertEqual(next(b.pid for b in monitor.candidates[1] if b.session==current.session),current.pid)
+
+    def test_failed_candidate_verification_is_a_bounded_negative_cache(self):
+        # #94 round 3 item 4–5: an unverifiable executor must not cause a full scan every refresh.
+        from watchdog_app import bindings
+        runtime=bindings.engine()
+        def verify(binding):
+            if binding.session==self.worker.session:raise RuntimeError('process replaced')
+        runtime.verify=verify
+        original=runtime.candidates
+        with patch.object(runtime,'candidates',side_effect=original) as scans:
+            monitor=self.monitor()
+            for now in (0,1,5,9,10,12):
+                with patch('watchdog_app.progress_agents.time.monotonic',return_value=now):monitor.poll()
+            self.assertEqual(scans.call_count,2)

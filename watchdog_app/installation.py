@@ -6,8 +6,9 @@ import shlex
 import subprocess
 import sys
 import venv
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from .compat import shell_command
+from .store import file_stamp
 
 ROOT = Path(__file__).resolve().parents[1]
 OWNER = '.watchdog-install.json'
@@ -20,6 +21,30 @@ class LoadedRevision:
     branch: str
     revision: str
     channel: str
+    _status_cache: dict = field(default_factory=dict, init=False, compare=False, repr=False)
+
+    def invalidate(self):
+        self._status_cache.pop('stamp', None)
+
+    def _ref_paths(self):
+        marker = next((root / '.git' for root in (self.root, *self.root.parents)
+                       if (root / '.git').exists()), self.root / '.git')
+        gitdir = marker
+        paths = []
+        if marker.is_file():
+            text = marker.read_text().strip()
+            if not text.startswith('gitdir: '):
+                raise OSError('Invalid checkout gitdir')
+            gitdir = (marker.parent / text[8:]).resolve()
+            paths.append(marker)
+        common = gitdir
+        link = gitdir / 'commondir'
+        paths.append(link)
+        if link.is_file():
+            common = (gitdir / link.read_text().strip()).resolve()
+        paths.extend((gitdir / 'HEAD', gitdir / self.branch, common / self.branch,
+                      common / 'packed-refs', common / 'shallow'))
+        return tuple(dict.fromkeys(paths))
 
     @staticmethod
     def _git(root, *args):
@@ -38,12 +63,25 @@ class LoadedRevision:
 
     def status(self):
         try:
-            tip = self._git(self.root, 'rev-parse', '--verify', self.branch)
-            if tip == self.revision:
-                return self.channel, 0
-            self._git(self.root, 'merge-base', '--is-ancestor', self.revision, tip)
-            return self.channel, int(self._git(self.root, 'rev-list', '--count', self.revision + '..' + tip))
-        except (OSError, subprocess.SubprocessError, ValueError):
+            paths = self._status_cache.get('paths')
+            if paths is not None:
+                stamp = tuple(file_stamp(path, follow_symlinks=True) for path in paths)
+                if self._status_cache.get('stamp') == stamp:
+                    return self._status_cache['value']
+            paths = self._ref_paths()
+            stamp = tuple(file_stamp(path, follow_symlinks=True) for path in paths)
+            try:
+                tip = self._git(self.root, 'rev-parse', '--verify', self.branch)
+                if tip == self.revision:
+                    value = self.channel, 0
+                else:
+                    self._git(self.root, 'merge-base', '--is-ancestor', self.revision, tip)
+                    value = self.channel, int(self._git(self.root, 'rev-list', '--count', self.revision + '..' + tip))
+            except (OSError, subprocess.SubprocessError, ValueError):
+                value = None
+            self._status_cache.update(paths=paths, stamp=stamp, value=value)
+            return value
+        except (OSError, ValueError):
             return None
 
 

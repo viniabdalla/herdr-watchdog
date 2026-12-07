@@ -13,7 +13,7 @@ import threading
 import time
 
 from . import bindings, long_run
-from .store import atomic, state_root
+from .store import atomic, state_root, file_stamp
 from .todo import change, single_line, plain
 from .transcripts import evidence_tail
 
@@ -154,6 +154,28 @@ def latest_reply(binding):
     if not latest['text'].strip():return None
     latest['key'] = hashlib.sha256((str(latest['id']) + '\0' + latest['text']).encode()).hexdigest()
     return latest
+
+
+class ReplyReader:
+    """A panel's latest reply, reused only while the native transcript is unchanged."""
+    def __init__(self):
+        self.key = self.value = None
+
+    def invalidate(self):
+        self.key = None
+
+    def read(self, binding):
+        path = binding.history
+        key = (binding.kind, binding.session, path, file_stamp(path) if path else None)
+        if self.key != key:
+            try:
+                value = latest_reply(binding)
+            except (OSError, RuntimeError, ValueError) as error:
+                value = error
+            self.key, self.value = key, value
+        if isinstance(self.value, Exception):
+            raise self.value.with_traceback(None)
+        return dict(self.value) if self.value is not None else None
 
 
 # A deliberately restricted claim vocabulary, not a general semantic classifier.
