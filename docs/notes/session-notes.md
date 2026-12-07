@@ -38,8 +38,16 @@ Legenda: 🟢 feito · 🟡 em andamento · 🔴 precisa de você
   mostra só as entregas do projeto (T68)
 - 🟢 07/12 tarde · testes quebraram ao juntar;
   uma rodada de correção consertou
-- 🟡 07/12 tarde · T70 (sem Left Undone)
-  em andamento
+- 🟢 07/12 tarde · issues #95 e #96 fechadas
+- 🟢 07/12 tarde · T70 juntado: o Watchdog
+  reconhece Claude e Codex sem o Left Undone
+- 🟡 07/12 tarde · painéis ainda pesados: o
+  Tasks gasta ~25% cada. Causa: o aviso
+  "Progress fechado" checava tudo 2x/s.
+  Você decidiu: o aviso passa a ser por
+  evento. Correção (FIX2) em andamento
+- 🟢 07/12 tarde · pedido do Reorganize
+  anotado na Triagem
 
 ## ▶ Próximo run do líder
 Leva 1, as três juntas:
@@ -84,5 +92,5 @@ Não mexa no Left Undone nem no mod do Claude.
    do líder.
 3. 🔴 Dar ok para juntar na main e enviar,
    quando a leva terminar.
-4. 🔴 Deixar o líder reiniciar os 6 painéis
+4. 🟢 Deixar o líder reiniciar os 6 painéis
    (wA, w3, w13) para medir a CPU do T67.
