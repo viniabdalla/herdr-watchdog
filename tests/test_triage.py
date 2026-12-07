@@ -104,6 +104,9 @@ class TriageUITests(unittest.TestCase):
         self.fixture.setUp()
         self.addCleanup(self.fixture.doCleanups)
         self.ui = self.fixture.ui
+        # #94: partial Tasks views also read presence; keep their runtime isolated.
+        runtime = patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.ui.repo / 'runtime'))
+        runtime.start(); self.addCleanup(runtime.stop)
         self.ui.result = None
         self.ui.next_deliveries = float("inf")
         self.ui.screen.height, self.ui.screen.width = 14, 60

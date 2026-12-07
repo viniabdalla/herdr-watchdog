@@ -1,6 +1,6 @@
 """Interactive project tasks, explicit routing and confirmed Codex suggestions."""
 import curses
-from functools import lru_cache
+from functools import cached_property, lru_cache
 import os
 from pathlib import Path
 from dataclasses import asdict
@@ -137,6 +137,15 @@ def verification_prompt(tasks):
 
 
 class TasksUI:
+    @cached_property
+    def presence(self):
+        return ProgressHint()
+
+    @cached_property
+    def todo_reader(self):
+        from .todo import SnapshotReader
+        return SnapshotReader()
+
     def __init__(self, screen, repo, binding_file):
         self.screen, self.repo = screen, Path(repo).resolve()
         self.loaded_revision = LoadedRevision.capture()
@@ -161,10 +170,7 @@ class TasksUI:
         self.palette = colors()
         self.clean = Controller(self.repo)
         self.binding_file = binding_file
-        self.presence = ProgressHint()
         self.progress_hint = ''
-        from .todo import SnapshotReader
-        self.todo_reader = SnapshotReader()
         self.next_reconnect = 0
         self.next_leader_check = 0
         self.leader_problem = ''
@@ -894,8 +900,7 @@ class TasksUI:
         return True
 
     def handle(self, key):
-        if hasattr(self, 'presence'):
-            self.presence.invalidate()
+        self.presence.invalidate()
         if self.session.binding and getattr(self.session, 'link', False):
             self.session.refresh_leader(force=True)
         if self.mode == 'quit_confirm':
