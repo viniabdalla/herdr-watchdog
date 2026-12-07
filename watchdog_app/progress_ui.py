@@ -158,7 +158,7 @@ def progress_bar(done, total, width):
     return '[' + '█' * filled + '░' * (size - filled) + ']'
 
 
-def rows(repo, store=None, *, progress=None, width=80, agents=None):
+def rows(repo, store=None, *, progress=None, width=80, agents=None, session=None):
     result, history_rows = [], []
     try:
         snapshot = Snapshot.read(repo)
@@ -203,8 +203,10 @@ def rows(repo, store=None, *, progress=None, width=80, agents=None):
     except (OSError, ValueError, KeyError, TypeError) as error:
         result.append(('Entregas · ' + str(error), 'blocked', None))
     from .progress_agents import Agents
-    result.extend((agents or Agents(repo)).poll())
-    result.extend(session_rows((progress or Progress(repo)).poll(), width))
+    agents = agents or Agents(repo)
+    progress = progress or Progress(repo)
+    result.extend(agents.poll(session=session) if session is not None else agents.poll())
+    result.extend(session_rows(progress.poll(session=session) if session is not None else progress.poll(), width))
     try:
         result.extend(run_rows(repo, store))
     except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
@@ -235,12 +237,16 @@ def panel(screen, repo, binding_file=None):
     selected=offset=0;notice='';armed=None;closing=None
     from .progress_agents import Agents
     agents=Agents(repo,binding_file)
-    state=dict(binding_file=binding_file,progress=Progress(repo,binding_file),clean=Controller(repo),width=80)
+    state=dict(binding_file=binding_file,progress=Progress(repo,binding_file),clean=Controller(repo),width=80,session=None,force=threading.Event())
 
     def compute():
+        session = None
+        force = state['force'].is_set()
+        state['force'].clear()
         try:
             if state['binding_file']:
-                session=Session.for_panel(state['binding_file'],Path(repo),link=True)
+                session=Session.for_panel(state['binding_file'],Path(repo),link=True,previous=state['session'],force=force)
+                state['session']=session
                 if session.file!=Path(state['binding_file']):
                     state['binding_file']=session.file;state['progress']=Progress(repo,session.file)
                 if not session.problem:state['clean'].poll(session.binding)
@@ -248,7 +254,7 @@ def panel(screen, repo, binding_file=None):
                             for text, color, _ in state['clean'].rows()]
         except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
             cleanup_rows = [('Session · ' + str(error), 'blocked', None)]
-        return rows(repo, progress=state['progress'], width=state['width'], agents=agents) + cleanup_rows
+        return rows(repo, progress=state['progress'], width=state['width'], agents=agents, session=session) + cleanup_rows
 
     refresher=Refresher(compute)
     refresher.start()
@@ -275,6 +281,9 @@ def panel(screen, repo, binding_file=None):
                 put(screen,i-offset+3,text,palette.get(color,0)|attr)
         put(screen,h-1,notice or FOOTER,curses.A_DIM)
         screen.refresh();key=screen.getch()
+        if key != -1:
+            state['force'].set()
+            refresher.now()
         if closing is not None and key!=-1:
             # Spec #21 L41: only Y closes; any other key cancels and is consumed.
             target,closing=closing,None

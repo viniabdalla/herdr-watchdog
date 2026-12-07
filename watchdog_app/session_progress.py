@@ -174,10 +174,11 @@ class Progress:
         self.session = self.reader = self.checklist = None
         self.source = None
 
-    def poll(self):
+    def poll(self, session=None):
         if not self.binding_file: return View('unavailable', 'No conversation binding; open Progress with Watchdog')
         try:
             # Whoever is in the leader's pane now (spec #66; ticket #71): nothing about the session is stored.
+            if session is not None: self.session, self.binding_file = session, session.file
             if self.session is None: self.session = Session(self.binding_file, self.repo, link=True)
             if Path(json.loads(Path(self.binding_file).read_text())['repo']).resolve() != Path(self.repo).resolve():
                 raise RuntimeError('Binding belongs to another project')
@@ -185,7 +186,8 @@ class Progress:
             if target:
                 self.session = Session.for_panel(target, self.repo, link=True)
                 self.binding_file = self.session.file
-            self.session.verify()
+            if session is None: self.session.verify(force=False)
+            elif session.problem: raise RuntimeError(session.problem)
             binding = self.session.binding
             if not binding.history:
                 return View('unavailable', 'Aguardando a primeira resposta da sessão nova')

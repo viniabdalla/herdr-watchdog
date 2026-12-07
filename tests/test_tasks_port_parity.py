@@ -92,6 +92,12 @@ class Panel:
             screen = self.read(.1)
         return screen
 
+    def wait_effect(self, predicate, timeout=20):
+        # #94: process discovery on input may outlast a fixed repaint delay.
+        until = time.monotonic() + timeout
+        while not predicate() and self.process.poll() is None and time.monotonic() < until:
+            self.read(.1)
+
     def close(self):
         if self.process.poll() is None:
             self.process.terminate()
@@ -313,6 +319,7 @@ class TasksActionsParity(unittest.TestCase):
         p.key('\x15')  # Ctrl-U edits the command rather than mutating TODO.
         p.key('$retro custom')
         p.key('\r', 2)
+        p.wait_effect(lambda: bool(self.texts(box)))
         self.assertEqual(self.texts(box), ['$retro custom'])
         self.assertEqual((box.repo / 'TODO.md').read_bytes(), before)
         self.assertIsNone(self.group(box))
@@ -403,6 +410,7 @@ Path(sys.argv[sys.argv.index('--output-last-message')+1]).write_text(Path(os.env
         p.key('a')
         self.assertEqual((box.repo / 'TODO.md').read_bytes(), before)
         p.key('y')
+        p.wait_effect(lambda: '[x]' in (box.repo / 'TODO.md').read_text())
         self.assertIn('[x]', (box.repo / 'TODO.md').read_text())
         self.assertEqual(self.texts(box), [])
 

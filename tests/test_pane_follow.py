@@ -65,6 +65,15 @@ class ArtifactsFollowTests(unittest.TestCase):
             self.box.herdr.clear_calls()
             seen.append(self.box.observe(self.box.run(binary, args)))
         reference, subject = seen
+        # #94: cached Python identity reads need not repeat Rust's process scans.
+        # Compare each distinct read; outcomes, state and mutation calls remain exact.
+        for observed in (subject, reference):
+            reads = []
+            for call in observed['herdr']:
+                if call['args'][:2] in (['agent', 'get'], ['agent', 'list']) and call in reads:
+                    continue
+                reads.append(call)
+            observed['herdr'] = reads
         self.assertEqual(subject, reference)
         return subject
 
@@ -209,6 +218,7 @@ class PanelsFollowTests(unittest.TestCase):
         self.assertNotIn(b'unavailable', terminal.output)
         terminal.output = b''
         new_session(self.box, self.leader, 'fresh-3333', [reply('Segunda conversa')])  # its first reply lands
+        os.write(terminal.master, b'j')  # #94: interaction bypasses the 60 s transcript retry.
         self.wait_asks(2)
         self.assertEqual([a['reply'] for a in self.asks()], ['Primeira conversa', 'Segunda conversa'])
         self.assertEqual(json.loads(self.file.read_text())['binding']['session'], 'old-1111')  # nothing re-stored
