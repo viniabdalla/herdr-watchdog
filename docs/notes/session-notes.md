@@ -41,11 +41,12 @@ Legenda: 🟢 feito · 🟡 em andamento · 🔴 precisa de você
 - 🟢 07/12 tarde · issues #95 e #96 fechadas
 - 🟢 07/12 tarde · T70 juntado: o Watchdog
   reconhece Claude e Codex sem o Left Undone
-- 🟡 07/12 tarde · painéis ainda pesados: o
-  Tasks gasta ~25% cada. Causa: o aviso
-  "Progress fechado" checava tudo 2x/s.
-  Você decidiu: o aviso passa a ser por
-  evento. Correção (FIX2) em andamento
+- 🟢 07/12 tarde · painéis leves: o aviso
+  "Progress fechado" agora é por evento
+  (sua decisão). Os 6 painéis somavam 1,05
+  núcleo; agora 0,09. Issue #94 fechada
+- 🟢 07/12 noite · leva 1 e T70 prontos na
+  dev, todos os testes passando
 - 🟢 07/12 tarde · pedido do Reorganize
   anotado na Triagem
 

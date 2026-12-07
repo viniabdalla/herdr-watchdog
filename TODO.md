@@ -246,27 +246,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Aceite:
     Pressing the button in a workspace with a leader, the Watchdog panels and live plus integrated workers (fake Herdr test) closes only the integrated/replaced worker panes, gives every tab and pane its role label, and shows a tab → who table; a second press changes nothing.
 ## Em andamento
-- [ ] T67 (#94) Preview panes stop rescanning every process when the leader is not recognised
-  ID: fa9ca608-7f48-4852-914b-f3b1db3a8979
-  Resumo:
-    19 idle Watchdog panes use 2.7 CPU cores: Session.leader() reruns bindings.discover on every check when the leader is not recognised. Remember the answer per (kind, session, pane, terminal) and recheck only on change, every 60 s, or on a key/click/send.
-  Origem: pedido-humano
-  Referência: issue #94 (docs/issues/94-t67-preview-panes-stop-rescanning.md); opened by the herdr-master leader (wR:p1) at Vini's request on 2026-12-04; analysis in the Fable session wR:p11; accepted from Triagem by Vini on 2026-12-07
-  Execução:
-    Integrated 2026-12-07 (branch 6b30736, merge a72370a) plus FIX-L1 (da1d96c). Integration gate green except the pre-existing test_artifacts_plugin_port failure (.watchdog/run/2026-12-07/leva1-integracao-2.log).
-    Left: restart the 6 real panels on the integrated code and measure CPU for 10 min (needs Vini ok); close the issue.
-  Aceite:
-    The criteria of issue #94 (sum of the 19 panes below 0.3 core, no pane above 3%).
-- [ ] T70 (#97) Watchdog identifies conversations without Left Undone
-  ID: bf94a225-62fe-4400-9e26-59e7baaea52c
-  Resumo:
-    Watchdog's own engine verifies Claude and Codex; no import, state read, send or companion panel from left-undone-herdr.
-  Origem: pedido-humano
-  Referência: issue #97 (docs/issues/97-t70-identity-without-left-undone.md); Vini on 2026-12-07
-  Execução:
-    Dispatched 2026-12-07 (group leva2-t70, executor wA:p24, worktree .worktrees/T70). T69 and T67 are integrated.
-  Aceite:
-    The criteria of issue #97.
 ## Próximo
 - [ ] [Feature] Progress read-only tests are missing from the drawer card that T62 touched
   ID: d8e202b0-4668-48b0-b8c3-dca3997428a6
@@ -370,6 +349,26 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-07 T67 (#94) Preview panes stop rescanning every process when the leader is not recognised
+  ID: fa9ca608-7f48-4852-914b-f3b1db3a8979
+  Resumo:
+    19 idle Watchdog panes use 2.7 CPU cores: Session.leader() reruns bindings.discover on every check when the leader is not recognised. Remember the answer per (kind, session, pane, terminal) and recheck only on change, every 60 s, or on a key/click/send.
+  Origem: pedido-humano
+  Referência: issue #94 (docs/issues/94-t67-preview-panes-stop-rescanning.md); opened by the herdr-master leader (wR:p1) at Vini's request on 2026-12-04; analysis in the Fable session wR:p11; accepted from Triagem by Vini on 2026-12-07
+  Execução:
+    Integrated 2026-12-07: 6b30736 + fix rounds FIX-L1 (da1d96c) and FIX2-L1 (event-driven Progress hint, Vini decision; dead presence pruned; TODO/runs/version badge/curator tail reread only on change). Real panels, 10 min: 0.093 core total, max 2.69% (was 1.05 core). Gate green (.watchdog/run/2026-12-07/final2-integracao.log). Issue closed.
+  Aceite:
+    The criteria of issue #94 (sum of the 19 panes below 0.3 core, no pane above 3%).
+- [x] 2026-12-07 T70 (#97) Watchdog identifies conversations without Left Undone
+  ID: bf94a225-62fe-4400-9e26-59e7baaea52c
+  Resumo:
+    Watchdog's own engine verifies Claude and Codex; no import, state read, send or companion panel from left-undone-herdr.
+  Origem: pedido-humano
+  Referência: issue #97 (docs/issues/97-t70-identity-without-left-undone.md); Vini on 2026-12-07
+  Execução:
+    Integrated 2026-12-07 (5864da0, fixture fix 391270f). Without left-undone in PATH: Claude wA:p1 and Codex wA:p25 recognised, Python and Rust; no Left Undone reference in code. Gate green. Issue still open: closing waits for Vini.
+  Aceite:
+    The criteria of issue #97.
 - [x] 2026-12-07 T69 (#96) A project reached by two paths still finds its leader
   ID: 87f51c8c-b897-4dd7-9714-31e4e9cc44a8
   Resumo:

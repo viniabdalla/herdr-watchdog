@@ -1,11 +1,11 @@
 ---
 number: 94
 title: "Preview panes stop rescanning every process when the leader is not recognised"
-state: open
+state: closed
 labels: ["ready-for-agent"]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/94
 blocked_by: []
-updated: 2026-12-04
+updated: 2026-12-07
 ---
 
 ## Problem
@@ -44,15 +44,8 @@ What each pane shows, keys and buttons, the rhythm of Entregas / long_run / TODO
 - Separate question (possibly another ticket): why the herdr-master leader wR:p1 is "not recognised" — maybe `discover`'s repository filter (`repository_sessions`) when the conversation started in another folder.
 
 
-## Leader note, 2026-12-07: second cause and Vini's decision
+## Comentários
 
-After T67 was integrated, the 6 real panels measured 1.05 core over 10 min (Progress 3-6%, Tasks 27-36%).
-Profiling an idle Tasks: ~2 refreshes/s, ~85% of each spent in `panel_presence.progress_hint`
-(the "Progress fechado / em outra versão" hint, T62): it read every presence record (~900, all but 7
-left dead by tests) and walked every `/proc/*/cmdline`. TODO.md was also reparsed on every refresh.
-Vini's decision: the hint becomes event-driven. Progress removes its own record on exit; Tasks
-recomputes only when the presence folder changes (inotify, else folder mtime), checks only the shown
-Progress pid for crashes, and the full `/proc` walk is removed. Dead records are pruned, tests stop
-writing to the real folder, TODO.md is reparsed only when it changes. Done in fix round FIX2-L1
-(.watchdog/run/2026-12-07/leva1-correcoes-2.md); the 10-min measurement on the real panels decides
-the acceptance.
+### 2026-12-07T21:47:19Z · viniabdalla
+
+T67 concluído: commits 6b30736 (merge a72370a), FIX-L1 da1d96c, FIX2-L1 1c39b89/1f34d38/d74ca76 (merges c2219cf, 09b2ba4, 54df5dd). Testes: cargo build/test OK; suíte Python completa OK (7 skips); 5 suítes FULL_CONTROLS OK (.watchdog/run/2026-12-07/final2-integracao.log). Medição dos 6 painéis reais (Tasks/Progress em wA, w3, w13), 10 min: total 0,093 núcleo; maior painel 2,69% (antes: 1,05 núcleo, Tasks 27-36%). Além da descoberta do líder em cache: aviso "Progress fechado / outra versão" por evento (decisão do Vini), fichas de presença mortas removidas, testes isolados da pasta real, TODO/runs/selo de versão/cauda da curadoria relidos só quando mudam.
