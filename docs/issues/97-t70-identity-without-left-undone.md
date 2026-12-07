@@ -1,7 +1,7 @@
 ---
 number: 97
 title: "T70: Watchdog identifies conversations without Left Undone"
-state: open
+state: closed
 labels: ["enhancement", "ready-for-agent"]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/97
 blocked_by: [96]
@@ -42,3 +42,10 @@ Behavior wanted:
 Left Undone itself (code, install, state, panels) and the Claude Code Left Undone mod. Watchdog never writes to either.
 
 Drawer: Identidade (engine, project of a conversation); Entrega (send); Painéis UI and Base (layout slot removed). Blocked by #96 (same comparison code).
+
+
+## Comentários
+
+### 2026-12-07T21:48:19Z · viniabdalla
+
+T70 concluído: commit b19ffae + a46d736 (merges 5864da0, 391270f). Testes: cargo build/test OK; suíte Python completa OK (7 skips); 5 suítes FULL_CONTROLS OK (.watchdog/run/2026-12-07/final2-integracao.log). Aceite: com left-undone fora do PATH, `watchdog list` reconhece líder Claude (wA:p1) e Codex (wA:p25) em Python e Rust; painéis reais reconhecem os líderes Claude; grep left.?undone em watchdog_app, tools e rust/crates: 0 ocorrências.
