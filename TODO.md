@@ -4,7 +4,7 @@ status: ativo
 area: pessoal
 prioridade: alta
 resumo: Painéis Herdr para tarefas de projetos, progresso das sessões e arquivos criados pela IA
-atualizado: 2026-12-04
+atualizado: 2026-12-07
 motivo:
 ---
 
@@ -153,16 +153,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Aguarda a triagem do Vini.
   Aceite:
     a definir na triagem
-- [ ] [Bug] ENTREGAS PARADAS panels list held deliveries from every project and hide the uncertain one
-  ID: 63548b7f-e4d9-4f8e-808d-2ed1693b846d
-  Resumo:
-    Tasks and Progress read every record in the shared pane-locks folder, so one project's panel shows other projects' held deliveries; a delivery left "uncertain" does not show up at all.
-  Origem: sugestao-agente
-  Referência: watchdog_app/pane_delivery.py:283 (held_deliveries), rust/crates/entrega/src/held.rs:111 (panel_lines)
-  Execução:
-    Found in the 2026-12-03 leader session. Filter by the project's panes or repo, and list uncertain records with their release hint.
-  Aceite:
-    a definir na triagem
 - [ ] [Bug] Delivery confirmation trusts an empty composer instead of a positive check
   ID: a813445a-03dd-4cfe-8048-8912fe9fa1bf
   Resumo:
@@ -215,8 +205,28 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Bloqueado por: decisão do Vini sobre despachar.
   Aceite:
     The criteria of issue #94 (sum of the 19 panes below 0.3 core, no pane above 3%).
+- [ ] [Bug] versions update-test stops a panel and reports "Pane ocupado após encerrar" without starting the new one
+  ID: 685a5897-8b52-45b4-a56b-54184a885234
+  Resumo:
+    On 2026-12-07 `watchdog-dev versions update-test --workspace wA --target-root <dev>` sent SIGINT to wA:p3 (Tasks), then refused with "Pane ocupado após encerrar: wA:p3" and left the pane on a bare shell; wA:p4 was not touched. The leader relaunched both by hand with the command target_command builds.
+  Origem: sugestao-agente
+  Referência: watchdog_app/panel_rollout.py:111 (replace_panel), T63 (#90)
+  Execução:
+    The check right after the old process exits sees a short-lived foreground process (likely the shell's prompt hook); wait until only the shell is in the foreground, within the deadline, before refusing.
+  Aceite:
+    a definir na triagem
 ## Em andamento
 ## Próximo
+- [ ] T68 (#95) ENTREGAS PARADAS shows only the panel's own project, uncertain deliveries included
+  ID: 63548b7f-e4d9-4f8e-808d-2ed1693b846d
+  Resumo:
+    Tasks and Progress list every project's held deliveries from the shared pane-locks folder and skip uncertain ones. Filter by the project's panes (leader, executors, workspaces of this repo) and list uncertain ones with their release hint.
+  Origem: sugestao-agente
+  Referência: issue #95 (docs/issues/95-t68-held-deliveries-per-project.md); accepted from Triagem by Vini on 2026-12-07 as the next task
+  Execução:
+    Pode começar já.
+  Aceite:
+    The criteria of issue #95.
 - [ ] [Feature] Progress read-only tests are missing from the drawer card that T62 touched
   ID: d8e202b0-4668-48b0-b8c3-dca3997428a6
   Resumo:
