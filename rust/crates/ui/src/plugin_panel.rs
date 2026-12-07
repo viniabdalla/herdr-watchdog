@@ -6,7 +6,7 @@ use watchdog_identidade::{
     discover,
     engine::Engine,
     link, pathx, roots,
-    select::{select, Selection},
+    select::{select_project, Selection},
     Context,
 };
 
@@ -47,7 +47,7 @@ pub fn run(args: &[String], process: &Process) -> Answer {
         };
         let api = Herdr::new(process.herdr_bin(), None);
         let motor = Engine::new(&api, &ctx);
-        let (candidates, _) = discover(&motor, &repo).map_err(|e| e.to_string())?;
+        let (candidates, errors) = discover(&motor, &repo).map_err(|e| e.to_string())?;
         let pane = process.env.get("WATCHDOG_PANE").or_else(|| {
             if process.env.get("WATCHDOG_SESSION").is_none() {
                 context["focused_pane_id"].as_str()
@@ -62,7 +62,7 @@ pub fn run(args: &[String], process: &Process) -> Answer {
         };
         let binding = match binding {
             Some(binding) => binding,
-            None => match select(&candidates, process.env.get("WATCHDOG_PANE"), process.env.get("WATCHDOG_SESSION"), None).map_err(|e| e.to_string())? {
+            None => match select_project(&candidates, process.env.get("WATCHDOG_PANE"), process.env.get("WATCHDOG_SESSION"), None, &repo, &errors).map_err(|e| e.to_string())? {
                 Selection::One(binding) => binding,
                 Selection::ChoiceRequired(choices) if process.env.tty => match crate::picker::choose_conversation(&choices) {
                     Some(binding) => binding,

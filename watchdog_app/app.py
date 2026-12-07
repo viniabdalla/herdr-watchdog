@@ -359,7 +359,7 @@ def main(argv=None):
             binding = pane_leader(candidates, args)
             if binding is None:
                 binding = bindings.select(candidates, pane=args.pane, session=args.session,
-                                          thread=os.environ.get('CODEX_THREAD_ID'))
+                                          thread=os.environ.get('CODEX_THREAD_ID'), repo=repo, errors=errors)
         except bindings.ChoiceRequired as choice:
             if not tty:
                 print(json.dumps(open_selector(Herdr(), repo, pane=args.pane,

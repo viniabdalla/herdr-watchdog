@@ -37,10 +37,12 @@ fn two_candidates_on_the_same_pane_require_a_choice() {
     }
 }
 
+// #96 line 19: project mismatch diagnostics must not suggest Left Undone commands.
 #[test]
-fn no_candidate_names_the_native_registry() {
+fn no_candidate_does_not_recommend_left_undone_commands() {
     let error = select(&[binding("p1", "s1")], Some("p2"), None, None).unwrap_err().to_string();
-    assert!(error.contains("Check Herdr native registration with `left-undone list`"), "{error}");
+    assert!(error.contains("No verified conversation matches"), "{error}");
+    assert!(!error.contains("left-undone list"), "{error}");
 }
 
 #[test]

@@ -8,7 +8,7 @@
 use crate::roots::{lu_roots, lu_state};
 use crate::{
     discover, engine,
-    select::{select, Selection},
+    select::{select_project, Selection},
     verify, Binding, Context, IdentityError,
 };
 use watchdog_base::env::Env;
@@ -105,7 +105,7 @@ pub fn run(argv: &[String], env: &Env, out: &mut dyn Write, err: &mut dyn Write)
             writeln!(out, "{}", dumps(&value, STATE)).ok();
             return Ok(Answer::Exit(0));
         }
-        let selected = select(&candidates, pane.as_deref(), session.as_deref(), env.raw("CODEX_THREAD_ID"))?;
+        let selected = select_project(&candidates, pane.as_deref(), session.as_deref(), env.raw("CODEX_THREAD_ID"), &repo, &errors)?;
         let binding = match selected {
             Selection::One(binding) => binding,
             Selection::ChoiceRequired(_) if env.tty => return Ok(Answer::NotMine),

@@ -40,7 +40,7 @@ def main(argv=None):
             binding=None
     if binding is None:
         try:
-            binding=bindings.select(candidates,pane=os.environ.get('WATCHDOG_PANE'),session=os.environ.get('WATCHDOG_SESSION'))
+            binding=bindings.select(candidates,pane=os.environ.get('WATCHDOG_PANE'),session=os.environ.get('WATCHDOG_SESSION'),repo=repo,errors=errors)
         except bindings.ChoiceRequired as choice:
             import curses
             from .picker import choose_conversation

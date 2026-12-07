@@ -90,6 +90,40 @@ pub fn binding_project(binding: &Binding, context: &Context) -> Option<PathBuf> 
 }
 
 pub fn repository_sessions(bindings: Vec<Binding>, repository: &Path, context: &Context) -> Result<Vec<Binding>, IdentityError> {
+    Ok(repository_sessions_with_paths(bindings, repository, context)?.0)
+}
+
+/// Directory identity survives bind mounts, unlike canonical path text.
+pub fn same_project(left: &Path, right: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let (Ok(a), Ok(b)) = (std::fs::metadata(left), std::fs::metadata(right)) {
+            return a.dev() == b.dev() && a.ino() == b.ino();
+        }
+    }
+    pathx::resolve(left) == pathx::resolve(right)
+}
+
+pub fn repository_sessions_with_paths(
+    bindings: Vec<Binding>, repository: &Path, context: &Context,
+) -> Result<(Vec<Binding>, Vec<String>), IdentityError> {
     let root = project_root(repository, context)?;
-    Ok(bindings.into_iter().filter(|b| binding_project(b, context).as_deref() == Some(root.as_path())).collect())
+    let had_candidates = !bindings.is_empty();
+    let mut selected = Vec::new();
+    let mut compared = Vec::new();
+    for binding in bindings {
+        if let Some(project) = binding_project(&binding, context) {
+            compared.push(project.display().to_string());
+            if same_project(&project, &root) {
+                selected.push(binding);
+            }
+        }
+    }
+    let mut errors = Vec::new();
+    if had_candidates && selected.is_empty() {
+        let paths = if compared.is_empty() { "unknown".into() } else { compared.join(", ") };
+        errors.push(format!("Project paths compared: requested {}; conversations {}.", root.display(), paths));
+    }
+    Ok((selected, errors))
 }
