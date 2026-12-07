@@ -95,3 +95,9 @@ pub fn git_raw(repo: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
         Err(_) => Err("Git failed or timed out; outcome is uncertain and was not retried".into()),
     }
 }
+
+/// Shared repository identity across linked worktrees. Non-repositories keep their own path.
+pub fn repository_key(repo: &Path) -> std::path::PathBuf {
+    git(repo, &["rev-parse", "--path-format=absolute", "--git-common-dir"])
+        .map(|s| crate::disk::resolve(Path::new(&s))).unwrap_or_else(|_| crate::disk::resolve(repo))
+}

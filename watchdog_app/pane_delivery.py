@@ -280,8 +280,8 @@ def queue_state_path(pending):
     return pending.with_name(prefix_of(pending)+'.stalled.json')
 
 
-def held_deliveries(now=None, root=None):
-    """The deliveries waiting or held for two minutes, oldest first, for Tasks and Progress (spec #66).
+def held_deliveries(now=None, root=None, *, panes=None):
+    """Read-only held view, optionally restricted to project panes (#95 lines 23–25).
 
     Read only: the saved records are never changed, and a record that disappears mid-read is skipped, so a
     closed delivery leaves the lines on the next read."""
@@ -290,24 +290,31 @@ def held_deliveries(now=None, root=None):
     for path in sorted(root.glob('*.pending.json')) + sorted(root.glob('*.queued.*.json')):
         try:
             job = json.loads(path.read_text())
-            if not isinstance(job, dict) or not stalled(job, now):
+            if not isinstance(job, dict):
+                continue
+            if panes is not None and job.get('pane') not in panes:
+                continue
+            since = (job.get('last_progress_at') or job.get('created_at')) if job.get('phase') == 'uncertain' else stalled_since(job)
+            if since is None or (time.time() if now is None else now) - since < STALL_AFTER:
                 continue
             found.append(dict(id=delivery_id(job, path), pane=job['pane'], session=job.get('session'),
-                              phase=job['phase'], since=stalled_since(job), excerpt=excerpt(job['text']),
+                              phase=job['phase'], since=since, excerpt=excerpt(job['text']),
                               release=release_text(job['pane'])))
         except (OSError, ValueError, KeyError, TypeError):
             continue
-    return sorted(found, key=lambda item: item['since'])
+    return sorted(found, key=lambda item: (item['since'], item['id']))
 
 
 def panel_lines(items):
-    """The lines Tasks and Progress print for the stalled deliveries: a header, then two lines for each."""
+    """A header and at most three deliveries, then +N more (#95 line 27)."""
     if not items:
         return []
     lines = ['ENTREGAS PARADAS ('+str(len(items))+')']
-    for item in items:
-        state = 'parada' if item['phase'] == 'held' else 'aguardando o compositor'
+    for item in items[:3]:
+        state = {'held': 'parada', 'uncertain': 'incerta'}.get(item['phase'], 'aguardando o compositor')
         lines += [item['pane']+' · '+state+' · '+item['excerpt'], '  libera: '+item['release']]
+    if len(items) > 3:
+        lines.append('+'+str(len(items)-3)+' more')
     return lines
 
 

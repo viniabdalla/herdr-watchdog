@@ -238,7 +238,9 @@ impl Monitor {
         } else if let Err(e) = &snapshot {
             rows.push(row(format!("PROJECT · {e}"), "blocked"));
         }
-        let held = watchdog_entrega::held::panel_lines(self.process.pane_locks().root());
+        let panes = watchdog_despacho::project_deliveries::project_panes(&self.process, &self.repo, self.file.as_deref());
+        let deliveries = watchdog_entrega::held::panel_deliveries(&watchdog_entrega::Entrega::from_process(&self.process), &panes);
+        let held = watchdog_entrega::held::panel_lines(&deliveries);
         if !held.is_empty() {
             rows.extend(held.into_iter().map(|t| row(t, "blocked")));
             rows.push(row("", ""));
