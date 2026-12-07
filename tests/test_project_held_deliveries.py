@@ -5,7 +5,7 @@ import os
 import subprocess
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 from test_parity import REFERENCE, SUBJECT
 import test_tasks_port_parity as tasks_parity
@@ -15,6 +15,44 @@ from watchdog_app import pane_delivery
 
 class ProjectHeldPanels(unittest.TestCase):
     box = tasks_parity.TasksPortParity.box
+
+    def test_no_records_never_queries_project_panes(self):
+        # #94 L39: passive delivery reads must not add discovery work while idle.
+        from watchdog_app.project_deliveries import held_deliveries
+        box = self.box()
+        with patch.dict(os.environ, box.env), patch('watchdog_app.project_deliveries.Herdr') as api:
+            self.assertEqual(held_deliveries(box.repo), [])
+            api.assert_not_called()
+
+    def test_workspace_scan_is_cached_but_delivery_records_stay_fresh(self):
+        # #94 L34,39 and #95 L23-25: one scan in 20 rounds; new local records still appear.
+        from watchdog_app.project_deliveries import held_deliveries
+        box = self.box()
+        self.seed(box, 'w1:p1', 'FIRST')
+        api = Mock()
+        api.prefix = ['herdr']
+        api.call.return_value = {'workspaces': []}
+        with patch.dict(os.environ, box.env), patch('watchdog_app.project_deliveries.Herdr', return_value=api), \
+                patch('watchdog_app.project_deliveries.time.monotonic', return_value=100):
+            for _ in range(20):
+                self.assertEqual(len(held_deliveries(box.repo, box.root/'binding.json')), 1)
+            api.call.assert_called_once_with('workspace', 'list')
+            self.seed(box, 'w1:p1', 'SECOND')
+            self.assertEqual(held_deliveries(box.repo, box.root/'binding.json')[0]['excerpt'], 'SECOND')
+        with patch.dict(os.environ, box.env), patch('watchdog_app.project_deliveries.Herdr', return_value=api), \
+                patch('watchdog_app.project_deliveries.time.monotonic', return_value=161):
+            held_deliveries(box.repo, box.root/'binding.json')
+        self.assertEqual(api.call.call_count, 2)
+
+    def test_unavailable_workspace_lookup_keeps_known_local_deliveries(self):
+        # #95 L23-24: unavailable workspace evidence does not hide the linked leader's delivery.
+        from watchdog_app.project_deliveries import held_deliveries
+        box = self.prepare()
+        api = Mock()
+        api.prefix = ['herdr']
+        api.call.side_effect = RuntimeError('Herdr unavailable')
+        with patch.dict(os.environ, box.env), patch('watchdog_app.project_deliveries.Herdr', return_value=api):
+            self.assertEqual([row['excerpt'] for row in held_deliveries(box.repo, box.root/'binding.json')], ['LOCAL'])
 
     def seed(self, box, pane, delivery, phase='held', age=300):
         with patch.dict(os.environ, box.env):

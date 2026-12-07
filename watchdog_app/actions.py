@@ -86,7 +86,8 @@ class Session:
             return None
         same = [b for b in candidates if (b.kind, b.session, b.pane, b.terminal) ==
                 (binding.kind, binding.session, binding.pane, binding.terminal)]
-        return same[0] if len(same) == 1 else None
+        # Keep the runtime's binding interface, including its canonical store key.
+        return self.runtime.Binding(**asdict(same[0])) if len(same) == 1 else None
 
     @classmethod
     def for_pane(cls, pane, repo, api=None):

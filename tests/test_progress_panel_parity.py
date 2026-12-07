@@ -187,6 +187,9 @@ class ProgressPanelParityTests(unittest.TestCase):
         from test_held_delivery_parity import HeldDeliveryTests, job
         for binary in dict.fromkeys((tp.REFERENCE, tp.SUBJECT)):
             box = self.box()
+            # #95 L23-24: an unbound panel needs workspace evidence to admit its project's deliveries.
+            box.herdr._edit(lambda state: state.update(workspaces=[dict(
+                workspace_id='w1', worktree=dict(checkout_path=str(box.repo)))]))
             seed = HeldDeliveryTests()
             pending = Path(seed.seed(box, dict(pending=job('wait','Waiting message','waiting'),
                                                second=job('held','Held message','held'))))
