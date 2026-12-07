@@ -15,6 +15,15 @@ def state_root():
         'herdr-watchdog')))
 
 
+def file_stamp(path, *, follow_symlinks=False):
+    """Cheap identity/version of a local input; never reads its contents."""
+    try:
+        value = Path(path).stat() if follow_symlinks else Path(path).lstat()
+        return value.st_dev, value.st_ino, value.st_mtime_ns, value.st_size, value.st_mode
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+
+
 def atomic(path, value):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     temporary = path.with_suffix('.tmp.' + str(os.getpid()))

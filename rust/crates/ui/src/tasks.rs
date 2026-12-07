@@ -249,6 +249,7 @@ impl Tasks {
             }
             let input = event::read().map_err(|e| e.to_string())?;
             self.presence.invalidate();
+            if let Some(loaded) = &self.loaded_revision { loaded.invalidate(); }
             self.progress_hint = self.presence.read(&self.context.process, &self.context.repo, self.context.binding_file.as_deref(), self.loaded_revision.as_ref());
             let Event::Key(key) = input else {
                 continue;

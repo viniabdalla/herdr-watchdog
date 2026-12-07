@@ -29,3 +29,18 @@ fn main_and_dev_count_only_their_own_branch_since_start() {
     assert_eq!(dev.status(), None); // L22: never claim current after a rewind.
     std::fs::remove_dir_all(repo).unwrap();
 }
+
+#[test]
+fn subdirectories_follow_the_parent_checkouts_ref_changes() {
+    // #94 round 3 item 2: caching preserves Git's existing parent-checkout discovery.
+    let repo = std::env::temp_dir().join(format!("watchdog-revision-nested-{}", std::process::id()));
+    let nested = repo.join("src");
+    std::fs::create_dir_all(&nested).unwrap();
+    git(&repo, &["init", "-q", "-b", "main"]).unwrap();
+    commit(&repo, "base");
+    let loaded = LoadedRevision::capture(&nested).unwrap();
+    assert_eq!(loaded.status(), Some(("main", 0)));
+    commit(&repo, "next");
+    assert_eq!(loaded.status(), Some(("main", 1)));
+    std::fs::remove_dir_all(repo).unwrap();
+}

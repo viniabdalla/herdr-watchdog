@@ -60,7 +60,7 @@ class CleanSessionsUITests(unittest.TestCase):
     def test_released_panels_follow_successor_and_new_orchestrate_session(self):
         self.f.to_receipt();self.f.receive();op=fixture.clean.load(self.f.store,self.f.op['operation_id'])
         self.f.reply(self.f.old,'released',checkpoint=op['checkpoint'],successor=self.f.new.session);self.f.tick()
-        with patch.object(tasks_ui,'latest_reply',return_value=None):self.ui.refresh()
+        with patch('watchdog_app.curate.latest_reply',return_value=None):self.ui.refresh()
         self.assertEqual(self.ui.session.binding.session,self.f.new.session)
         self.assertEqual(json.loads(self.f.file.read_text())['panes'],{})
 
@@ -145,7 +145,7 @@ class CleanSessionsUITests(unittest.TestCase):
         fixture.clean.atomic(fixture.clean.folder(self.f.store,self.f.op['operation_id'])/'leader-proof.json',{'native':fixture.asdict(self.f.new)})
         self.f.tick();self.f.receive();op=fixture.clean.load(self.f.store,self.f.op['operation_id'])
         self.f.reply(self.f.old,'released',checkpoint=op['checkpoint'],successor=self.f.new.session);self.f.tick()
-        with patch.object(tasks_ui,'latest_reply',return_value=None):self.ui.refresh()
+        with patch('watchdog_app.curate.latest_reply',return_value=None):self.ui.refresh()
         self.ui.selected={self.ui.snapshot.tasks[0].id};self.ui.handle('o');self.ui.can_confirm=True;self.ui.handle('y')
         from watchdog_app.mission import RunStore
         run=RunStore(self.f.store.root/'runs').list(self.f.repo)[0]
@@ -173,5 +173,5 @@ class CleanSessionsUITests(unittest.TestCase):
         with patch.object(tasks_ui,'colors',return_value={}):reopened=tasks_ui.TasksUI(Screen(),self.f.repo,self.f.file)
         self.addCleanup(reopened.job.close)
         self.assertEqual(reopened.session.binding.session,third.session)
-        with patch.object(tasks_ui,'latest_reply',return_value=None):self.ui.refresh()
+        with patch('watchdog_app.curate.latest_reply',return_value=None):self.ui.refresh()
         self.assertEqual(self.ui.session.binding.session,third.session)

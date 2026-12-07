@@ -11,7 +11,7 @@ import time
 from .actions import Session, Busy
 from .herdr import Herdr
 from .pane_delivery import DeliveryPending
-from .curate import ReviewJob, Awaiting, latest_reply, apply_review
+from .curate import ReviewJob, Awaiting, apply_review
 from .todo import Snapshot, SECTIONS, change
 from .clean_sessions import SETTLED, defaults as clean_defaults
 from .clean_sessions_ui import Controller, Setup, confirmation_rows
@@ -145,6 +145,25 @@ class TasksUI:
     def todo_reader(self):
         from .todo import SnapshotReader
         return SnapshotReader()
+
+    @cached_property
+    def run_store(self):
+        from .mission import RunStore
+        return RunStore(cache=True)
+
+    @cached_property
+    def reply_reader(self):
+        from .curate import ReplyReader
+        return ReplyReader()
+
+    def invalidate_readers(self):
+        self.presence.invalidate()
+        self.run_store.invalidate()
+        self.reply_reader.invalidate()
+        self.next_check = 0
+        loaded = getattr(self, 'loaded_revision', None)
+        if loaded:
+            loaded.invalidate()
 
     def __init__(self, screen, repo, binding_file):
         self.screen, self.repo = screen, Path(repo).resolve()
@@ -379,7 +398,7 @@ class TasksUI:
                 not (self.clean.operation and self.clean.operation['state'] not in SETTLED)):
             self.next_check = time.monotonic() + 5
             try:
-                source = latest_reply(self.session.binding)
+                source = self.reply_reader.read(self.session.binding)
                 if source and source['key'] != self.last_auto_key and not self.job.running:
                     self.last_auto_key = source['key']
                     self.job.start(self.session, self.snapshot)
@@ -794,7 +813,7 @@ class TasksUI:
         from .mission import RunStore, run_status
         rows = []
         try:
-            for run in RunStore().list(self.repo):
+            for run in self.run_store.list(self.repo):
                 status = run_status(run)
                 if status['finished']:
                     continue
@@ -900,7 +919,7 @@ class TasksUI:
         return True
 
     def handle(self, key):
-        self.presence.invalidate()
+        self.invalidate_readers()
         if self.session.binding and getattr(self.session, 'link', False):
             self.session.refresh_leader(force=True)
         if self.mode == 'quit_confirm':
@@ -1298,7 +1317,7 @@ class TasksUI:
                     raw = screen.get_wch()
                 except curses.error:
                     continue
-                self.presence.invalidate()  # Includes clicks on empty space.
+                self.invalidate_readers()  # Includes clicks on empty space.
                 key = self.mouse() if raw == curses.KEY_MOUSE else keys.get(raw, raw)
                 if key is None:
                     continue
