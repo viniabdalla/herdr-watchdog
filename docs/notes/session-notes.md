@@ -47,6 +47,8 @@ Legenda: 🟢 feito · 🟡 em andamento · 🔴 precisa de você
   núcleo; agora 0,09. Issue #94 fechada
 - 🟢 07/12 noite · leva 1 e T70 prontos na
   dev, todos os testes passando
+- 🟢 07/12 noite · main atualizada e enviada
+  (nas e GitHub), issues #94 a #97 fechadas
 - 🟢 07/12 tarde · pedido do Reorganize
   anotado na Triagem
 
@@ -91,7 +93,7 @@ Não mexa no Left Undone nem no mod do Claude.
    tropico-homologacoes: 8 avisos parados.
 2. 🟢 Colar o prompt acima numa sessão nova
    do líder.
-3. 🔴 Dar ok para juntar na main e enviar,
+3. 🟢 Dar ok para juntar na main e enviar,
    quando a leva terminar.
 4. 🟢 Deixar o líder reiniciar os 6 painéis
    (wA, w3, w13) para medir a CPU do T67.
