@@ -4,7 +4,7 @@ status: ativo
 area: pessoal
 prioridade: alta
 resumo: Painéis Herdr para tarefas de projetos, progresso das sessões e arquivos criados pela IA
-atualizado: 2026-12-07
+atualizado: 2026-12-08
 motivo:
 ---
 
@@ -245,6 +245,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Follow the skill's five steps: map the workspace (tabs, panes, `kit listar` executors); close panes of workers whose ticket is integrated and issue closed, or whose attempt was replaced (worktree kept); rename tabs by role (leader tab "Líder + Watchdog + Auditor", one tab per worker "<ticket> <short subject>", retries "(tentativa N)", stale tabs "(antigo)"); rename panes with the same words (Líder, Auditor, Watchdog Tasks, Watchdog Progress, worker label); then show who is where. Short subjects come from the TODO ticket titles; labels in Portuguese. Leave running, blocked and not-yet-reviewed workers open. Not to be implemented until Vini asks.
   Aceite:
     Pressing the button in a workspace with a leader, the Watchdog panels and live plus integrated workers (fake Herdr test) closes only the integrated/replaced worker panes, gives every tab and pane its role label, and shows a tab → who table; a second press changes nothing.
+- [ ] [Feature] Auditoria externa: botão que faz o líder abrir um Fable na própria aba
+  ID: 9cacab3f-1eb4-4036-bb44-f0361bde1fc7
+  Resumo:
+    Um botão no Tasks pede ao líder (Claude ou Codex) que abra, na aba onde ele está, um pane novo com Fable em contexto limpo, somente leitura, para auditar o estado do projeto; o relatório volta ao líder. Substitui a Auditoria atual, que só funciona com líder Codex.
+  Origem: pedido-humano
+  Referência: Vini em 2026-12-08 (faz essa auditoria à mão hoje); watchdog_app/audit.py (exige líder Codex); docs/dispatch.md (revisores Standards/Spec pelo kit)
+  Execução:
+    Reuse `kit abrir` with a third reviewer type "Auditor" (`--harness claude --modelo claude-fable-5-1`), split in the leader's tab instead of a new tab; read-only contract pointing at TODO.md, Session Notes, open issues and the commit range; report in .watchdog/run/<date>/auditoria-*.md and one `watchdog aviso` to the leader. Button shown in "Mostrar ações" in the normal (not full-controls) mode, with preview before opening.
+  Aceite:
+    a definir na triagem
 ## Em andamento
 ## Próximo
 - [ ] [Feature] Progress read-only tests are missing from the drawer card that T62 touched
@@ -291,7 +301,7 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     A auditoria já existe. Falta observar a sessão nova na pasta do projeto e a entrega do relatório ao líder.
   Origem: pedido-humano
   Execução:
-    O run 4d9a065c-b879-4f18-b95e-6f8fbb2e081e integrou d7f5ca1 em 4803b90. Auditoria está disponível no modo de controles completos. docs/verification-audit-2026-11-23.md registra a escolha de modelo, a sessão somente leitura e o relatório com Herdr e Codex simulados. O aceite de ponta a ponta continua pendente.
+    2026-12-08: not possible with a Claude leader. `watchdog audit open` (gpt-6.2-astra, ~/.codex) refuses: "Auditoria requer líder Codex verificado para entrega por thread". The button exists only with WATCHDOG_FULL_CONTROLS=1. Vini audits by hand with Fable; replacement proposed in Triagem ("Auditoria externa: botão que faz o líder abrir um Fable").
   Aceite:
     Demonstrar com evidência verificável o resultado já solicitado: abrir uma nova janela no Herdr para uma sessão com contexto limpo, iniciada no diretório do projeto e dedicada à leitura do estado atual.
 - [ ] [Verificação] Confirmar a leitura das instruções de TODO por um agente
@@ -300,7 +310,7 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     A instalação e a verificação de AGENTS.md e CLAUDE.md já existem. Falta o registro da leitura pelo agente do projeto.
   Origem: legado-nao-confirmado
   Execução:
-    O run cb0a2492-8455-45ed-ba2b-1b3b39638fdb integrou o trabalho em ae529e2. O comando project-instructions oferece preview, apply com confirmação e check. Conforme docs/project-instructions.md, resta o agente confirmar na conversa a versão lida, como registra pedidos e sugestões e qual evidência exige para concluir.
+    2026-12-08: `watchdog project-instructions check` = outdated: AGENTS.md lacks the "Watchdog TODO rules v1" block (+25 lines), docs/agents/todo.md lacks the local TODO model (+63); CLAUDE.md and issue-tracker.md current; agent_reading manual-unobserved. The leader (Claude, session dd11384d) read the v1 block in conversation. Left: apply with Vini ok (`project-instructions preview` then `apply --confirm`), then check = current.
   Aceite:
     identificar instruções ausentes ou desatualizadas, apresentar a atualização antes de aplicá-la e verificar sua leitura pelo agente; não criar outra lista nem alterar TODOs de outros projetos sem autorização.
 - [ ] T51 (#76) Run the installed Watchdog from a checkout with the new behavior
