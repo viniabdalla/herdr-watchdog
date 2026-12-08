@@ -256,6 +256,26 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Find the leader by the panel's pane (spec #66), like Tasks and Progress do: today audit.py still demands the exact session stored in the binding ("Link changed or session unknown"), which predates #66.
   Aceite:
     a definir na triagem
+- [ ] [Bug] Leaders delegate with harness subagents because the Dispatch section does not force the kit
+  ID: 7a817b14-2757-4afb-b3c4-7bacdf92178c
+  Resumo:
+    On 2026-12-08 the TropicDesk leader (w3:p2) dispatched tickets #36/#37/#33 as Claude Code background subagents instead of `watchdog kit abrir`; Vini caught it and the leva was redone through the kit. The project's Dispatch instructions never say the kit is mandatory.
+  Origem: pedido-humano
+  Referência: report from the TropicDesk leader at Vini's request, 2026-12-08; TropicDesk local fix commit 947bcdb; docs/templates/dispatch-agents.md; watchdog_app/leader_kit.py:281
+  Execução:
+    (1) The template's first line "Ao receber uma meta ou atualização do grupo..." reads as conditional: start ## Dispatch with an unconditional paragraph (delegated implementation always goes through `<abs path>/watchdog kit abrir`, read <abs path>/docs/dispatch.md, keep docs/issues copies). (2) Put the absolute kit command and dispatch.md path in the template, not only in contracts. (3) Say explicitly: never use harness subagents (Claude Agent tool, Codex sub-agents) for delegated implementation. (4) Contracts tell executors to read GLOSSARY.md even when the project has none: name it only when it exists, or warn. `watchdog setup check` flags projects whose ## Dispatch lacks the unconditional paragraph and contracts that would point to a missing GLOSSARY.md.
+  Aceite:
+    a definir na triagem
+- [ ] [Bug] kit abrir rejects sub-issue tickets with a dot (T29.1)
+  ID: 04556e92-f293-4245-b4f4-9d212c6a1bf7
+  Resumo:
+    `watchdog kit abrir --ticket T29.1` fails with "Ticket deve ser um identificador simples", although sub-issues are named that way.
+  Origem: pedido-humano
+  Referência: report from the TropicDesk leader at Vini's request, 2026-12-08; watchdog_app/leader_kit.py:292
+  Execução:
+    Accept dots in the ticket pattern (worktree/branch names stay valid), in Python and Rust; or explain the allowed characters in the error.
+  Aceite:
+    a definir na triagem
 ## Em andamento
 ## Próximo
 - [ ] [Feature] Progress read-only tests are missing from the drawer card that T62 touched
