@@ -6,8 +6,7 @@ no `CLAUDE.md` com `@AGENTS.md` para líderes Claude.
 ```markdown
 ## Dispatch
 
-Ao receber uma meta ou atualização do grupo, leia o padrão do dispatch do
-Watchdog indicado na mensagem e os ponteiros de aceite de cada tarefa.
+Delegation rule: Inside Herdr (`HERDR_PANE_ID` is set), always delegate tickets to executors opened with `<watchdog-root>/watchdog kit abrir`; never use the harness's own subagents (Claude Code Agent tool or Codex sub-agents) to implement them. Outside Herdr, the kit cannot open panes: use the harness's normal subagent engine. The leader may implement a simple ticket itself ("Implementar aqui") in its own worktree, without delegating. Read `<watchdog-root>/docs/dispatch.md` before dispatching and keep the `docs/issues/` copies.
 
 Branch de integração: `substitua-pela-branch-local`
 Checkout de integração: `<caminho absoluto>`

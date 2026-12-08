@@ -1967,6 +1967,17 @@ class KitParityTests(unittest.TestCase):
             return observe_kit(box, *[box.run(binary, command) for command in commands])
         return scenario
 
+    def test_contract_without_glossary_does_not_require_it(self):
+        # #98 L31, L38: both implementations omit the absent glossary everywhere.
+        def scenario(box, binary):
+            (box.repo/'GLOSSARY.md').unlink()
+            result = box.run(binary, kit_open())
+            self.assertEqual(result.returncode, 0, result.stderr)
+            contract = Path(json.loads(result.stdout)['contract']).read_text()
+            self.assertNotIn('GLOSSARY.md', contract)
+            return observe_kit(box, result)
+        self.twin(scenario)
+
     # -- story 19: worktree, branch, tab and pane, contract with own pane and leader pane ----------------------------
     def test_open_creates_worktree_branch_tab_and_pane_and_delivers_the_contract(self):
         # spec #49 story 19; docs/dispatch.md "Preparar e abrir uma leva" 2-4.

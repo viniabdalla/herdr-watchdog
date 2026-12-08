@@ -31,7 +31,10 @@ DISPATCH_FIELDS = (('branch', 'Branch de integração'), ('checkout', 'Checkout 
 
 
 def read(path):
-    return path.read_text(encoding='utf-8') if path.exists() else None
+    if not path.exists():
+        return None
+    with path.open(encoding='utf-8', newline='') as stream:
+        return stream.read()
 
 
 def todo_text(repo, area, priority, summary, today):
@@ -47,6 +50,7 @@ def todo_text(repo, area, priority, summary, today):
 def dispatch_section(values):
     template = read(TEMPLATES/'dispatch-agents.md')
     section = re.search(r'```markdown\n(.*?)```', template, re.S)[1]
+    section = section.replace('<watchdog-root>', str(TEMPLATES.parent.parent))
     for key, label in DISPATCH_FIELDS:
         if values.get(key):
             section = re.sub(r'^('+re.escape(label)+r':).*$', lambda m: m[1]+' `'+values[key]+'`',
@@ -54,6 +58,22 @@ def dispatch_section(values):
     if values.get('task-ledger'):
         section += '\nRegistro de tarefas: `'+values['task-ledger']+'`\n'
     return section
+
+
+def refresh_delegation(text):
+    """Own only the opening delegation paragraph; retain project instructions verbatim."""
+    heading = re.search(r'^## Dispatch[^\S\n]*\n', text, re.M)
+    end = re.search(r'^## ', text[heading.end():], re.M)
+    stop = heading.end()+end.start() if end else len(text)
+    newline = '\r\n' if '\r\n' in text else '\n'
+    rule = dispatch_section({}).split('\n\n', 2)[1]
+    section = text[heading.end():stop]
+    existing = re.search(r'^Delegation rule:[^\r\n]*', section, re.M)
+    if existing:
+        section = section[:existing.start()]+rule+section[existing.end():]
+    else:
+        section = newline+rule+newline+section if section.startswith(newline) else newline+rule+newline+newline+section
+    return text[:heading.end()]+section+text[stop:]
 
 
 def split_tests(text):
@@ -120,7 +140,7 @@ def proposals(repo, *, area=None, priority=None, summary=None, dispatch=None, to
     if not re.search(r'^## Dispatch\s*$', text, re.M):
         text = append(text, dispatch_section(dispatch))
     else:
-        text = split_tests(text)
+        text = refresh_delegation(split_tests(text))
         if dispatch.get('task-ledger'):
             match = re.search(r'^## Dispatch\s*\n(.*?)(?=^## |\Z)', text, re.M | re.S)
             if not re.search(r'^Registro de tarefas:', match[1], re.M):
@@ -193,6 +213,8 @@ def describe(repo, items):
     agents = read(repo/'AGENTS.md') or ''
     dispatch = re.search(r'^## Dispatch\s*\n(.*?)(?=^## |\Z)', agents, re.M | re.S)
     suggestions = []
+    if not (repo/'GLOSSARY.md').is_file():
+        suggestions.append('Warning: GLOSSARY.md is missing; executor contracts will omit it.')
     if not dispatch or not re.search(r'^Registro de tarefas:', dispatch[1], re.M):
         suggestions.append('Optional Registro de tarefas: supply the local command that reads one JSON record on stdin with --task-ledger COMMAND; preview before apply.')
     return {'suggestions': suggestions, 'project': str(repo), 'status': 'current' if not files and not pending else 'outdated',
@@ -206,10 +228,11 @@ def apply(repo, items):
             raise RuntimeError(name+' mudou durante a preparação; rode preview de novo')
         if before is None:
             path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open('x', encoding='utf-8') as stream:
+            with path.open('x', encoding='utf-8', newline='') as stream:
                 stream.write(after)
         else:
-            path.write_text(after, encoding='utf-8')
+            with path.open('w', encoding='utf-8', newline='') as stream:
+                stream.write(after)
 
 
 def warn_global_launcher(repo):
