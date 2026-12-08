@@ -266,6 +266,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Accept dots in the ticket pattern (worktree/branch names stay valid), in Python and Rust; or explain the allowed characters in the error.
   Aceite:
     a definir na triagem
+- [ ] [Feature] Automatic Watchdog tab cleanup skill (no confirmation panel)
+  ID: 1b6ed24c-d960-4635-b3fd-cdbba1e70f8c
+  Resumo:
+    A skill Vini runs to clean a Watchdog workspace in one go: it closes every tab the tab-cleanup plan marks FECHAR, without opening the panel or asking per tab, and reports what it closed.
+  Origem: pedido-humano
+  Referência: Vini on 2026-12-08 after using /watchdog-cleanup ("essa é bacana, mas quero rodar algo que limpa automático"); skills/watchdog-cleanup/SKILL.md; `watchdog tab-cleanup plano|aplicar`
+  Execução:
+    New skill (e.g. watchdog-autoclean) or a flag of the existing one: run `tab-cleanup plano <WS> --json`, then `tab-cleanup aplicar <WS> --tabs <every FECHAR tab>`; MANTER and REVISAR tabs are never touched; each tab is revalidated at close time and its last 200 lines saved, as today. Prints a table of closed and kept tabs. Decide in triage whether it may also remove merged, clean worktrees.
+  Aceite:
+    a definir na triagem
 ## Em andamento
 ## Próximo
 - [ ] T71 (#98) watchdog setup makes the Dispatch section force the kit
