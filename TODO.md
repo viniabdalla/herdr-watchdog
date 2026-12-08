@@ -271,7 +271,7 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
 - [ ] T71 (#98) watchdog setup makes the Dispatch section force the kit
   ID: 7a817b14-2757-4afb-b3c4-7bacdf92178c
   Resumo:
-    Leaders delegated tickets with harness subagents because the project's Dispatch section never says the kit is mandatory (TropicDesk, 2026-12-08). The setup skill installs and refreshes an unconditional paragraph pointing to the kit, in new and existing repos.
+    Leaders delegated tickets with harness subagents because the project's Dispatch section never says the kit is mandatory (TropicDesk, 2026-12-08). The setup skill installs and refreshes an unconditional paragraph, in English: inside Herdr delegate only through the kit; outside Herdr use the harness's subagents; a simple ticket may be done by the leader itself. New and existing repos.
   Origem: pedido-humano
   Referência: issue #98 (docs/issues/98-t71-setup-dispatch-forces-kit.md); TropicDesk leader report at Vini's request; Vini chose to fix it through the repo setup skill on 2026-12-08
   Execução:
