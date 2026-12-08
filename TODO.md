@@ -253,6 +253,7 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Referência: Vini em 2026-12-08 (faz essa auditoria à mão hoje); watchdog_app/audit.py (exige líder Codex); docs/dispatch.md (revisores Standards/Spec pelo kit)
   Execução:
     Reuse `kit abrir` with a third reviewer type "Auditor" (`--harness claude --modelo claude-fable-5-1`), split in the leader's tab instead of a new tab; read-only contract pointing at TODO.md, Session Notes, open issues and the commit range; report in .watchdog/run/<date>/auditoria-*.md and one `watchdog aviso` to the leader. Button shown in "Mostrar ações" in the normal (not full-controls) mode, with preview before opening.
+    Find the leader by the panel's pane (spec #66), like Tasks and Progress do: today audit.py still demands the exact session stored in the binding ("Link changed or session unknown"), which predates #66.
   Aceite:
     a definir na triagem
 ## Em andamento
