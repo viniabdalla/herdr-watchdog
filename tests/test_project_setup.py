@@ -38,6 +38,63 @@ class ProjectSetupTests(unittest.TestCase):
         project_setup.apply(repo, items)
         return [name for name, _, _ in items]
 
+    def test_dispatch_delegation_rule_for_new_project(self):
+        # #98 L23-28, L36: unconditional delegation cases and installed absolute paths.
+        self.run_setup()
+        text = (self.repo/'AGENTS.md').read_text().split('## Dispatch\n', 1)[1]
+        for required in ('HERDR_PANE_ID', str(ROOT/'watchdog')+' kit abrir',
+                         str(ROOT/'docs/dispatch.md'), 'Claude Code Agent tool',
+                         'Codex sub-agents', 'Outside Herdr', 'Implementar aqui', 'docs/issues/'):
+            self.assertIn(required, text)
+
+    def test_existing_dispatch_rule_is_added_refreshed_and_other_bytes_preserved(self):
+        # #98 L29-30, L37: check diagnoses, apply changes only the managed paragraph.
+        self.run_setup()
+        path = self.repo/'AGENTS.md'
+        original = path.read_text()
+        start = original.index('## Dispatch\n')+len('## Dispatch\n')
+        custom = '\nProject-specific instruction.  \nBranch de integração: `dev`\n\n## Other\nKeep me.\n'
+        path.write_text(original[:start]+custom)
+        before = path.read_bytes()
+        with redirect_stdout(io.StringIO()) as shown:
+            self.assertEqual(project_setup.main(['check', '--repo', str(self.repo)]), 1)
+        self.assertIn('Delegation rule:', shown.getvalue())
+        self.assertEqual(path.read_bytes(), before)
+        project_setup.apply(*project_setup.proposals(self.repo))
+        installed = path.read_text()
+        self.assertTrue(installed.endswith(custom.lstrip('\n')))
+        path.write_text(installed.replace(str(ROOT/'watchdog'), '/missing/watchdog'))
+        with redirect_stdout(io.StringIO()) as shown:
+            self.assertEqual(project_setup.main(['check', '--repo', str(self.repo)]), 1)
+        self.assertIn('/missing/watchdog', shown.getvalue())
+        project_setup.apply(*project_setup.proposals(self.repo))
+        self.assertEqual(path.read_text(), installed)
+        self.assertEqual(project_setup.proposals(self.repo)[1], [])
+
+    def test_dispatch_refresh_preserves_crlf_and_trailing_spaces(self):
+        # #98 L30, L37: existing project lines stay byte for byte.
+        self.run_setup()
+        path = self.repo/'AGENTS.md'
+        original = path.read_text()
+        start = original.index('## Dispatch\n')+len('## Dispatch\n')
+        custom = '\nCustom line.  \nBranch de integração: `dev`\n\n## More\nKeep this.\n'
+        path.write_bytes((original[:start]+custom).replace('\n', '\r\n').encode())
+        project_setup.apply(*project_setup.proposals(self.repo))
+        self.assertTrue(path.read_bytes().endswith(custom.lstrip('\n').replace('\n', '\r\n').encode()))
+        self.assertEqual(project_setup.proposals(self.repo)[1], [])
+
+    def test_missing_glossary_warns_without_making_setup_outdated(self):
+        # #98 L31, L38: the glossary is optional; check warns, without creating it.
+        self.run_setup()
+        with redirect_stdout(io.StringIO()) as shown:
+            self.assertEqual(project_setup.main(['check', '--repo', str(self.repo)]), 0)
+        self.assertIn('GLOSSARY.md', shown.getvalue())
+        self.assertFalse((self.repo/'GLOSSARY.md').exists())
+        (self.repo/'GLOSSARY.md').write_text('# Glossary\n')
+        with redirect_stdout(io.StringIO()) as shown:
+            self.assertEqual(project_setup.main(['check', '--repo', str(self.repo)]), 0)
+        self.assertNotIn('GLOSSARY.md', shown.getvalue())
+
     def test_check_proposes_optional_ledger_without_writing(self):
         # #86 L41: check offers the local ledger command, without applying it.
         self.run_setup()
@@ -213,7 +270,7 @@ class ProjectSetupTests(unittest.TestCase):
         self.assertEqual((self.repo/'CLAUDE.md').read_text(), '# Regras\nsem nova linha\n\n@AGENTS.md\n')
         agents = (self.repo/'AGENTS.md').read_text()
         self.assertTrue(agents.startswith('# Projeto\n\n## Watchdog\n'))
-        self.assertTrue(agents.endswith('## Dispatch\n\nBranch de integração: `dev`\n'))
+        self.assertTrue(agents.endswith('Branch de integração: `dev`\n'))
         self.assertEqual((self.repo/'.gitignore').read_text(), 'node_modules\n.watchdog\n\n/.worktrees/\n')
 
     def test_file_changed_after_preview_is_refused(self):

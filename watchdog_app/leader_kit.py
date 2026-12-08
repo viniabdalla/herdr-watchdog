@@ -273,12 +273,15 @@ def contract(record, config):
                 f"--testes 'revisão somente leitura' --resumo 'Relatório {record['report']}; N achados; pior: SEVERIDADE'\n"
                 f"Dúvida não decidida: {notice} BLOQUEIO --duvida TEXTO\n")
     footer = DISPATCH.read_text().split('## Rodapé comum do contrato\n',1)[1].split('### CLI de aviso',1)[0]
+    glossary = 'GLOSSARY.md, ' if (Path(record['project'])/'GLOSSARY.md').is_file() else ''
+    if not glossary:
+        footer = footer.replace(' e `GLOSSARY.md`', '')
     return (f"Executor {record['ticket']} · grupo {record['group']}\n"
             f"Harness e modelo deste executor: {record.get('harness', 'codex')} · {record['model']}\n"
             f"Projeto: {record['project']}\nWorktree: {record['worktree']}\nBranch: {record['branch']}\n"
             f"Pane próprio: {record['pane']}\nPane líder: {record['leader']}\n"
             f"Aceite: {record['acceptance']}\nSpec/plano: {record['spec']}\n"
-            f"Leia GLOSSARY.md, AGENTS.md (## Dispatch) e {DISPATCH}.\n"
+            f"Leia {glossary}AGENTS.md (## Dispatch) e {DISPATCH}.\n"
             f"Configuração do projeto:\n{config['dispatch']}\n\n"
             f"{footer}\nAntes do último commit: git merge {shlex.quote(config['integration'])}; "
             "execute os testes obrigatórios do Dispatch. Não abra outros executores.\n"

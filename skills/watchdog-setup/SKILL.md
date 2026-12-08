@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Prepara o projeto da pasta atual, ou da pasta que o Vini indicar, para o Watchdog.
 Tudo é **idempotente**: só cria o que falta e acrescenta só a parte que falta.
-Num projeto já preparado, a skill não muda nada. Há **um único ok** do Vini, no
+Already prepared projects are checked and their managed rules are refreshed when outdated; project-specific Dispatch lines are preserved. Há **um único ok** do Vini, no
 passo 3, antes de qualquer escrita local ou externa.
 
 `<repo>` é a raiz do projeto, `<nome>` é o nome da pasta dela e
@@ -113,3 +113,17 @@ Diga ao Vini:
 
 Diga também que instalar as regras não prova que um agente as leu. A conferência
 é uma conversa real do líder confirmar a regra do TODO.
+
+## Refresh an already prepared repository
+
+Run `watchdog setup check --repo <repo> --human` even when `## Dispatch` already
+exists. An outdated delegation paragraph or stale Watchdog paths require a refresh:
+show `watchdog setup preview --repo <repo> --human`, then use the existing approval
+step before `watchdog setup apply --repo <repo> --confirm`. Run check again.
+The opening English paragraph uses this installation's absolute kit and dispatch
+paths: inside Herdr, delegate implementations only through `watchdog kit abrir`;
+outside Herdr, use the harness subagent engine; a leader may implement a simple
+ticket in its own worktree (Implementar aqui). Keep the project's `docs/issues/`
+copies. Preserve all other Dispatch lines, including branch, model and tests.
+A missing `GLOSSARY.md` is a warning: executor contracts omit it until it exists.
+Do not recreate repositories or remotes, commit, or push merely to refresh rules.

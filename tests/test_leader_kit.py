@@ -155,6 +155,14 @@ p.write_text(json.dumps(v));print(json.dumps(v))
         self.assertFalse((self.root/'herdr.jsonl').exists())
         self.assertFalse((self.repo/'.worktrees/Review').exists())
 
+    def test_missing_glossary_is_not_required_by_executor_contract(self):
+        # #98 L31, L38: no instruction to read a glossary absent from the project.
+        (self.repo/'GLOSSARY.md').unlink()
+        result = json.loads(self.open().stdout)
+        contract = Path(result['contract']).read_text()
+        self.assertNotIn('GLOSSARY.md', contract)
+        self.assertIn('AGENTS.md', contract)
+
     def test_open_isolated_worktree_contract_and_confirmed_identity(self):
         # L72-80, L136, L173: wrong base, missing identity/contract or wrong model must fail.
         before=time.time()

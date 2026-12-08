@@ -374,9 +374,11 @@ fn contract(c: &Contract) -> R<String> {
     }
     let footer = template.split_once("## Rodapé comum do contrato\n").ok_or("list index out of range")?.1;
     let footer = footer.split("### CLI de aviso").next().unwrap_or("");
+    let glossary = if Path::new(project).join("GLOSSARY.md").is_file() { "GLOSSARY.md, " } else { "" };
+    let footer = if glossary.is_empty() { footer.replace(" e `GLOSSARY.md`", "") } else { footer.to_string() };
     let harness = r.get("harness").and_then(Value::as_str).unwrap_or("codex");
     Ok(format!(
-        "Executor {ticket} · grupo {group}\nHarness e modelo deste executor: {harness} · {model}\nProjeto: {project}\nWorktree: {worktree}\nBranch: {branch}\nPane próprio: {pane}\nPane líder: {leader}\nAceite: {acceptance}\nSpec/plano: {spec}\nLeia GLOSSARY.md, AGENTS.md (## Dispatch) e {dispatch}.\nConfiguração do projeto:\n{config}\n\n{footer}\nAntes do último commit: git merge {integration}; execute os testes obrigatórios do Dispatch. Não abra outros executores.\n{ledger}Pronto: {notice} pronto --commit SHA --testes RESULTADO --resumo RESUMO\nDúvida não decidida: {notice} BLOQUEIO --duvida TEXTO\n",
+        "Executor {ticket} · grupo {group}\nHarness e modelo deste executor: {harness} · {model}\nProjeto: {project}\nWorktree: {worktree}\nBranch: {branch}\nPane próprio: {pane}\nPane líder: {leader}\nAceite: {acceptance}\nSpec/plano: {spec}\nLeia {glossary}AGENTS.md (## Dispatch) e {dispatch}.\nConfiguração do projeto:\n{config}\n\n{footer}\nAntes do último commit: git merge {integration}; execute os testes obrigatórios do Dispatch. Não abra outros executores.\n{ledger}Pronto: {notice} pronto --commit SHA --testes RESULTADO --resumo RESUMO\nDúvida não decidida: {notice} BLOQUEIO --duvida TEXTO\n",
         ticket = text(r, "ticket")?,
         model = text(r, "model")?,
         config = c.config.dispatch,
