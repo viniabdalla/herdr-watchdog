@@ -4,7 +4,7 @@ status: ativo
 area: pessoal
 prioridade: alta
 resumo: Painéis Herdr para tarefas de projetos, progresso das sessões e arquivos criados pela IA
-atualizado: 2026-12-08
+atualizado: 2026-12-09
 motivo:
 ---
 
@@ -256,16 +256,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     Find the leader by the panel's pane (spec #66), like Tasks and Progress do: today audit.py still demands the exact session stored in the binding ("Link changed or session unknown"), which predates #66.
   Aceite:
     a definir na triagem
-- [ ] [Bug] kit abrir rejects sub-issue tickets with a dot (T29.1)
-  ID: 04556e92-f293-4245-b4f4-9d212c6a1bf7
-  Resumo:
-    `watchdog kit abrir --ticket T29.1` fails with "Ticket deve ser um identificador simples", although sub-issues are named that way.
-  Origem: pedido-humano
-  Referência: report from the TropicDesk leader at Vini's request, 2026-12-08; watchdog_app/leader_kit.py:292
-  Execução:
-    Accept dots in the ticket pattern (worktree/branch names stay valid), in Python and Rust; or explain the allowed characters in the error.
-  Aceite:
-    a definir na triagem
 - [ ] [Feature] Automatic Watchdog tab cleanup skill (no confirmation panel)
   ID: 1b6ed24c-d960-4635-b3fd-cdbba1e70f8c
   Resumo:
@@ -278,6 +268,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     a definir na triagem
 ## Em andamento
 ## Próximo
+- [ ] T72 (#99) kit abrir accepts sub-issue tickets with a dot (T29.1)
+  ID: 04556e92-f293-4245-b4f4-9d212c6a1bf7
+  Resumo:
+    `kit abrir --ticket T29.1` fails with "Ticket deve ser um identificador simples". Accept dots inside the ticket (not leading/trailing, no `..`, no `.lock`), Python and Rust, and in fechar/encerrar.
+  Origem: pedido-humano
+  Referência: issue #99 (docs/issues/99-t72-kit-dotted-tickets.md); TropicDesk leader report at Vini's request, 2026-12-08; moved from Triagem by Vini on 2026-12-09
+  Execução:
+    Sem bloqueios.
+  Aceite:
+    The criteria of issue #99.
 - [ ] [Feature] Progress read-only tests are missing from the drawer card that T62 touched
   ID: d8e202b0-4668-48b0-b8c3-dca3997428a6
   Resumo:
