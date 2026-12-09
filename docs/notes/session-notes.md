@@ -55,49 +55,28 @@ Legenda: 🟢 feito · 🟡 em andamento · 🔴 precisa de você
   líder faz). Aplicado no homologacoes
 - 🟢 07/12 tarde · pedido do Reorganize
   anotado na Triagem
+- 🟢 08/12 noite · grupo do T71 encerrado no
+  Progress; main enviada (nas e GitHub)
+- 🟢 08/12 noite · tabs antigas do wA limpas;
+  Left Undone desligado nesta sessão do líder
 
 ## ▶ Próximo run do líder
-Leva 1, as três juntas:
-- T69 · herdr-master volta a achar o líder
-- T67 · painéis param de gastar CPU
-- T68 · Tasks mostra só as entregas do projeto
-Depois, sozinha:
-- T70 · Watchdog sem Left Undone
-
-```
-Você é o líder do herdr-watchdog na worktree dev
-(/home/tropico/.herdr/worktrees/herdr-watchdog/drawers, branch drawers).
-Leia AGENTS.md, docs/dispatch.md e docs/notes/session-notes.md.
-
-Leva 1, em paralelo: T69 (#96), T67 (#94) e T68 (#95), pelo dispatch padrão.
-Ao terminar: integre a leva junta, rode os testes da integração uma vez e meça a
-CPU dos painéis do Watchdog por 10 min (meta do #94: soma < 0,3 núcleo, nenhum
-painel > 3%). Confira à mão que `watchdog` no wR:p4 reconhece o líder wR:p1.
-Registre no ledger e atualize TODO.md e as Session Notes.
-Peça o ok do Vini para o merge na main e o push (nas e origin).
-
-Leva 2: T70 (#97), só depois do T69 e do T67 integrados. Mesmo fechamento,
-com a checagem do aceite: sem `left-undone` no PATH, os painéis reconhecem um
-líder Claude e um Codex.
-
-Durante as duas levas, a cada 10 min e depois de cada build Rust ou suíte de testes,
-confira a carga da CPU (`uptime`, `ps -eo pid,etime,pcpu,args --sort=-pcpu | head`).
-Encerre, pelo PID e nunca com pkill por padrão, só o que sobrou de testes desta
-leva: processos de teste, painéis falsos, `cargo`/`rustc` órfãos e herdr de teste
-sem pai. Não pare executores vivos, painéis reais nem conversas. Se a carga
-seguir alta sem dono claro, pare e avise o Vini. Rode builds e suítes um de cada
-vez, sob o `flock` do AGENTS.md.
-
-Fica de fora: o bug do versions update-test e o Tasks em Rust (Triagem).
-Não mexa no Left Undone nem no mod do Claude.
-```
+Nada na fila. Levas 1 e 2 e o T71 estão na main.
+Candidatos na Triagem, quando você escolher:
+- botão Reorganize;
+- botão de auditoria externa com Fable;
+- skill de limpeza automática de tabs;
+- entrega travada no Codex sem fundo.
 
 ## 🔴 Precisa de você
 1. 🔴 Apertar Enter no líder do
    tropico-homologacoes: 8 avisos parados.
-2. 🟢 Colar o prompt acima numa sessão nova
+2. 🟢 Colar o prompt das levas numa sessão nova
    do líder.
 3. 🟢 Dar ok para juntar na main e enviar,
    quando a leva terminar.
 4. 🟢 Deixar o líder reiniciar os 6 painéis
    (wA, w3, w13) para medir a CPU do T67.
+5. 🔴 Rodar /reload-plugins nesta sessão para
+   o Left Undone desligar de vez.
+6. 🔴 Escolher o próximo da Triagem.
