@@ -1,7 +1,7 @@
 ---
 number: 98
 title: "T71: watchdog setup makes the Dispatch section force the kit"
-state: open
+state: closed
 labels: ["ready-for-agent"]
 url: https://github.com/viniabdalla/herdr-watchdog/issues/98
 blocked_by: []
@@ -45,3 +45,10 @@ Behavior wanted:
 The kit itself, the contract footer, how executors report, and the rest of `## Dispatch` (branch, model, tests).
 
 Out of this ticket: `kit abrir` rejecting dotted tickets such as `T29.1` (separate Triagem item).
+
+
+## Comentários
+
+### 2026-12-09T01:11:26Z · viniabdalla
+
+T71 concluído: commit 71476d3 (merge ee8c9c4; main 71c7377). Testes: cargo build/test OK; 5 suítes FULL_CONTROLS OK; suíte Python completa com 1 falha anterior às levas (test_artifacts_plugin_port, já na Triagem, não tocada pelo T71); testes do executor 186 OK + paridade (.watchdog/run/2026-12-08/t71-integracao.log). O modelo do Dispatch abre com a regra de delegação em inglês (no Herdr só pelo kit; fora do Herdr, subagentes do harness; ticket simples o líder implementa), com caminhos absolutos da instalação; setup check acusa o parágrafo ausente e apply o acrescenta preservando o resto; contrato só cita GLOSSARY.md quando existe. Manual: setup apply no tropico-homologacoes -> check current (commit 7579177). TropicDesk ficou com o ajuste local 947bcdb, por escolha do Vini. Binário release instalado recompilado.
