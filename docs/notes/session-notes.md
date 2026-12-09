@@ -49,6 +49,10 @@ Legenda: 🟢 feito · 🟡 em andamento · 🔴 precisa de você
   dev, todos os testes passando
 - 🟢 07/12 noite · main atualizada e enviada
   (nas e GitHub), issues #94 a #97 fechadas
+- 🟢 08/12 · T71: o setup agora escreve a
+  regra de delegação (no Herdr só pelo kit;
+  fora dele, subagentes; ticket simples o
+  líder faz). Aplicado no homologacoes
 - 🟢 07/12 tarde · pedido do Reorganize
   anotado na Triagem
 

@@ -278,16 +278,6 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
     a definir na triagem
 ## Em andamento
 ## Próximo
-- [ ] T71 (#98) watchdog setup makes the Dispatch section force the kit
-  ID: 7a817b14-2757-4afb-b3c4-7bacdf92178c
-  Resumo:
-    Leaders delegated tickets with harness subagents because the project's Dispatch section never says the kit is mandatory (TropicDesk, 2026-12-08). The setup skill installs and refreshes an unconditional paragraph, in English: inside Herdr delegate only through the kit; outside Herdr use the harness's subagents; a simple ticket may be done by the leader itself. New and existing repos.
-  Origem: pedido-humano
-  Referência: issue #98 (docs/issues/98-t71-setup-dispatch-forces-kit.md); TropicDesk leader report at Vini's request; Vini chose to fix it through the repo setup skill on 2026-12-08
-  Execução:
-    Pode começar já.
-  Aceite:
-    The criteria of issue #98.
 - [ ] [Feature] Progress read-only tests are missing from the drawer card that T62 touched
   ID: d8e202b0-4668-48b0-b8c3-dca3997428a6
   Resumo:
@@ -390,6 +380,16 @@ Como escrever neste arquivo: `docs/agents/todo.md` (um item por ticket, criado d
   Motivo: Removing a command is Vini's call. Until then T47 keeps the Religar sender as a named exception.
 
 ## Feito
+- [x] 2026-12-08 T71 (#98) watchdog setup makes the Dispatch section force the kit
+  ID: 7a817b14-2757-4afb-b3c4-7bacdf92178c
+  Resumo:
+    Leaders delegated tickets with harness subagents because the project's Dispatch section never says the kit is mandatory (TropicDesk, 2026-12-08). The setup skill installs and refreshes an unconditional paragraph, in English: inside Herdr delegate only through the kit; outside Herdr use the harness's subagents; a simple ticket may be done by the leader itself. New and existing repos.
+  Origem: pedido-humano
+  Referência: issue #98 (docs/issues/98-t71-setup-dispatch-forces-kit.md); TropicDesk leader report at Vini's request; Vini chose to fix it through the repo setup skill on 2026-12-08
+  Execução:
+    Integrated 2026-12-08 (71476d3, merge ee8c9c4; main 691e2d5). Gate: cargo OK, 5 FULL_CONTROLS suites OK; Python suite only the pre-existing test_artifacts_plugin_port failure (Triagem). Installed release binary rebuilt. Manual: `watchdog setup apply` on tropico-homologacoes -> check current (repo commit 7579177, not pushed); TropicDesk left with its own local fix 947bcdb, by Vini's choice.
+  Aceite:
+    The criteria of issue #98.
 - [x] 2026-12-07 T67 (#94) Preview panes stop rescanning every process when the leader is not recognised
   ID: fa9ca608-7f48-4852-914b-f3b1db3a8979
   Resumo:
